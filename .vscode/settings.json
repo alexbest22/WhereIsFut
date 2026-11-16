@@ -1,0 +1,6 @@
+{
+  "java.import.gradle.enabled": false,
+  "java.configuration.updateBuildConfiguration": "disabled",
+  "gradle.autoDetect": "off",
+  "java.compile.nullAnalysis.mode": "automatic"
+}
