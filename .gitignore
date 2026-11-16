@@ -40,6 +40,7 @@ app.*.symbols
 app.*.map.json
 
 # Android Studio will place build artifacts here
+/android/.kotlin/
 /android/app/debug
 /android/app/profile
 /android/app/release
@@ -57,3 +58,13 @@ app.*.map.json
 **/*firebase-adminsdk*.json
 **/service-account*.json
 **/serviceAccount*.json
+
+# Firebase development dependencies, generated data and local caches
+node_modules/
+.firebase/
+.firebase-data/
+.emulator-data/
+*.debug.log
+firebase-debug.log*
+firestore-debug.log*
+ui-debug.log*
