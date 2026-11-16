@@ -19,7 +19,8 @@ Não há Admin SDK nem credencial privilegiada no app, e não há serviço próp
 
 | Recurso | Leitura | Escrita |
 | --- | --- | --- |
-| Perfil privado | Apenas titular, GET | Titular, campos e vínculos estritamente validados |
+| Perfil privado/carta | Apenas titular, GET | Titular; atributos iniciais protegidos e vínculos validados |
+| Foto privada | Apenas titular, GET; listagem proibida | Titular, JPEG limitado a 64 KiB; substituição/exclusão permitidas |
 | Grupo | Integrante ativo | Criação atômica com proprietário; edição/exclusão bloqueadas |
 | Vínculo | Próprio GET ou integrantes ativos do grupo | Criação vinculada ao grupo/convite; titular só sincroniza nome/foto com perfil |
 | Estado privado de convite | Responsáveis ativos | Troca validada com revogação do anterior |
@@ -65,6 +66,18 @@ Convites usam 256 bits aleatórios e SHA-256. Como o Spark não oferece uma fun�
 
 O horário de criação vem do servidor. Validade de 24 horas verificada contra `request.time`. O emissor precisa continuar responsável ativo; convites revogados, expirados ou consumidos não criam vínculos. Um novo convite revoga o anterior. Vínculo inativo não é reativado.
 
+## Fotos e cartas no Spark
+
+A carta usa o UID do perfil e não expõe outro perfil privado. Os seis atributos devem começar em 60 e permanecem iguais durante edições; as regras impedem gravar atributos elevados, Overall/tier arbitrários ou progressão. Perfis anteriores sem atributos mantêm leitura compatível. Súmula/ranking continuam sem autorização de escrita.
+
+`users/{uid}/media/avatar` permite somente ao titular ler, gravar e excluir. A foto não é pública nem compartilhada automaticamente com integrantes de grupo. Os campos são limitados a Blob JPEG, MIME, largura/altura e timestamp de servidor; até 65.536 bytes. As regras conferem o prefixo JPEG e as dimensões declaradas; não decodificam pixels. O cliente inspeciona dimensões codificadas antes da renderização e usa silhueta se inválidas. O campo binário tem isenção de indexação.
+
+Perfil e foto são gravados no mesmo commit. Recorte e reencodificação 512 × 512 removem EXIF/localização. Não se guarda URL arbitrária, original em alta resolução ou imagem duplicada nos grupos. Limites do Firestore também se aplicam ao armazenamento e à leitura desses avatares; acompanhar a cota Spark.
+
+O contexto de recuperação do seletor guarda UID/projeto em arquivo privado. Uma imagem recuperada só é oferecida à mesma conta/ambiente para revisão e nunca é enviada automaticamente. Ao trocar/remover uma foto, a interface descarta resultados de validação anteriores; logout descarta as rotas e os providers associados ao UID, além dos avisos da sessão anterior.
+
+Compartilhar PNG é uma ação explícita: abre o seletor nativo e não envia mensagens automaticamente. Somente nome de exibição, posição, atributos e imagem da carta entram no arquivo. Cópias exportadas podem permanecer no cache do sistema ou fora do app após excluir a foto privada.
+
 ## Sessão, cache e transporte
 
 O SDK Auth mantém a sessão; o app não armazena senhas/tokens manualmente. Persistência em disco do Firestore desativada. Consultas privadas usam servidor; streams incluem alterações de metadados e filtram eventos de cache para impedir a exibição de dados da conta anterior antes da autorização.
@@ -83,9 +96,11 @@ Limites por frequência, quotas de cadastro e proteção contra abuso devem ser 
 
 ## Verificações e pendências
 
-23 testes de regras cobrem acesso anônimo/externo, vínculo inativo, perfil privado, proprietário atômico, falsificação de papel/nota/posição, convites de uso único e concorrentes, validade, capacidade, ordem, FIFO, reciprocidade dos recibos, partidas fechadas e limites de 50 grupos/200 inscrições. A disputa simultânea pela última vaga ocorre em três rodadas. Onze testes Flutter cobrem sessão, formulários, streams, fuso e repetição após falha.
+28 testes de regras cobrem acesso anônimo/externo, vínculo inativo, perfil privado, proprietário atômico, falsificação de papel/nota/posição, convites de uso único e concorrentes, validade, capacidade, ordem, FIFO, reciprocidade dos recibos, partidas fechadas e limites de 50 grupos/200 inscrições. A disputa simultânea pela última vaga ocorre em três rodadas. 21 testes Flutter cobrem sessão, formulários, streams, fuso, repetição após falha, tiers e edição/recuperação de foto. Os testes de regras também cobrem isolamento e limites do avatar e atributos forjados.
 
-A integração Android passou no API 30. Usa dois SDKs como aparelhos distintos, tanto para promoção observada ao vivo quanto para concorrência real no cliente Flutter. Verifica ainda a negação dos streams antes do ingresso por convite.
+A integração Android passou no API 30. Usa dois SDKs como aparelhos distintos, tanto para promoção observada ao vivo quanto para concorrência real no cliente Flutter. Verifica ainda a negação dos streams antes do ingresso por convite, cadastro com foto, substituição/remoção, compressão nativa e captura PNG da carta. O seletor de imagens é substituído no teste automatizado. Galeria, recorte nativo, salvamento e abertura do seletor de compartilhamento passaram na conferência manual, com imagem fictícia e sem envio. A câmera física não foi validada no AVD sem câmera.
+
+A verificação online no Spark confirmou gravação atômica de perfil/foto, leitura própria, negação de leitura anônima e bloqueio de atributos elevados. A conta temporária e seus documentos foram removidos; nenhum dado existente foi alterado. O faturamento estava desabilitado.
 
 Antes de usuários reais: configurar enforcement de App Check após métricas, assinatura, verificação/recuperação de e-mail, exclusão/exportação, retenção de recibos/dados pessoais, observabilidade e resposta a abuso. Sorteio, súmula, ranking e offline exigem novo desenho e provas das regras antes de liberar escritas.
 
