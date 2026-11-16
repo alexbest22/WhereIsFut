@@ -1,0 +1,150 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../../core/presentation/error_message.dart';
+import '../../../core/presentation/form_page.dart';
+import '../../../core/utils/operation_id.dart';
+import '../domain/group_repository.dart';
+import 'group_providers.dart';
+import 'group_labels.dart';
+
+class CreateGroupScreen extends ConsumerStatefulWidget {
+  const CreateGroupScreen({super.key});
+  @override
+  ConsumerState<CreateGroupScreen> createState() => _CreateGroupScreenState();
+}
+
+class _CreateGroupScreenState extends ConsumerState<CreateGroupScreen> {
+  final _form = GlobalKey<FormState>();
+  final _name = TextEditingController();
+  final _location = TextEditingController();
+  final _time = TextEditingController(text: '19:00');
+  int _day = 6;
+  String? _operation;
+  String? _error;
+  bool _busy = false;
+  @override
+  void dispose() {
+    _name.dispose();
+    _location.dispose();
+    _time.dispose();
+    super.dispose();
+  }
+
+  Future<void> _create() async {
+    if (_busy || !_form.currentState!.validate()) return;
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    _operation ??= createOperationId();
+    try {
+      final group = await ref
+          .read(groupRepositoryProvider)
+          .createGroup(
+            GroupDraft(
+              name: _name.text.trim(),
+              location: _location.text.trim(),
+              weekday: _day,
+              startTime: _time.text.trim(),
+            ),
+            operationId: _operation!,
+          );
+      if (mounted) Navigator.of(context).pop(group);
+    } catch (error) {
+      if (mounted) setState(() => _error = errorMessage(error));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => FormPage(
+    title: 'Criar grupo',
+    child: Form(
+      key: _form,
+      onChanged: () {
+        if (!_busy) _operation = null;
+      },
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const Text('Você será o proprietário e poderá convidar sua turma.'),
+          const SizedBox(height: 24),
+          TextFormField(
+            key: const Key('group-name'),
+            controller: _name,
+            enabled: !_busy,
+            maxLength: 80,
+            decoration: const InputDecoration(
+              labelText: 'Nome do grupo',
+              border: OutlineInputBorder(),
+            ),
+            textInputAction: TextInputAction.next,
+            validator: (value) => (value?.trim().isEmpty ?? true)
+                ? 'Informe o nome do grupo.'
+                : null,
+          ),
+          const SizedBox(height: 12),
+          TextFormField(
+            key: const Key('group-location'),
+            controller: _location,
+            enabled: !_busy,
+            maxLength: 160,
+            decoration: const InputDecoration(
+              labelText: 'Local da pelada',
+              border: OutlineInputBorder(),
+            ),
+            textInputAction: TextInputAction.next,
+            validator: (value) =>
+                (value?.trim().isEmpty ?? true) ? 'Informe o local.' : null,
+          ),
+          const SizedBox(height: 16),
+          DropdownButtonFormField<int>(
+            initialValue: _day,
+            decoration: const InputDecoration(
+              labelText: 'Dia da semana',
+              border: OutlineInputBorder(),
+            ),
+            items: List.generate(
+              7,
+              (day) => DropdownMenuItem(value: day, child: Text(weekdays[day])),
+            ),
+            onChanged: _busy
+                ? null
+                : (value) => setState(() {
+                    _day = value!;
+                    _operation = null;
+                  }),
+          ),
+          const SizedBox(height: 20),
+          TextFormField(
+            key: const Key('group-time'),
+            controller: _time,
+            enabled: !_busy,
+            decoration: const InputDecoration(
+              labelText: 'Horário semanal',
+              hintText: '19:00',
+              border: OutlineInputBorder(),
+            ),
+            keyboardType: TextInputType.datetime,
+            textInputAction: TextInputAction.done,
+            onFieldSubmitted: (_) => _create(),
+            validator: (value) =>
+                RegExp(r'^([01][0-9]|2[0-3]):[0-5][0-9]$')
+                    .hasMatch(value?.trim() ?? '')
+                ? null
+                : 'Use o formato HH:mm.',
+          ),
+          if (_error != null) InlineError(_error!),
+          const SizedBox(height: 24),
+          FilledButton(
+            key: const Key('group-create-submit'),
+            onPressed: _busy ? null : _create,
+            child: Text(_busy ? 'Criando...' : 'Criar grupo'),
+          ),
+        ],
+      ),
+    ),
+  );
+}
