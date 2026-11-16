@@ -1,5 +1,4 @@
 import 'package:firebase_auth/firebase_auth.dart';
-import 'package:cloud_functions/cloud_functions.dart';
 
 String errorMessage(Object error) {
   if (error is FirebaseAuthException) {
@@ -13,17 +12,7 @@ String errorMessage(Object error) {
       _ => 'Não foi possível entrar. Confira seu e-mail e sua senha.',
     };
   }
-  if (error is FirebaseFunctionsException &&
-      [
-        'invalid-argument',
-        'failed-precondition',
-        'permission-denied',
-        'not-found',
-        'already-exists',
-        'resource-exhausted',
-      ].contains(error.code)) {
-    return error.message ?? 'Não foi possível concluir esta ação.';
-  }
+  if (error is StateError) return error.message.toString();
   if (error is FirebaseException && error.code == 'permission-denied') {
     return 'Você não tem acesso a estes dados.';
   }
