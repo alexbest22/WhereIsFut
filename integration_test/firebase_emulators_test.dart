@@ -1,3 +1,7 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:where_is_fut/core/utils/operation_id.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:cloud_functions/cloud_functions.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -63,7 +67,7 @@ Future<void> register(WidgetTester tester, String email, String name) async {
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
   testWidgets(
-    'cadastrar perfil, criar grupo e autorizar entrada por convite entre duas contas',
+    'integrar contas, grupo, partida, espera e promoção entre duas contas',
     (tester) async {
       final services = await FirebaseServices.initialize(
         EmulatorConfig.fromEnvironment(),
@@ -119,6 +123,27 @@ void main() {
         await waitFor(tester, find.byKey(const Key('group-details-name')));
         expect(find.text('Seu papel: Proprietário'), findsOneWidget);
         final group = (await groups.listMyGroups()).single;
+        await tap(tester, 'group-matches');
+        await waitFor(tester, find.byKey(const Key('matches-create')));
+        await tap(tester, 'matches-create');
+        await tester.enterText(find.byKey(const Key('match-total')), '1');
+        await tester.enterText(find.byKey(const Key('match-keepers')), '0');
+        await tap(tester, 'match-create-submit');
+        await waitFor(tester, find.byKey(const Key('match-details-date')));
+        await waitFor(tester, find.byKey(const Key('attendance-confirm')));
+        final match =
+            (await container
+                    .read(matchRepositoryProvider)
+                    .listMatches(group.id))
+                .single;
+        final ownerToken = await services.auth.currentUser!.getIdToken();
+        await tap(tester, 'attendance-confirm');
+        await waitFor(tester, find.text('Sua presença está confirmada.'));
+        await tester.pageBack();
+        await settle(tester);
+        await tester.pageBack();
+        await settle(tester);
+
         await tap(tester, 'invite-generate');
         await waitFor(tester, find.byKey(const Key('invite-code')));
         final code = tester
@@ -158,6 +183,24 @@ void main() {
             ),
           ),
         );
+        // Os streams novos não podem entregar dados do cache da conta anterior.
+        final matchRepository = container.read(matchRepositoryProvider);
+        for (final stream in <Stream<Object>>[
+          matchRepository.watchMatches(group.id),
+          matchRepository.watchMatch(group.id, match.id),
+          groups.watchMembers(group.id),
+        ]) {
+          await expectLater(
+            stream.first,
+            throwsA(
+              isA<FirebaseException>().having(
+                (error) => error.code,
+                'code',
+                'permission-denied',
+              ),
+            ),
+          );
+        }
         await tap(tester, 'groups-join');
         await tester.enterText(find.byKey(const Key('invite-input')), code);
         await tap(tester, 'invite-join-submit');
@@ -166,6 +209,56 @@ void main() {
         expect(find.byKey(const Key('invite-generate')), findsNothing);
         expect((await groups.getGroup(group.id)).role, GroupRole.jogador);
         expect((await groups.listMembers(group.id)).length, 2);
+        await tap(tester, 'group-matches');
+        await waitFor(tester, find.byKey(Key('match-${match.id}')));
+        expect(find.byKey(const Key('matches-create')), findsNothing);
+        await tap(tester, 'match-${match.id}');
+        await waitFor(tester, find.byKey(const Key('attendance-confirm')));
+        await tap(tester, 'attendance-confirm');
+        await waitFor(tester, find.text('Você está na fila de espera.'));
+        // Cancela pelo token do proprietário sem trocar a conta que observa a fila.
+        final http = HttpClient();
+        try {
+          final uri = Uri.http(
+            '${EmulatorConfig.fromEnvironment().host}:${EmulatorConfig.functionsPort}',
+            '/${EmulatorConfig.projectId}/${EmulatorConfig.functionsRegion}/cancelarPresenca',
+          );
+          final request = await http.postUrl(uri);
+          request.headers.contentType = ContentType.json;
+          request.headers.set(
+            HttpHeaders.authorizationHeader,
+            'Bearer ${ownerToken!}',
+          );
+          request.write(
+            jsonEncode({
+              'data': {
+                'groupId': group.id,
+                'matchId': match.id,
+                'operationId': createOperationId(),
+              },
+            }),
+          );
+          final response = await request.close();
+          final result = jsonDecode(
+            await utf8.decodeStream(response),
+          ) as Map<String, dynamic>;
+          expect(response.statusCode, 200);
+          expect((result['result'] as Map)['status'], 'cancelado');
+        } finally {
+          http.close(force: true);
+        }
+        await waitFor(tester, find.text('Sua presença está confirmada.'));
+        await tap(tester, 'attendance-cancel');
+        await waitFor(tester, find.text('Você não está na lista.'));
+        final after = await services.firestore
+            .doc('groups/${group.id}/matches/${match.id}')
+            .get(const GetOptions(source: Source.server));
+        expect(after.data()!['confirmadosLinha'], 0);
+        await tester.pageBack();
+        await settle(tester);
+        await tester.pageBack();
+        await settle(tester);
+
         await tester.pageBack();
         await settle(tester);
         await tap(tester, 'profile-open');
