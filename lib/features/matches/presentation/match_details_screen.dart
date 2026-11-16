@@ -1,0 +1,273 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../../core/presentation/error_message.dart';
+import '../../../core/presentation/form_page.dart';
+import '../../../core/utils/group_time.dart';
+import '../../../core/utils/operation_id.dart';
+import '../../groups/domain/group_repository.dart';
+import '../../groups/presentation/group_providers.dart';
+import '../domain/match_repository.dart';
+import 'match_providers.dart';
+import 'match_labels.dart';
+
+class MatchDetailsScreen extends ConsumerStatefulWidget {
+  const MatchDetailsScreen({
+    super.key,
+    required this.uid,
+    required this.groupId,
+    required this.matchId,
+    required this.timeZone,
+    required this.canManage,
+  });
+  final String uid;
+  final String groupId;
+  final String matchId;
+  final String timeZone;
+  final bool canManage;
+  @override
+  ConsumerState<MatchDetailsScreen> createState() => _MatchDetailsScreenState();
+}
+
+class _MatchDetailsScreenState extends ConsumerState<MatchDetailsScreen> {
+  bool _busy = false;
+  String? _error;
+  String? _operation;
+  String? _intent;
+  Future<void> _act(String intent) async {
+    if (_busy) return;
+    if (_intent != intent) {
+      _intent = intent;
+      _operation = null;
+    }
+    _operation ??= createOperationId();
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      final repository = ref.read(matchRepositoryProvider);
+      String message;
+      if (intent == 'confirm') {
+        final result = await repository.confirm(
+          widget.groupId,
+          widget.matchId,
+          operationId: _operation!,
+        );
+        message = result.status == AttendanceStatus.confirmado
+            ? 'Presença confirmada.'
+            : 'Você entrou na fila de espera.';
+      } else if (intent == 'cancel') {
+        final result = await repository.cancel(
+          widget.groupId,
+          widget.matchId,
+          operationId: _operation!,
+        );
+        message = result.promotedCount > 0
+            ? 'Presença cancelada. A fila foi promovida automaticamente.'
+            : 'Inscrição cancelada.';
+      } else {
+        final category = intent == 'promote-line'
+            ? SpotCategory.linha
+            : SpotCategory.goleiro;
+        await repository.promote(
+          widget.groupId,
+          widget.matchId,
+          category,
+          operationId: _operation!,
+        );
+        message = 'Próximo integrante elegível promovido.';
+      }
+      _operation = null;
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(message)));
+      }
+    } catch (error) {
+      if (mounted) setState(() => _error = errorMessage(error));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Widget _people(
+    String title,
+    List<AttendanceEntry> entries,
+    List<GroupMember> members,
+  ) {
+    final names = {for (final member in members) member.uid: member.name};
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const SizedBox(height: 20),
+        Text(title, style: Theme.of(context).textTheme.titleLarge),
+        if (entries.isEmpty)
+          const Padding(
+            padding: EdgeInsets.symmetric(vertical: 12),
+            child: Text('Ninguém nesta lista.'),
+          ),
+        ...entries.map((entry) {
+          final isMe = entry.uid == widget.uid;
+          final name = names[entry.uid] ?? 'Participante';
+          return ListTile(
+            contentPadding: EdgeInsets.zero,
+            key: ValueKey('attendance-${entry.uid}'),
+            leading: CircleAvatar(
+              child: Icon(
+                entry.category == SpotCategory.goleiro
+                    ? Icons.sports_handball
+                    : Icons.person_outline,
+              ),
+            ),
+            title: Text(isMe ? '$name (você)' : name),
+            subtitle: Text(
+              entry.category == SpotCategory.goleiro ? 'Goleiro' : 'Linha',
+            ),
+            trailing: entry.status == AttendanceStatus.espera
+                ? Text((entries.indexOf(entry) + 1).toString())
+                : const Icon(Icons.check_circle_outline),
+          );
+        }),
+      ],
+    );
+  }
+
+  Widget _roster(
+    FootballMatch match,
+    List<AttendanceEntry> entries,
+    List<GroupMember> members,
+  ) {
+    final mine = entries.where((entry) => entry.uid == widget.uid).firstOrNull;
+    final confirmed = entries
+        .where((entry) => entry.status == AttendanceStatus.confirmado)
+        .toList();
+    final waiting = entries
+        .where((entry) => entry.status == AttendanceStatus.espera)
+        .toList();
+    final myLabel = mine == null
+        ? 'Você não está na lista.'
+        : mine.status == AttendanceStatus.confirmado
+        ? 'Sua presença está confirmada.'
+        : 'Você está na fila de espera.';
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const SizedBox(height: 20),
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Text(myLabel, key: const Key('attendance-my-status')),
+          ),
+        ),
+        if (match.status == MatchStatus.aberta) ...[
+          const SizedBox(height: 12),
+          FilledButton.icon(
+            key: Key(mine == null ? 'attendance-confirm' : 'attendance-cancel'),
+            onPressed: _busy
+                ? null
+                : () => _act(mine == null ? 'confirm' : 'cancel'),
+            icon: Icon(mine == null ? Icons.check : Icons.close),
+            label: Text(
+              _busy
+                  ? 'Aguarde...'
+                  : mine == null
+                  ? 'Confirmar presença'
+                  : 'Cancelar inscrição',
+            ),
+          ),
+        ] else
+          const Text('A lista está fechada para alterações.'),
+        if (_error != null) InlineError(_error!),
+        _people('Confirmados', confirmed, members),
+        _people(
+          'Espera de linha',
+          waiting
+              .where((entry) => entry.category == SpotCategory.linha)
+              .toList(),
+          members,
+        ),
+        _people(
+          'Espera de goleiros',
+          waiting
+              .where((entry) => entry.category == SpotCategory.goleiro)
+              .toList(),
+          members,
+        ),
+        if (widget.canManage &&
+            match.status == MatchStatus.aberta &&
+            waiting.isNotEmpty) ...[
+          const SizedBox(height: 16),
+          const Text(
+            'O cancelamento promove automaticamente o primeiro integrante ativo da mesma categoria. A promoção manual também exige vaga livre e respeita essa ordem.',
+          ),
+          if (waiting.any((entry) => entry.category == SpotCategory.linha))
+            OutlinedButton(
+              key: const Key('attendance-promote-line'),
+              onPressed: _busy ? null : () => _act('promote-line'),
+              child: const Text('Promover próximo de linha'),
+            ),
+          if (waiting.any((entry) => entry.category == SpotCategory.goleiro))
+            OutlinedButton(
+              key: const Key('attendance-promote-keeper'),
+              onPressed: _busy ? null : () => _act('promote-keeper'),
+              child: const Text('Promover próximo goleiro'),
+            ),
+        ],
+      ],
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final key = (widget.uid, widget.groupId, widget.matchId);
+    final members =
+        ref
+            .watch(groupMembersProvider((widget.uid, widget.groupId)))
+            .asData
+            ?.value ??
+        const <GroupMember>[];
+    return FormPage(
+      title: 'Presença na partida',
+      child: ref
+          .watch(matchProvider(key))
+          .when(
+            data: (match) => Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  groupDateTime(match.startsAt, widget.timeZone),
+                  key: const Key('match-details-date'),
+                  style: Theme.of(context).textTheme.headlineSmall,
+                ),
+                const SizedBox(height: 8),
+                Text('Fuso do grupo: ${widget.timeZone}'),
+                Text(matchStatusLabel(match.status)),
+                const SizedBox(height: 16),
+                Text(
+                  'Linha: ${match.confirmedPlayers}/${match.lineCapacity} • Goleiros: ${match.confirmedGoalkeepers}/${match.maxGoalkeepers}',
+                  key: const Key('match-capacity'),
+                ),
+                ref
+                    .watch(attendanceProvider(key))
+                    .when(
+                      data: (entries) => _roster(match, entries, members),
+                      loading: () =>
+                          const Center(child: CircularProgressIndicator()),
+                      error: (error, _) => InlineError(errorMessage(error)),
+                    ),
+              ],
+            ),
+            loading: () => const Center(child: CircularProgressIndicator()),
+            error: (error, _) => Column(
+              children: [
+                InlineError(errorMessage(error)),
+                TextButton(
+                  onPressed: () => ref.invalidate(matchProvider(key)),
+                  child: const Text('Tentar novamente'),
+                ),
+              ],
+            ),
+          ),
+    );
+  }
+}
