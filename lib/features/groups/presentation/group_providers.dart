@@ -6,11 +6,7 @@ import '../domain/group_repository.dart';
 
 final groupRepositoryProvider = Provider<GroupRepository>((ref) {
   final services = ref.watch(firebaseServicesProvider);
-  return FirebaseGroupRepository(
-    services.firestore,
-    services.functions,
-    services.auth,
-  );
+  return FirebaseGroupRepository(services.firestore, services.auth);
 });
 
 final myGroupsProvider = FutureProvider.autoDispose
