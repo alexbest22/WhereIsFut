@@ -6,14 +6,12 @@
   "engines": {
     "node": ">=24.12.0 <25"
   },
-  "workspaces": [
-    "functions"
-  ],
   "scripts": {
     "emulators:start": "node scripts/emulators.mjs start",
     "emulators:seed": "node scripts/seed-emulators.mjs",
     "test:backend": "node scripts/emulators.mjs test",
-    "check:backend": "npm run check --workspace @whereisfut/functions"
+    "firebase:configure": "node scripts/configure-online.mjs",
+    "firebase:deploy:rules": "firebase deploy --project where-is-fut --only firestore:rules,firestore:indexes"
   },
   "devDependencies": {
     "@firebase/rules-unit-testing": "6.0.0",
