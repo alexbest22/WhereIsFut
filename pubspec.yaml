@@ -14,8 +14,13 @@ dependencies:
   firebase_core: ^5.2.0
   flutter:
     sdk: flutter
+  flutter_image_compress: ^2.5.1
   flutter_riverpod: ^3.5.0
+  image_cropper: ^13.0.0
+  image_picker: ^1.2.4
   material_ui: ^1.1.0
+  path_provider: ^2.1.6
+  share_plus: ^13.3.1
   timezone: 0.11.2
 
 dev_dependencies:
@@ -27,3 +32,13 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
+  assets:
+    - assets/fonts/OFL-Inter.txt
+    - assets/fonts/OFL-Oswald.txt
+  fonts:
+    - family: Inter
+      fonts:
+        - asset: assets/fonts/Inter.ttf
+    - family: Oswald
+      fonts:
+        - asset: assets/fonts/Oswald.ttf
