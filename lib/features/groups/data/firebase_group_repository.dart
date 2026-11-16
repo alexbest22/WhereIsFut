@@ -94,6 +94,22 @@ final class FirebaseGroupRepository implements GroupRepository {
       'fusoHorario': draft.timeZone,
     }),
   );
+  GroupMember _member(QueryDocumentSnapshot<Map<String, dynamic>> doc) {
+    final data = doc.data();
+    final role = switch (data['papel']) {
+      'proprietario' => GroupRole.proprietario,
+      'administrador' => GroupRole.administrador,
+      'jogador' => GroupRole.jogador,
+      _ => throw const FormatException('Papel inválido.'),
+    };
+    return GroupMember(
+      uid: doc.id,
+      name: data['nomeExibicao'] as String,
+      position: data['posicaoNoGrupo'] as String,
+      role: role,
+    );
+  }
+
   @override
   Future<List<GroupMember>> listMembers(String groupId) async {
     final query = await _firestore
@@ -102,22 +118,23 @@ final class FirebaseGroupRepository implements GroupRepository {
         .collection('members')
         .where('ativo', isEqualTo: true)
         .get(const GetOptions(source: Source.server));
-    return query.docs.map((doc) {
-      final data = doc.data();
-      final role = switch (data['papel']) {
-        'proprietario' => GroupRole.proprietario,
-        'administrador' => GroupRole.administrador,
-        'jogador' => GroupRole.jogador,
-        _ => throw const FormatException('Papel inválido.'),
-      };
-      return GroupMember(
-        name: data['nomeExibicao'] as String,
-        position: data['posicaoNoGrupo'] as String,
-        role: role,
-      );
-    }).toList()..sort((a, b) => a.name.compareTo(b.name));
+    return query.docs.map(_member).toList()
+      ..sort((a, b) => a.name.compareTo(b.name));
   }
 
+  @override
+  Stream<List<GroupMember>> watchMembers(String groupId) => _firestore
+      .collection('groups')
+      .doc(groupId)
+      .collection('members')
+      .where('ativo', isEqualTo: true)
+      .snapshots(includeMetadataChanges: true)
+      .where((snapshot) => !snapshot.metadata.isFromCache)
+      .map(
+        (snapshot) =>
+            snapshot.docs.map(_member).toList()
+              ..sort((a, b) => a.name.compareTo(b.name)),
+      );
   @override
   Future<GroupInvite> createInvite(String groupId) async {
     final data = await _call('criarConvite', {'groupId': groupId});
