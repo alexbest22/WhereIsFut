@@ -2,7 +2,7 @@
 
 Documento base do **WhereIsFut**: arquitetura, modelagem de dados, regras de negócio e implementação em **Flutter** para trabalho acadêmico.
 
-**Revisão:** 16/11/2026. **Estado:** base Flutter/Android com Riverpod e Firebase Emulator Suite configurada; repositórios de sessão, grupos e partidas, regras restritivas e uma callable de consulta implementados para desenvolvimento local. Os demais contratos de negócio e exemplos deste plano permanecem planejados. As instruções para executar a base estão no [README](../README.md). Este documento deve ser lido junto à [arquitetura de segurança](arquitetura_de_seguranca.md).
+**Revisão:** 16/11/2026. **Estado:** base Flutter/Android com Riverpod, cadastro/login, perfil, criação de grupo com proprietário, integrantes e convites implementados no Firebase Emulator Suite. Os demais contratos de negócio e exemplos deste plano permanecem planejados. As instruções para executar a base estão no [README](../README.md). Este documento deve ser lido junto à [arquitetura de segurança](arquitetura_de_seguranca.md).
 
 ---
 
@@ -30,7 +30,7 @@ Aplicativo mobile para organizar partidas recreativas de futebol/futsal: control
 
 ```text
 Flutter ── autenticação ─────────────────────────> Firebase Authentication
-Flutter ── leitura e edição limitada do perfil ─> Security Rules ──> Firestore
+Flutter ── leituras permitidas ─────────────────> Security Rules ──> Firestore
 Flutter ── operações críticas autenticadas ─────> Cloud Functions ─> Firestore
 Flutter ── súmula sem conexão ──────────────────> banco local / fila de envio
 ```
@@ -55,10 +55,13 @@ O cliente apresenta e solicita operações. A autoridade sobre vagas, fila, pap�
 ```text
 users/{uid}                                   perfil privado do titular
   devices/{deviceId}                          tokens de notificação privados
+  groups/{groupId}                            índice privado de descoberta, sem autoridade
+  operations/{operationId}                    recibos privados de criação de grupo
 groups/{groupId}                              configuração do grupo
   members/{uid}                               vínculo, papel e perfil compartilhado
   stats/{uid}                                 totais derivados por grupo
   audit/{auditId}                              alterações administrativas
+  private/inviteState                         hash do último convite, somente backend
   matches/{matchId}                            configuração e estado da partida
     attendance/{uid}                          uma presença por jogador
     events/{eventId}                          eventos aceitos da súmula
@@ -72,7 +75,7 @@ Uma pessoa pode participar de vários grupos; um grupo possui várias partidas. 
 
 | Documento | Campos principais | Autoridade de escrita |
 | --- | --- | --- |
-| `users/{uid}` | `nome`, `apelido`, `fotoUrl`, `posicaoPreferida`, `criadoEm`, `atualizadoEm` | Titular edita somente campos de perfil permitidos; metadados pelo servidor |
+| `users/{uid}` | `nome`, `apelido`, `fotoUrl`, `posicaoPreferida`, `criadoEm`, `atualizadoEm` | Callable do titular valida campos e propaga nome/apelido; escrita direta negada |
 | `members/{uid}` | `papel`, `ativo`, `nomeExibicao`, `fotoUrl`, `posicaoNoGrupo`, `notaHabilidade`, `tipo`, `entrouEm` | Backend; responsáveis autorizados administram nota e posição no grupo |
 | `groups/{groupId}` | `nomeGrupo`, `local`, `diaSemana`, `horarioPadrao`, `fusoHorario`, `criadoEm` | Backend após autorização administrativa |
 | `matches/{matchId}` | `dataHora`, `limiteJogadores`, `limiteGoleiros`, `confirmadosLinha`, `confirmadosGoleiros`, `proximaOrdem`, `status`, `versaoElenco`, `timesSorteados`, `responsavelSumulaUid`, `sessaoSumulaId`, `versaoSumula` | Backend |
@@ -82,7 +85,7 @@ Uma pessoa pode participar de vários grupos; um grupo possui várias partidas. 
 
 * **Papéis:** `proprietario`, `administrador` e `jogador`, registrados em `members/{uid}`. Esse vínculo é a fonte de autorização; não manter `adminIds` como fonte independente.
 * **Avaliação:** nota de 1 a 5 por grupo, atribuída por administrador/proprietário no MVP. O jogador não altera a própria nota oficial. Revisões são auditadas e não modificam retroativamente escalações publicadas.
-* **Perfil compartilhado:** integrantes consultam os perfis em `members` do próprio grupo; não recebem acesso geral aos documentos privados de `users`. O backend propaga atualizações permitidas do perfil aos grupos pertinentes.
+* **Perfil compartilhado:** integrantes consultam os perfis em `members` do próprio grupo; não recebem acesso geral aos documentos privados de `users`. A callable `salvarPerfil` propaga nome/apelido e foto existente de forma atômica aos vínculos do usuário. Não altera nota, papel ou posição oficial no grupo. A UI atual edita nome, apelido e posição preferida; upload de foto permanece futuro.
 * **Datas:** `Timestamp` em UTC no banco, com apresentação no fuso IANA do grupo. Horários de recebimento/auditoria são atribuídos pelo servidor; o relógio do celular não define prioridade.
 * **Estatísticas gerais entre grupos:** fora do MVP; não criar contadores globais editáveis pelo jogador.
 
@@ -126,7 +129,9 @@ O cache do Firestore auxilia consultas, mas não substitui esse protocolo. Trans
 
 Criar grupo e seu vínculo de proprietário de forma atômica. Somente o proprietário transfere a propriedade ou promove/rebaixa administradores; não permitir remover o último proprietário. Administradores gerenciam partidas, notas e integrantes comuns dentro do próprio grupo.
 
-Convites são códigos aleatórios imprevisíveis, com hash armazenado, validade, revogação e limite de usos. O backend consome o convite atomicamente e concede apenas o papel `jogador`; conhecer o ID do grupo ou abrir um deep link não concede acesso.
+Convites usam 32 bytes aleatórios, codificação base64url e hash SHA-256 como ID armazenado. Nesta etapa são de uso único, válidos por 24 horas. Criar um novo revoga o anterior, e a revogação explícita é idempotente. O backend revalida o emissor como responsável ativo, consome o convite e cria o vínculo de `jogador` na mesma transação. Repetir a entrada de um membro já ativo não consome outro uso. Convite não reativa vínculo inativo; conhecer o ID do grupo não concede acesso.
+
+A criação usa `operationId`: repetir a mesma solicitação retorna o grupo atual, sem duplicar; reutilizar o ID com conteúdo diferente falha. Grupo, proprietário, índice privado, recibo e auditoria são gravados juntos. O índice `users/{uid}/groups` não é fonte de autorização: `listarMeusGrupos` revalida cada vínculo canônico. Há limite de 50 vínculos por conta para limitar o trabalho das transações de perfil e grupos.
 
 ---
 
@@ -141,9 +146,8 @@ lib/
 │   ├── utils/           # Formatadores
 │   └── local/           # Banco local e fila persistente por conta
 ├── features/
-│   ├── home/            # Tela inicial
 │   ├── auth/            # Sessão (data, domain, presentation)
-│   ├── groups/          # Consultas (data, domain, presentation)
+│   ├── groups/          # Grupos e convites (data, domain, presentation)
 │   └── matches/
 │       ├── data/        # Repositórios, consultas e chamadas às Functions
 │       ├── domain/      # Entidades, casos de uso e prévia de times
@@ -156,7 +160,7 @@ firestore.indexes.json   # Índices das consultas
 tests/security/         # Testes de regras e operações no Emulator Suite
 ```
 
-A base já contém `core/config`, `core/firebase`, tema, tela inicial e as três camadas em `auth`, `groups` e `matches`. Foram implementados login/logout por e-mail no repositório, stream de sessão, consulta de grupo e partidas e a callable `obterResumoGrupo`. A UI ainda exibe apenas a tela inicial. `core/local`, casos de uso transacionais, convites, notificações, equipes, súmula e ranking funcional continuam futuros. A autorização do backend não depende dos controllers Flutter.
+A base já contém `core/config`, `core/firebase`, tema e as três camadas em `auth`, `groups` e `matches`. Foram implementados formulários de login/cadastro, perfil, lista e criação de grupos, integrantes, geração/revogação de convites e entrada por código. As rotas privadas ficam em um Navigator por conta, descartado na troca de sessão, e os providers de dados são separados por UID. `core/local`, casos de uso de presença/partida, notificações, equipes, súmula e ranking funcional continuam futuros. A autorização do backend não depende dos controllers Flutter.
 
 ### 5.1. Desenvolvimento com dados fictícios
 
@@ -164,9 +168,9 @@ Usar exclusivamente o projeto `demo-whereisfut` nesta base, sem credenciais ou r
 
 Os scripts `npm run emulators:start`, `npm run emulators:seed` e `npm run test:backend` iniciam, populam e verificam os serviços. Pré-requisitos: Node 24.12+ na linha 24 e JDK 21 para a suíte, mantendo JDK 17 para o Android. Dados de teste usam endereços `.test`, dois grupos e identidades de proprietário, jogador, visitante e inativo. Consulte comandos completos e credenciais fictícias no [README](../README.md#preparar-o-backend-local).
 
-As regras negam operações por padrão, isolam grupos por vínculo ativo e permitem edição limitada do perfil privado. Escritas de negócio ficam bloqueadas até existirem funções específicas. A callable atual autentica, valida a entrada e verifica o vínculo ativo antes da leitura via Admin SDK.
+As regras negam operações por padrão e isolam grupos por vínculo ativo. Perfil, grupos e membros só podem ser escritos pelas funções autorizadas. As callables são `salvarPerfil`, `criarGrupo`, `listarMeusGrupos`, `obterResumoGrupo`, `criarConvite`, `revogarConvite` e `entrarPorConvite`. Todas exigem identidade e campos permitidos; as operações de grupo revalidam vínculo e papel quando aplicável.
 
-O cache persistente Firestore está desativado e as consultas dos repositórios usam `Source.server`. A leitura offline do escopo do MVP ainda não está implementada. Há dois testes Flutter, onze testes locais de regras/backend e um teste de integração Android aprovado que percorre sessão, Firestore, callable e bloqueio após logout. Esses testes não validam os contratos futuros de vagas, sorteio ou súmula.
+O cache persistente Firestore está desativado e as consultas dos repositórios usam `Source.server`. A leitura offline do escopo do MVP ainda não está implementada. Há cinco testes Flutter, 21 testes locais de regras/backend e um teste de integração Android aprovado que percorre cadastro/perfil de duas contas, criação do proprietário, convite, isolamento antes do ingresso, edição de perfil e descarte das páginas no logout. Esses testes não validam os contratos futuros de vagas, sorteio ou súmula.
 
 ---
 
@@ -384,14 +388,14 @@ Cancelamento e promoção seguem o mesmo princípio e leem a fila elegível dent
 
 Riverpod e Firebase foram escolhidos para estado e backend. O login por e-mail existe somente no ambiente fictício; definir provedores de produção, banco local e região dos serviços antes da implementação correspondente. Definir composição dos times, goleiros, reservas e apresentação do ranking antes da Sprint 3. Fixar retenção de eventos, recibos, auditoria e dados pessoais antes da publicação, mantendo a janela de retries compatível com a retenção dos recibos.
 
-Este documento não entrega testes executados, regras implantadas ou backend funcional. Os exemplos Dart precisam de análise estática e testes em ambiente Flutter quando o projeto for criado.
+Este documento reúne entregas locais e contratos futuros. O estado implementado e as verificações executadas estão na seção 5.1 e no README. Os exemplos de presença, sorteio e súmula continuam didáticos e precisam de implementação e testes antes do uso em produção.
 
 ---
 
 ## 9. Referências Técnicas
 
 * [Arquitetura de aplicações Flutter](https://docs.flutter.dev/app-architecture).
-* [Configuração do Firebase para Flutter](https://firebase.google.com/docs/flutter/setup).
+* [Configuração do Firebase para Flutter](https://firebase.google.com/docs/flutter/setup) e [autenticação por e-mail/senha](https://firebase.google.com/docs/auth/flutter/password-auth).
 * [Cloud Functions callable](https://firebase.google.com/docs/functions/callable) e [pacote cloud_functions](https://pub.dev/packages/cloud_functions).
 * [Transações do Firestore](https://firebase.google.com/docs/firestore/manage-data/transactions) e [persistência offline](https://firebase.google.com/docs/firestore/manage-data/enable-offline).
 * [Condições das Security Rules](https://firebase.google.com/docs/firestore/security/rules-conditions), [controle de campos](https://firebase.google.com/docs/firestore/security/rules-fields) e [testes de regras](https://firebase.google.com/docs/rules/unit-tests).
