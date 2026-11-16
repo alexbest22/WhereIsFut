@@ -23,7 +23,7 @@ export async function seedDemoData() {
     const batch = db.batch();
     const now = FieldValue.serverTimestamp();
     for (const user of fixture.users) {
-      batch.set(db.doc('users/' + user.uid), {nome:user.name, apelido:user.nickname, fotoUrl:'', posicaoPreferida:user.position, criadoEm:now, atualizadoEm:now, groupIds:[user.role==='visitante'?fixture.otherGroupId:fixture.group.id], ultimoGrupo:user.role==='visitante'?fixture.otherGroupId:fixture.group.id});
+      batch.set(db.doc('users/' + user.uid), {atributos:{rit:60,fin:60,pas:60,dri:60,def:60,fis:60},nome:user.name, apelido:user.nickname, fotoUrl:'', posicaoPreferida:user.position, criadoEm:now, atualizadoEm:now, groupIds:[user.role==='visitante'?fixture.otherGroupId:fixture.group.id], ultimoGrupo:user.role==='visitante'?fixture.otherGroupId:fixture.group.id});
     }
     const group = fixture.group;
     batch.set(db.doc('groups/' + group.id), {schemaVersion:2,ownerUid:'demo-organizador',creationOperationId:'seed0000000000000000000000000000',nomeGrupo:group.name, local:group.location, diaSemana:6, horarioPadrao:'19:00', fusoHorario:'America/Bahia', criadoEm:now});
