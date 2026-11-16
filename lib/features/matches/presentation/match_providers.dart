@@ -5,5 +5,19 @@ import '../data/firebase_match_repository.dart';
 import '../domain/match_repository.dart';
 
 final matchRepositoryProvider = Provider<MatchRepository>((ref) {
-  return FirebaseMatchRepository(ref.watch(firebaseServicesProvider).firestore);
+  final services = ref.watch(firebaseServicesProvider);
+  return FirebaseMatchRepository(services.firestore, services.functions);
 });
+
+final matchesProvider = StreamProvider.autoDispose
+    .family<List<FootballMatch>, (String, String)>((ref, key) {
+      return ref.watch(matchRepositoryProvider).watchMatches(key.$2);
+    });
+final matchProvider = StreamProvider.autoDispose
+    .family<FootballMatch, (String, String, String)>((ref, key) {
+      return ref.watch(matchRepositoryProvider).watchMatch(key.$2, key.$3);
+    });
+final attendanceProvider = StreamProvider.autoDispose
+    .family<List<AttendanceEntry>, (String, String, String)>((ref, key) {
+      return ref.watch(matchRepositoryProvider).watchAttendance(key.$2, key.$3);
+    });
