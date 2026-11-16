@@ -1,3 +1,7 @@
+import '../../auth/data/avatar_picker.dart';
+import '../../cards/presentation/my_card_screen.dart';
+import '../../../core/widgets/player_card_widget.dart';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -12,9 +16,41 @@ import 'group_details_screen.dart';
 import 'group_providers.dart';
 import 'group_labels.dart';
 
-class GroupsScreen extends ConsumerWidget {
+class GroupsScreen extends ConsumerStatefulWidget {
   const GroupsScreen({super.key, required this.uid});
   final String uid;
+  @override
+  ConsumerState<GroupsScreen> createState() => _GroupsScreenState();
+}
+
+class _GroupsScreenState extends ConsumerState<GroupsScreen> {
+  String get uid => widget.uid;
+  @override
+  void initState() {
+    super.initState();
+    Future.microtask(_recoverPhoto);
+  }
+
+  Future<void> _recoverPhoto() async {
+    try {
+      final bytes = await ref.read(avatarPickerProvider).recover(uid);
+      if (bytes == null || !mounted) return;
+      final profile = await ref.read(profileProvider(uid).future);
+      if (!mounted || profile == null) return;
+      await Navigator.of(context).push<void>(
+        MaterialPageRoute(
+          builder: (_) =>
+              ProfileScreen(uid: uid, profile: profile, initialAvatar: bytes),
+        ),
+      );
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(errorMessage(error))));
+      }
+    }
+  }
+
   Future<void> _openForm(
     BuildContext context,
     WidgetRef ref,
@@ -43,7 +79,7 @@ class GroupsScreen extends ConsumerWidget {
   }
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     final profile = ref.watch(profileProvider(uid)).asData?.value;
     final groups = ref.watch(myGroupsProvider(uid));
     return Scaffold(
@@ -93,6 +129,50 @@ class GroupsScreen extends ConsumerWidget {
               ),
               const SizedBox(height: 8),
               const Text('Organize sua turma ou entre na próxima pelada.'),
+              const SizedBox(height: 20),
+              if (profile != null)
+                Card(
+                  child: Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: Row(
+                      children: [
+                        PlayerCardWidget(
+                          uid: uid,
+                          name: profile.displayName,
+                          position: profile.position,
+                          attributes: profile.attributes,
+                          photo: ref.watch(avatarProvider(uid)).asData?.value,
+                          width: 104,
+                        ),
+                        const SizedBox(width: 20),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'Sua carta',
+                                style: Theme.of(context).textTheme.titleLarge,
+                              ),
+                              const SizedBox(height: 8),
+                              const Text('Seu nome. Seu futebol.'),
+                              const SizedBox(height: 12),
+                              TextButton(
+                                key: const Key('card-open'),
+                                onPressed: () => Navigator.of(context)
+                                    .push<void>(
+                                      MaterialPageRoute(
+                                        builder: (_) => MyCardScreen(uid: uid),
+                                      ),
+                                    ),
+                                child: const Text('Ver minha carta'),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
               const SizedBox(height: 24),
               FilledButton.icon(
                 key: const Key('groups-create'),
