@@ -2,7 +2,7 @@
 
 Documento base do **WhereIsFut**: arquitetura, modelagem de dados, regras de negócio e implementação em **Flutter** para trabalho acadêmico.
 
-**Revisão:** 16/11/2026. **Estado:** planejamento; os contratos e exemplos ainda precisam ser implementados e testados. Este documento deve ser lido junto à [arquitetura de segurança](arquitetura_de_seguran_a_app_organizador_de_rachas.md).
+**Revisão:** 16/11/2026. **Estado:** base Flutter/Android criada; os contratos de negócio e exemplos deste plano ainda precisam ser implementados e testados. As instruções para executar a base estão no [README](../README.md). Este documento deve ser lido junto à [arquitetura de segurança](arquitetura_de_seguranca.md).
 
 ---
 
@@ -152,7 +152,7 @@ firestore.indexes.json   # Índices das consultas
 tests/security/         # Testes de regras e operações no Emulator Suite
 ```
 
-Estrutura ainda não criada. Aplicar a separação de camadas também a `auth` e `groups`. A autorização do backend não depende dos controllers Flutter.
+Estrutura alvo. A base atual contém `main.dart`, `app.dart`, `core/theme` e `features/home`; as demais funcionalidades e o backend serão criados nas próximas etapas. Aplicar a separação de camadas também a `auth` e `groups`. A autorização do backend não depende dos controllers Flutter.
 
 ---
 
@@ -382,4 +382,4 @@ Este documento não entrega testes executados, regras implantadas ou backend fun
 * [Transações do Firestore](https://firebase.google.com/docs/firestore/manage-data/transactions) e [persistência offline](https://firebase.google.com/docs/firestore/manage-data/enable-offline).
 * [Condições das Security Rules](https://firebase.google.com/docs/firestore/security/rules-conditions), [controle de campos](https://firebase.google.com/docs/firestore/security/rules-fields) e [testes de regras](https://firebase.google.com/docs/rules/unit-tests).
 * [App Check para Flutter](https://firebase.google.com/docs/app-check/flutter/default-providers).
-* [Arquitetura de segurança do projeto](arquitetura_de_seguran_a_app_organizador_de_rachas.md).
+* [Arquitetura de segurança do projeto](arquitetura_de_seguranca.md).
