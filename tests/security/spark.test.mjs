@@ -1,0 +1,192 @@
+import {before,after,test} from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {initializeTestEnvironment,assertSucceeds,assertFails} from '@firebase/rules-unit-testing';
+import {doc,getDoc,getDocs,collection,setDoc,updateDoc,writeBatch,serverTimestamp,Timestamp} from 'firebase/firestore';
+import {profile,group,invite,join,match,change,delta,op,member,matchData} from '../support/spark-client.mjs';
+let env;
+const db=uid=>uid?env.authenticatedContext(uid).firestore():env.unauthenticatedContext().firestore();
+const ref=(d,g,m)=>doc(d,'groups/'+g+'/matches/'+m);
+before(async()=>{env=await initializeTestEnvironment({projectId:'demo-whereisfut',firestore:{host:'127.0.0.1',port:8080,rules:readFileSync('firestore.rules','utf8')}});});
+after(async()=>env?.cleanup());
+async function scenario(total=1,keepers=0) {
+ const owner='dono-'+op(),a='linha-'+op(),b='linha-'+op(),c='linha-'+op(),k='goleiro-'+op(),k2='goleiro-'+op();
+ for(const u of [owner,a,b,c,k,k2]) await profile(db(u),u,[k,k2].includes(u)?'goleiro':'ala');
+ const g=await group(db(owner),owner);
+ for(const u of [a,b,c,k,k2]) await join(db(u),u,await invite(db(owner),owner,g));
+ const m=await match(db(owner),owner,g,total,keepers);
+ return {owner,a,b,c,k,k2,g,m};
+}
+test('criar perfil privado e impedir campos e identidade forjados',async()=>{
+ const u='perfil-'+op(),d=db(u);await assertSucceeds(profile(d,u));
+ await assertFails(getDoc(doc(db('outro'),'users/'+u)));await assertFails(getDocs(collection(d,'users')));
+ for(const data of [{papel:'proprietario'},{nome:''},{apelido:'x'.repeat(31)},{posicaoPreferida:'admin'},{groupIds:['forjado'],ultimoGrupo:'forjado',atualizadoEm:serverTimestamp()}])await assertFails(updateDoc(doc(d,'users/'+u),data));
+ await assertFails(profile(db(),op()));
+});
+test('criar proprietário e grupo juntos; proteger papéis e vínculo canônico',async()=>{
+ const s=await scenario();const d=db(s.a);
+ await assertFails(updateDoc(doc(d,'groups/'+s.g+'/members/'+s.a),{papel:'proprietario'}));
+ await assertFails(updateDoc(doc(db(s.owner),'groups/'+s.g+'/members/'+s.a),{posicaoNoGrupo:'goleiro'}));
+ await assertFails(setDoc(doc(d,'groups/forjado'),{nomeGrupo:'Forjado'}));
+ await assertFails(getDoc(doc(db('visitante'),'groups/'+s.g)));
+ await assertFails(getDocs(collection(d,'groups')));
+});
+test('consumir convite uma vez e revogar o anterior ao gerar outro',async()=>{
+ const s=await scenario();const u='novo-'+op(),v='novo-'+op();await profile(db(u),u);await profile(db(v),v);
+ const old=await invite(db(s.owner),s.owner,s.g),h=await invite(db(s.owner),s.owner,s.g);
+ await assertFails(join(db(u),u,old));
+ await join(db(u),u,h);await assertFails(join(db(v),v,h));
+ assert.equal((await getDoc(doc(db(s.owner),'groups/'+s.g+'/members/'+u))).data().papel,'jogador');
+ await assertFails(getDocs(collection(db(u),'invites')));
+});
+test('criar partidas apenas como responsável e validar cotas',async()=>{
+ const s=await scenario();await assertFails(match(db(s.a),s.a,s.g));
+ for(const [n,k] of [[0,0],[101,0],[2,3],[1,-1]])await assertFails(match(db(s.owner),s.owner,s.g,n,k));
+ await assertFails(updateDoc(ref(db(s.owner),s.g,s.m),{confirmadosLinha:99}));
+});
+test('duas contas disputar a última vaga em três rodadas sem exceder capacidade',async()=>{
+ const s=await scenario();
+ for(let i=0;i<3;i++){
+ const m=await match(db(s.owner),s.owner,s.g),ids=[op(),op()];
+ const r=await Promise.all([change(db(s.a),s.a,s.g,m,'confirmarPresenca',ids[0]),change(db(s.b),s.b,s.g,m,'confirmarPresenca',ids[1])]);
+ assert.deepEqual(r.map(x=>x.status).sort(),['confirmado','espera']);
+ const d=(await getDoc(ref(db(s.owner),s.g,m))).data();assert.equal(d.confirmadosLinha,1);assert.equal(d.esperaLinha.length,1);assert.equal(d.proximaOrdem,3);
+ assert.deepEqual(Object.values(d.inscricoes).map(x=>x.ordemEntrada).sort(),[1,2]);
+ const again=await change(db(s.a),s.a,s.g,m,'confirmarPresenca',ids[0]);assert.equal(again.versaoElenco,r[0].versaoElenco);
+ }
+});
+test('cancelar e promover a primeira pessoa da mesma categoria; reinscrever no final',async()=>{
+ const s=await scenario();for(const u of [s.a,s.b,s.c])await change(db(u),u,s.g,s.m);
+ await change(db(s.a),s.a,s.g,s.m,'cancelarPresenca');let d=(await getDoc(ref(db(s.owner),s.g,s.m))).data();assert.deepEqual(d.linha,[s.b]);assert.deepEqual(d.esperaLinha,[s.c]);
+ await change(db(s.a),s.a,s.g,s.m);d=(await getDoc(ref(db(s.owner),s.g,s.m))).data();assert.deepEqual(d.esperaLinha,[s.c,s.a]);assert.equal(d.inscricoes[s.a].ordemEntrada,4);
+});
+test('reservar goleiros sem converter vagas e manter categoria da inscrição',async()=>{
+ const s=await scenario(2,1);for(const u of [s.a,s.b,s.k,s.k2])await change(db(u),u,s.g,s.m);
+ let d=(await getDoc(ref(db(s.owner),s.g,s.m))).data();assert.deepEqual(d.linha,[s.a]);assert.deepEqual(d.goleiros,[s.k]);assert.deepEqual(d.esperaLinha,[s.b]);
+ await change(db(s.k),s.k,s.g,s.m,'cancelarPresenca');d=(await getDoc(ref(db(s.owner),s.g,s.m))).data();assert.deepEqual(d.goleiros,[s.k2]);assert.deepEqual(d.esperaLinha,[s.b]);
+ await assertFails(change(db(s.b),s.b,s.g,s.m,'confirmarPresenca',op(),'goleiro'));
+});
+test('negar confirmação de visitante e gravações sem recibo atômico',async()=>{
+ const s=await scenario();await assertFails(change(db('fora'), 'fora',s.g,s.m));
+ const d=(await getDoc(ref(db(s.a),s.g,s.m))).data(),x=delta(d,s.a,'confirmarPresenca',op());
+ await assertFails(updateDoc(ref(db(s.a),s.g,s.m),x.update));
+ await assertFails(setDoc(doc(db(s.a),'groups/'+s.g+'/matches/'+s.m+'/attendance/'+s.a),{status:'confirmado'}));
+});
+
+async function force(path,data){await env.withSecurityRulesDisabled(async c=>updateDoc(doc(c.firestore(),path),data));}
+test('impedir criação parcial de grupo e edição do proprietário',async()=>{
+ const u='parcial-'+op(),d=db(u);await profile(d,u);const g=op(),id=op();
+ await assertFails(setDoc(doc(d,'groups/'+g),{schemaVersion:2,ownerUid:u,creationOperationId:id,nomeGrupo:'Teste',local:'Quadra',diaSemana:6,horarioPadrao:'19:00',fusoHorario:'America/Bahia',criadoEm:serverTimestamp()}));
+ const real=await group(d,u);await assertFails(updateDoc(doc(d,'groups/'+real),{ownerUid:'outra-conta'}));
+});
+test('atualizar nome nos próprios vínculos sem alterar nota ou posição oficial',async()=>{
+ const s=await scenario(),d=db(s.a),u=doc(d,'users/'+s.a),m=doc(d,'groups/'+s.g+'/members/'+s.a);
+ const b=writeBatch(d);b.update(u,{apelido:'Novo apelido',posicaoPreferida:'goleiro',atualizadoEm:serverTimestamp()});b.update(m,{nomeExibicao:'Novo apelido',fotoUrl:''});await assertSucceeds(b.commit());
+ assert.equal((await getDoc(m)).data().posicaoNoGrupo,'ala');
+ await assertFails(updateDoc(m,{nomeExibicao:'Nome sem perfil'}));await assertFails(updateDoc(m,{notaHabilidade:5}));
+});
+test('negar convite expirado, revogado ou emitido por responsável inativo',async()=>{
+ const s=await scenario();
+ for(const reason of ['expirado','revogado','inativo']){
+ const u='novo-'+op();await profile(db(u),u);const h=await invite(db(s.owner),s.owner,s.g);
+ if(reason==='expirado')await force('invites/'+h,{criadoEm:Timestamp.fromMillis(Date.now()-25*3600000)});
+ if(reason==='revogado')await updateDoc(doc(db(s.owner),'invites/'+h),{revogado:true});
+ if(reason==='inativo')await force('groups/'+s.g+'/members/'+s.owner,{ativo:false});
+ await assertFails(join(db(u),u,h));
+ }
+});
+test('consumo concorrente do convite permitir somente uma nova pessoa',async()=>{
+ const s=await scenario(),a='convidado-'+op(),b='convidado-'+op();for(const u of [a,b])await profile(db(u),u);
+ const h=await invite(db(s.owner),s.owner,s.g);
+ const results=await Promise.allSettled([join(db(a),a,h),join(db(b),b,h)]);
+ assert.equal(results.filter(r=>r.status==='fulfilled').length,1);
+ const token=(await getDoc(doc(db(s.owner),'invites/'+h))).data();assert.ok([a,b].includes(token.usadoPorUid));
+});
+test('negar novo ingresso por convite de integrante inativo',async()=>{
+ const s=await scenario(),h=await invite(db(s.owner),s.owner,s.g);await force('groups/'+s.g+'/members/'+s.a,{ativo:false});
+ await assert.rejects(join(db(s.a),s.a,h));await assertFails(getDoc(ref(db(s.a),s.g,s.m)));
+});
+test('impedir forjar presença de terceiro, ordem, estado, capacidade ou recibo',async()=>{
+ const s=await scenario(2,0);
+ const attacks=[
+ x=>{x.update.linha=[s.b];x.update.inscricoes={[s.b]:{categoriaVaga:'linha',ordemEntrada:1}};},
+ x=>{x.update.inscricoes[s.a].ordemEntrada=999;},
+ x=>{x.update.proximaOrdem=999;},
+ x=>{x.update.status='finalizada';},
+ x=>{x.update.limiteJogadores=100;},
+ x=>{x.update.ultimaOperacao.autorUid=s.b;x.receipt.autorUid=s.b;},
+ x=>{x.receipt.status='espera';},
+ x=>{x.update.versaoElenco=99;x.receipt.versaoElenco=99;},
+ x=>{x.update.atualizadoEm=Timestamp.fromMillis(1);},
+ x=>{x.update.confirmadosLinha=1.1;}
+ ];
+ for(const attack of attacks)await assertFails(change(db(s.a),s.a,s.g,s.m,'confirmarPresenca',op(),undefined,undefined,attack));
+ assert.equal((await getDoc(ref(db(s.owner),s.g,s.m))).data().versaoElenco,0);
+});
+test('impedir pular fila, omitir promoção ou excluir presença de terceiro ao cancelar',async()=>{
+ const s=await scenario();for(const u of [s.a,s.b,s.c])await change(db(u),u,s.g,s.m);
+ await assertFails(change(db(s.a),s.a,s.g,s.m,'cancelarPresenca',op(),undefined,undefined,x=>{
+ x.update.linha=[s.c];x.update.esperaLinha=[s.b];x.update.ultimaOperacao.alvoUid=s.c;x.receipt.alvoUid=s.c;
+ }));
+ await assertFails(change(db(s.a),s.a,s.g,s.m,'cancelarPresenca',op(),undefined,undefined,x=>{
+ x.update.linha=[];x.update.confirmadosLinha=0;x.update.esperaLinha=[s.b,s.c];x.update.ultimaOperacao.alvoUid=null;x.receipt.alvoUid=null;
+ }));
+ await assertFails(change(db(s.c),s.c,s.g,s.m,'cancelarPresenca',op(),undefined,undefined,x=>{delete x.update.inscricoes[s.a];x.update.linha=[];x.update.confirmadosLinha=0;}));
+});
+test('limpar somente inativos e promover o primeiro elegível sem converter cotas',async()=>{
+ const s=await scenario();for(const u of [s.a,s.b,s.c])await change(db(u),u,s.g,s.m);
+ await assertFails(change(db(s.owner),s.owner,s.g,s.m,'limparInativo',op(),'linha',s.b));
+ await force('groups/'+s.g+'/members/'+s.b,{ativo:false});
+ await change(db(s.owner),s.owner,s.g,s.m,'limparInativo',op(),'linha',s.b);
+ await change(db(s.a),s.a,s.g,s.m,'cancelarPresenca');
+ assert.deepEqual((await getDoc(ref(db(s.owner),s.g,s.m))).data().linha,[s.c]);
+});
+test('promoção manual exigir responsável, vaga livre e cabeça da fila',async()=>{
+ const s=await scenario();for(const u of [s.a,s.b,s.c])await change(db(u),u,s.g,s.m);
+ await assertFails(change(db(s.owner),s.owner,s.g,s.m,'promoverEspera',op(),'linha'));
+ await force('groups/'+s.g+'/members/'+s.a,{ativo:false});await change(db(s.owner),s.owner,s.g,s.m,'limparInativo',op(),'linha',s.a);
+ await assertFails(change(db(s.c),s.c,s.g,s.m,'promoverEspera',op(),'linha'));
+ await assertFails(change(db(s.owner),s.owner,s.g,s.m,'promoverEspera',op(),'linha',undefined,x=>{x.update.linha=[s.c];x.update.esperaLinha=[s.b];x.update.ultimaOperacao.alvoUid=s.c;x.receipt.alvoUid=s.c;}));
+ await change(db(s.owner),s.owner,s.g,s.m,'promoverEspera',op(),'linha');assert.deepEqual((await getDoc(ref(db(s.owner),s.g,s.m))).data().linha,[s.b]);
+});
+test('qualquer integrante poder avançar uma fila elegível após limpeza validada',async()=>{
+ const s=await scenario();for(const u of [s.a,s.b])await change(db(u),u,s.g,s.m);
+ await force('groups/'+s.g+'/members/'+s.a,{ativo:false});await change(db(s.b),s.b,s.g,s.m,'limparInativo',op(),'linha',s.a);
+ await change(db(s.b),s.b,s.g,s.m,'avancarFila',op(),'linha');assert.deepEqual((await getDoc(ref(db(s.b),s.g,s.m))).data().linha,[s.b]);
+});
+test('bloquear mutações em partida fechada e não reutilizar recibos para outra ação',async()=>{
+ const s=await scenario(),id=op();await change(db(s.a),s.a,s.g,s.m,'confirmarPresenca',id);
+ await assertFails(setDoc(doc(db(s.a),'groups/'+s.g+'/matches/'+s.m+'/operations/'+s.a+'_'+id),{status:'cancelado'}));
+ for(const status of ['em_andamento','finalizada']){
+ await force('groups/'+s.g+'/matches/'+s.m,{status});await assertFails(change(db(s.a),s.a,s.g,s.m,'cancelarPresenca'));
+ }
+ const r=await change(db(s.a),s.a,s.g,s.m,'confirmarPresenca',id);assert.equal(r.status,'confirmado');
+ await force('groups/'+s.g+'/members/'+s.a,{ativo:false});await assertFails(getDoc(doc(db(s.a),'groups/'+s.g+'/matches/'+s.m+'/operations/'+s.a+'_'+id)));
+});
+test('preservar categoria oficial até cancelar e receber nova ordem na reinscrição',async()=>{
+ const s=await scenario(2,1);await change(db(s.a),s.a,s.g,s.m);await force('groups/'+s.g+'/members/'+s.a,{posicaoNoGrupo:'goleiro'});
+ await change(db(s.a),s.a,s.g,s.m);let d=(await getDoc(ref(db(s.a),s.g,s.m))).data();assert.equal(d.inscricoes[s.a].categoriaVaga,'linha');
+ await change(db(s.a),s.a,s.g,s.m,'cancelarPresenca');await change(db(s.a),s.a,s.g,s.m);d=(await getDoc(ref(db(s.a),s.g,s.m))).data();assert.equal(d.inscricoes[s.a].categoriaVaga,'goleiro');assert.equal(d.inscricoes[s.a].ordemEntrada,2);
+});
+test('respeitar limite de 200 inscrições e negar excesso sem escrita parcial',async()=>{
+ const s=await scenario(100,0),entries={},waiting=[];
+ for(let i=1;i<=200;i++){const u='limite-'+i;entries[u]={categoriaVaga:'linha',ordemEntrada:i};waiting.push(u);}
+ await force('groups/'+s.g+'/matches/'+s.m,{inscricoes:entries,esperaLinha:waiting,proximaOrdem:201});
+ await assertFails(change(db(s.a),s.a,s.g,s.m));const d=(await getDoc(ref(db(s.owner),s.g,s.m))).data();assert.equal(d.proximaOrdem,201);assert.equal(d.inscricoes[s.a],undefined);
+});
+
+test('respeitar 50 grupos e propagar nome atomicamente nos 50 vínculos',async()=>{
+ const u='cinquenta-'+op(),d=db(u),ids=Array.from({length:49},(_,i)=>'grupo-'+u+'-'+i);await profile(d,u);
+ await env.withSecurityRulesDisabled(async ctx=>{const a=ctx.firestore(),b=writeBatch(a);b.update(doc(a,'users/'+u),{groupIds:ids,ultimoGrupo:ids.at(-1)});for(const id of ids)b.set(doc(a,'groups/'+id+'/members/'+u),{papel:'proprietario',ativo:true,nomeExibicao:'Pessoa '+u,fotoUrl:'',posicaoNoGrupo:'ala',notaHabilidade:3,tipo:'avulso',entrouEm:Timestamp.now(),inviteHash:null});await b.commit();});
+ const last=await group(d,u);ids.push(last);await assertFails(group(d,u));
+ const batch=writeBatch(d);batch.update(doc(d,'users/'+u),{apelido:'Nome comum',atualizadoEm:serverTimestamp()});
+ for(const id of ids)batch.update(doc(d,'groups/'+id+'/members/'+u),{nomeExibicao:'Nome comum',fotoUrl:''});await assertSucceeds(batch.commit());
+ assert.equal((await getDoc(doc(d,'groups/'+last+'/members/'+u))).data().nomeExibicao,'Nome comum');
+});
+test('negar datas inválidas e criação de partida sem recibo correspondente',async()=>{
+ const s=await scenario();
+ for(const date of [Timestamp.fromMillis(1),Timestamp.fromMillis(Date.now()+400*86400000)]) {
+ const id=op(),m=op(),d=db(s.owner),b=writeBatch(d);b.set(ref(d,s.g,m),{...matchData(s.owner,id),dataHora:date});b.set(doc(d,'users/'+s.owner+'/operations/criarPartida_'+id),{tipo:'criarPartida',groupId:s.g,matchId:m,criadoEm:serverTimestamp()});await assertFails(b.commit());
+ }
+ await assertFails(setDoc(ref(db(s.owner),s.g,op()),matchData(s.owner,op())));
+});
