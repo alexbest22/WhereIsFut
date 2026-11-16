@@ -1,0 +1,55 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isSelf(uid) {
+      return request.auth != null && request.auth.uid == uid;
+    }
+    function isMember(groupId) {
+      return request.auth != null
+        && exists(/databases/$(database)/documents/groups/$(groupId)/members/$(request.auth.uid))
+        && get(/databases/$(database)/documents/groups/$(groupId)/members/$(request.auth.uid)).data.ativo == true;
+    }
+    function isAdmin(groupId) {
+      return isMember(groupId)
+        && get(/databases/$(database)/documents/groups/$(groupId)/members/$(request.auth.uid)).data.papel in ['proprietario', 'administrador'];
+    }
+    function validProfile(data) {
+      return data.keys().hasAll(['nome', 'apelido', 'posicaoPreferida', 'criadoEm', 'atualizadoEm'])
+        && data.keys().hasOnly(['nome', 'apelido', 'fotoUrl', 'posicaoPreferida', 'criadoEm', 'atualizadoEm'])
+        && data.nome is string && data.nome.size() > 0 && data.nome.size() <= 80
+        && data.apelido is string && data.apelido.size() <= 30
+        && data.get('fotoUrl', '') is string && data.get('fotoUrl', '').size() <= 2048
+        && (data.get('fotoUrl', '') == '' || data.fotoUrl.matches('https://[^ ]+'))
+        && data.posicaoPreferida in ['goleiro', 'fixo', 'ala', 'pivo']
+        && data.criadoEm is timestamp && data.atualizadoEm is timestamp;
+    }
+    match /users/{uid} {
+      allow get: if isSelf(uid);
+      allow list, delete: if false;
+      allow create: if isSelf(uid) && validProfile(request.resource.data)
+        && request.resource.data.criadoEm == request.time
+        && request.resource.data.atualizadoEm == request.time;
+      allow update: if isSelf(uid) && validProfile(request.resource.data)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['nome', 'apelido', 'fotoUrl', 'posicaoPreferida', 'atualizadoEm'])
+        && request.resource.data.criadoEm == resource.data.criadoEm
+        && request.resource.data.atualizadoEm == request.time;
+      match /devices/{deviceId} { allow read, write: if false; }
+    }
+    match /groups/{groupId} {
+      allow read: if isMember(groupId);
+      allow write: if false;
+      match /members/{uid} { allow read: if isMember(groupId); allow write: if false; }
+      match /stats/{uid} { allow read: if isMember(groupId); allow write: if false; }
+      match /audit/{auditId} { allow read: if isAdmin(groupId); allow write: if false; }
+      match /matches/{matchId} {
+        allow read: if isMember(groupId);
+        allow write: if false;
+        match /attendance/{uid} { allow read: if isMember(groupId); allow write: if false; }
+        match /events/{eventId} { allow read: if isMember(groupId); allow write: if false; }
+        match /operations/{operationId} { allow read, write: if false; }
+      }
+    }
+    match /invites/{inviteId} { allow read, write: if false; }
+    match /{document=**} { allow read, write: if false; }
+  }
+}
