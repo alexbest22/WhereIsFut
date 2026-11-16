@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/firebase/firebase_providers.dart';
@@ -22,4 +24,8 @@ final profileProvider = FutureProvider.autoDispose.family<UserProfile?, String>(
   (ref, uid) {
     return ref.watch(profileRepositoryProvider).getProfile(uid);
   },
+);
+
+final avatarProvider = StreamProvider.autoDispose.family<Uint8List?, String>(
+  (ref, uid) => ref.watch(profileRepositoryProvider).watchAvatar(uid),
 );
