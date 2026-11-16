@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:cloud_functions/cloud_functions.dart';
+import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -137,7 +137,8 @@ void main() {
       addTearDown(auth.close);
       addTearDown(matches.close);
       matches.publish(fixture(), []);
-      matches.confirmOverride = () async => throw FirebaseFunctionsException(
+      matches.confirmOverride = () async => throw FirebaseException(
+        plugin: 'cloud_firestore',
         code: 'deadline-exceeded',
         message: 'Timeout',
       );
