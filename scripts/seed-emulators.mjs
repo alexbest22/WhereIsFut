@@ -30,6 +30,7 @@ export async function seedDemoData() {
     batch.set(db.doc('groups/' + fixture.otherGroupId), {nomeGrupo:'Outro grupo fictício', local:'Quadra fictícia B', diaSemana:6, horarioPadrao:'19:00', fusoHorario:'America/Bahia', criadoEm:now});
     for (const user of fixture.users) {
       const memberGroup = user.role === 'visitante' ? fixture.otherGroupId : group.id;
+      batch.set(db.doc('users/' + user.uid + '/groups/' + memberGroup), {groupId:memberGroup,entrouEm:now});
       batch.set(db.doc('groups/' + memberGroup + '/members/' + user.uid), {papel:user.role === 'organizador' || user.role === 'visitante' ? 'proprietario' : 'jogador', ativo:user.role !== 'inativo', nomeExibicao:user.name, fotoUrl:'', posicaoNoGrupo:user.position, notaHabilidade:3, tipo:'avulso', entrouEm:now});
     }
     batch.set(db.doc('groups/' + group.id + '/matches/' + fixture.matchId), {dataHora:Timestamp.fromDate(new Date(fixture.matchDate)), limiteJogadores:14, limiteGoleiros:2, confirmadosLinha:1, confirmadosGoleiros:0, proximaOrdem:2, status:'aberta', versaoElenco:1, timesSorteados:null, responsavelSumulaUid:null, sessaoSumulaId:null, versaoSumula:0});
