@@ -2,7 +2,7 @@
 
 Documento base do **WhereIsFut**: arquitetura, modelagem de dados, regras de negócio e implementação em **Flutter** para trabalho acadêmico.
 
-**Revisão:** 16/11/2026. **Estado:** base Flutter/Android com Riverpod, cadastro/login, perfil, criação de grupo com proprietário, integrantes e convites implementados no Firebase Emulator Suite. Os demais contratos de negócio e exemplos deste plano permanecem planejados. As instruções para executar a base estão no [README](../README.md). Este documento deve ser lido junto à [arquitetura de segurança](arquitetura_de_seguranca.md).
+**Revisão:** 16/11/2026. **Estado:** base Flutter/Android com Riverpod, cadastro/login, perfil, criação de grupo com proprietário, integrantes, convites, partidas, presenças e espera implementados no Firebase Emulator Suite. Os demais contratos de negócio e exemplos deste plano permanecem planejados. As instruções para executar a base estão no [README](../README.md). Este documento deve ser lido junto à [arquitetura de segurança](arquitetura_de_seguranca.md).
 
 ---
 
@@ -44,6 +44,7 @@ O cliente apresenta e solicita operações. A autoridade sobre vagas, fila, pap�
 * **Navegação/deep links:** `go_router`. A navegação não concede autorização por si só.
 * **Compartilhamento:** `share_plus`, com prévia revisável da lista/escalação antes de enviar pelo WhatsApp.
 * **Partida:** `audioplayers` para apito, `wakelock_plus` para manter a tela ativa e `flutter_local_notifications` para alertas locais, sujeitos às permissões e limitações do sistema operacional.
+* **Datas:** `timezone` interpreta e apresenta os horários pelo fuso IANA do grupo, com persistência UTC. Datas inexistentes são rejeitadas no formulário.
 * **Banco local:** Drift ou Hive, decisão pendente. O cache automático do Firestore não substitui a fila de eventos nem a resolução de conflitos.
 
 ---
@@ -56,7 +57,7 @@ O cliente apresenta e solicita operações. A autoridade sobre vagas, fila, pap�
 users/{uid}                                   perfil privado do titular
   devices/{deviceId}                          tokens de notificação privados
   groups/{groupId}                            índice privado de descoberta, sem autoridade
-  operations/{operationId}                    recibos privados de criação de grupo
+  operations/{operationId}                    recibos privados de criação de grupo/partida
 groups/{groupId}                              configuração do grupo
   members/{uid}                               vínculo, papel e perfil compartilhado
   stats/{uid}                                 totais derivados por grupo
@@ -79,7 +80,7 @@ Uma pessoa pode participar de vários grupos; um grupo possui várias partidas. 
 | `members/{uid}` | `papel`, `ativo`, `nomeExibicao`, `fotoUrl`, `posicaoNoGrupo`, `notaHabilidade`, `tipo`, `entrouEm` | Backend; responsáveis autorizados administram nota e posição no grupo |
 | `groups/{groupId}` | `nomeGrupo`, `local`, `diaSemana`, `horarioPadrao`, `fusoHorario`, `criadoEm` | Backend após autorização administrativa |
 | `matches/{matchId}` | `dataHora`, `limiteJogadores`, `limiteGoleiros`, `confirmadosLinha`, `confirmadosGoleiros`, `proximaOrdem`, `status`, `versaoElenco`, `timesSorteados`, `responsavelSumulaUid`, `sessaoSumulaId`, `versaoSumula` | Backend |
-| `attendance/{uid}` | `status`, `categoriaVaga`, `ordemEntrada`, `solicitadoEm`, `confirmadoEm` | Backend, identificado pelo UID autenticado |
+| `attendance/{uid}` | `status`, `categoriaVaga`, `ordemEntrada`, `solicitadoEm`, `confirmadoEm`, `canceladoEm` | Backend, identificado pelo UID autenticado |
 | `events/{eventId}` | `tipo`, `jogadorUid`, `assistenteUid`, `tempoDecorridoMs`, `sessaoSumulaId`, `autorUid`, `recebidoEm`, `payloadHash` | Backend após validar o envio |
 | `stats/{uid}` | `gols`, `assistencias`, `partidas`, `versaoCalculo` | Backend, a partir das partidas finalizadas |
 
@@ -103,6 +104,14 @@ Uma pessoa pode participar de vários grupos; um grupo possui várias partidas. 
 6. Remover integrante exige tratar suas presenças futuras e vagas liberadas. Membros inativos não podem ser promovidos nem incluídos em novo sorteio.
 7. Operações mutáveis recebem `operationId`, estável nas tentativas da mesma ação. Repetir a operação não repete seus efeitos; reutilizar o identificador com conteúdo diferente é rejeitado.
 8. Confirmar exige internet. Uma intenção local pendente não deve aparecer como vaga confirmada antes da resposta do servidor.
+
+**Implementado localmente:** `criarPartida`, `confirmarPresenca`, `cancelarPresenca` e `promoverEspera`. A criação exige proprietário/administrador ativo e recebe um identificador estável. A confirmação e o cancelamento operam apenas sobre o UID autenticado. A promoção administrativa seleciona o primeiro integrante ativo da categoria, somente com vaga livre; não aceita UID de terceiro.
+
+As transações leem todas as inscrições ativas e revalidam os vínculos antes de escrever. Inscrições de integrantes inativos são canceladas, os contadores são recalculados e as vagas livres são preenchidas em ordem. A criação aceita até 100 vagas; cada partida suporta até 200 inscrições ativas. Isso limita o volume de leitura e escrita por transação. A data de criação deve estar nos próximos 365 dias. Editar a capacidade e iniciar/finalizar a partida pela interface continuam futuros.
+
+Os recibos de presença ficam em `matches/{matchId}/operations`, com ID derivado do autor e do identificador da operação. Vinculam tipo, hash da solicitação e resultado. Repetição revalida a autorização atual e retorna o resultado original sem alterar a fila, inclusive se a partida já tiver sido fechada. O cliente acompanha o estado atual por streams, pois um recibo não representa necessariamente o estado mais recente.
+
+---
 
 ### 4.2. Balanceamento de equipes
 
@@ -160,7 +169,7 @@ firestore.indexes.json   # Índices das consultas
 tests/security/         # Testes de regras e operações no Emulator Suite
 ```
 
-A base já contém `core/config`, `core/firebase`, tema e as três camadas em `auth`, `groups` e `matches`. Foram implementados formulários de login/cadastro, perfil, lista e criação de grupos, integrantes, geração/revogação de convites e entrada por código. As rotas privadas ficam em um Navigator por conta, descartado na troca de sessão, e os providers de dados são separados por UID. `core/local`, casos de uso de presença/partida, notificações, equipes, súmula e ranking funcional continuam futuros. A autorização do backend não depende dos controllers Flutter.
+A base já contém `core/config`, `core/firebase`, tema e as três camadas em `auth`, `groups` e `matches`. Foram implementados formulários de login/cadastro, perfil, lista e criação de grupos, integrantes, geração/revogação de convites e entrada por código. As rotas privadas ficam em um Navigator por conta, descartado na troca de sessão, e os providers de dados são separados por UID. `matches` agora inclui criação, listas em tempo real, confirmação, cancelamento e promoção da fila. `core/local`, notificações, equipes, súmula e ranking funcional continuam futuros. A autorização do backend não depende dos controllers Flutter.
 
 ### 5.1. Desenvolvimento com dados fictícios
 
@@ -168,9 +177,9 @@ Usar exclusivamente o projeto `demo-whereisfut` nesta base, sem credenciais ou r
 
 Os scripts `npm run emulators:start`, `npm run emulators:seed` e `npm run test:backend` iniciam, populam e verificam os serviços. Pré-requisitos: Node 24.12+ na linha 24 e JDK 21 para a suíte, mantendo JDK 17 para o Android. Dados de teste usam endereços `.test`, dois grupos e identidades de proprietário, jogador, visitante e inativo. Consulte comandos completos e credenciais fictícias no [README](../README.md#preparar-o-backend-local).
 
-As regras negam operações por padrão e isolam grupos por vínculo ativo. Perfil, grupos e membros só podem ser escritos pelas funções autorizadas. As callables são `salvarPerfil`, `criarGrupo`, `listarMeusGrupos`, `obterResumoGrupo`, `criarConvite`, `revogarConvite` e `entrarPorConvite`. Todas exigem identidade e campos permitidos; as operações de grupo revalidam vínculo e papel quando aplicável.
+As regras negam operações por padrão e isolam grupos por vínculo ativo. Perfil, grupos e membros só podem ser escritos pelas funções autorizadas. As callables são `salvarPerfil`, `criarGrupo`, `listarMeusGrupos`, `obterResumoGrupo`, `criarConvite`, `revogarConvite`, `entrarPorConvite`, `criarPartida`, `confirmarPresenca`, `cancelarPresenca` e `promoverEspera`. Todas exigem identidade e campos permitidos; as operações de grupo revalidam vínculo e papel quando aplicável.
 
-O cache persistente Firestore está desativado e as consultas dos repositórios usam `Source.server`. A leitura offline do escopo do MVP ainda não está implementada. Há cinco testes Flutter, 21 testes locais de regras/backend e um teste de integração Android aprovado que percorre cadastro/perfil de duas contas, criação do proprietário, convite, isolamento antes do ingresso, edição de perfil e descarte das páginas no logout. Esses testes não validam os contratos futuros de vagas, sorteio ou súmula.
+O cache persistente Firestore está desativado. Consultas usam `Source.server`; streams incluem mudanças de metadados e só entregam snapshots confirmados pelo servidor, evitando exibir o cache da conta anterior. A leitura offline do escopo do MVP ainda não está implementada. Há 11 testes Flutter, 32 testes locais de regras/backend e um teste de integração Android aprovado que percorre cadastro/perfil de duas contas, criação do proprietário, convite, isolamento antes do ingresso, edição de perfil e descarte das páginas no logout. No Android, a segunda conta entrou na espera e viu sua promoção em tempo real após o cancelamento da primeira, depois cancelou a própria inscrição. Streams da conta sem vínculo não entregaram dados do cache anterior. A disputa simultânea pela última vaga, cotas, cancelamento e promoção estão cobertos no backend. Sorteio e súmula permanecem contratos futuros.
 
 ---
 
@@ -337,26 +346,24 @@ O controller mantém `operationId` nas tentativas da mesma ação, trata `Fireba
 
 ### 6.3. Função de Confirmação
 
-Pseudocódigo de contrato, não implementação pronta para deploy:
+Resumo do contrato implementado em `functions/src/matches.js`, ainda restrito aos emuladores locais:
 
 ```text
-exigir autenticação e App Check conforme o ambiente
-validar IDs e aplicar limite de requisições no backend
+exigir autenticação, ambiente local e campos permitidos
 executar transação:
-  ler membro, partida, presença e recibo antes de qualquer escrita
-  verificar membro ativo e identidade obtida do token
-  se recibo existe: conferir autor, tipo e hash e retornar o recibo
-  exigir partida aberta e capacidade configurada corretamente
-  se presença existe: registrar recibo e retornar sem duplicar
-  obter categoria pelos dados canônicos do membro
-  atribuir ordemEntrada usando proximaOrdem da partida
-  escolher confirmado ou espera conforme a cota da categoria
-  gravar presença, contadores, ordem, versaoElenco e recibo atomicamente
-  atribuir timestamps pelo servidor
-retornar resultado tipado
+  verificar vínculo ativo e grupo canônico antes de revelar recibos
+  se recibo existe: conferir autor, tipo e hash e retornar o resultado
+  exigir partida aberta, contadores de ordem/versão e capacidade válidos
+  ler inscrições ativas e seus vínculos antes de qualquer escrita
+  cancelar inscrições de inativos e recalcular ocupação canônica
+  se não inscrito: obter categoria do membro e atribuir proximaOrdem
+  preencher vagas por categoria em ordemEntrada, sem ultrapassar cotas
+  gravar mudanças de presença, contadores, ordem, versão e recibo juntos
+  atribuir timestamps pelo servidor e registrar auditoria
+retornar resultado da operação
 ```
 
-Cancelamento e promoção seguem o mesmo princípio e leem a fila elegível dentro da transação. Transações podem ser repetidas: notificações e outros efeitos externos ocorrem após o commit por processamento idempotente, nunca dentro do callback transacional.
+App Check está desativado somente no ambiente local. Limites por frequência de requisições permanecem pendentes antes da produção. Cancelamento e promoção seguem o mesmo princípio e leem a fila elegível dentro da transação. Transações podem ser repetidas: notificações e outros efeitos externos ocorrem após o commit por processamento idempotente, nunca dentro do callback transacional.
 
 ---
 
@@ -388,7 +395,7 @@ Cancelamento e promoção seguem o mesmo princípio e leem a fila elegível dent
 
 Riverpod e Firebase foram escolhidos para estado e backend. O login por e-mail existe somente no ambiente fictício; definir provedores de produção, banco local e região dos serviços antes da implementação correspondente. Definir composição dos times, goleiros, reservas e apresentação do ranking antes da Sprint 3. Fixar retenção de eventos, recibos, auditoria e dados pessoais antes da publicação, mantendo a janela de retries compatível com a retenção dos recibos.
 
-Este documento reúne entregas locais e contratos futuros. O estado implementado e as verificações executadas estão na seção 5.1 e no README. Os exemplos de presença, sorteio e súmula continuam didáticos e precisam de implementação e testes antes do uso em produção.
+Este documento reúne entregas locais e contratos futuros. O estado implementado e as verificações executadas estão na seção 5.1 e no README. Presença e espera têm implementação e testes locais. Sorteio e súmula continuam didáticos e precisam de implementação e testes antes do uso em produção.
 
 ---
 
@@ -399,5 +406,6 @@ Este documento reúne entregas locais e contratos futuros. O estado implementado
 * [Cloud Functions callable](https://firebase.google.com/docs/functions/callable) e [pacote cloud_functions](https://pub.dev/packages/cloud_functions).
 * [Transações do Firestore](https://firebase.google.com/docs/firestore/manage-data/transactions) e [persistência offline](https://firebase.google.com/docs/firestore/manage-data/enable-offline).
 * [Condições das Security Rules](https://firebase.google.com/docs/firestore/security/rules-conditions), [controle de campos](https://firebase.google.com/docs/firestore/security/rules-fields) e [testes de regras](https://firebase.google.com/docs/rules/unit-tests).
+* [Fusos IANA com timezone](https://pub.dev/packages/timezone).
 * [App Check para Flutter](https://firebase.google.com/docs/app-check/flutter/default-providers).
 * [Arquitetura de segurança do projeto](arquitetura_de_seguranca.md).
