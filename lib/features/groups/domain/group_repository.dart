@@ -43,10 +43,12 @@ final class GroupInvite {
 
 final class GroupMember {
   const GroupMember({
+    required this.uid,
     required this.name,
     required this.position,
     required this.role,
   });
+  final String uid;
   final String name;
   final String position;
   final GroupRole role;
@@ -57,6 +59,7 @@ abstract interface class GroupRepository {
   Future<PeladaGroup> getSummary(String groupId);
   Future<List<PeladaGroup>> listMyGroups();
   Future<List<GroupMember>> listMembers(String groupId);
+  Stream<List<GroupMember>> watchMembers(String groupId);
   Future<PeladaGroup> createGroup(
     GroupDraft draft, {
     required String operationId,
