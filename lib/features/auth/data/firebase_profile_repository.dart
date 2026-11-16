@@ -1,3 +1,8 @@
+import 'dart:typed_data';
+
+import '../domain/avatar.dart';
+import '../../cards/domain/player_attributes.dart';
+
 import 'package:cloud_firestore/cloud_firestore.dart';
 
 import '../domain/profile_repository.dart';
@@ -18,11 +23,42 @@ final class FirebaseProfileRepository implements ProfileRepository {
       name: data['nome'] as String,
       nickname: data['apelido'] as String,
       position: data['posicaoPreferida'] as String,
+      attributes: PlayerAttributes.fromMap(
+        data['atributos'] == null
+            ? null
+            : Map<String, dynamic>.from(data['atributos'] as Map),
+      ),
     );
   }
 
   @override
-  Future<void> saveProfile(UserProfile profile) async {
+  Stream<Uint8List?> watchAvatar(String uid) => _firestore
+      .doc('users/$uid/media/avatar')
+      .snapshots(includeMetadataChanges: true)
+      .where((s) => !s.metadata.isFromCache)
+      .map((snapshot) {
+        final data = snapshot.data();
+        if (data == null) return null;
+        final blob = data['jpeg'];
+        if (blob is! Blob) {
+          throw const FormatException('Foto de perfil inválida.');
+        }
+        final bytes = blob.bytes;
+        AvatarLimits.validate(bytes);
+        return bytes;
+      });
+  @override
+  Future<void> saveProfile(
+    UserProfile profile, {
+    Uint8List? avatarBytes,
+    bool removeAvatar = false,
+  }) async {
+    if (avatarBytes != null) {
+      AvatarLimits.validate(avatarBytes);
+    }
+    if (avatarBytes != null && removeAvatar) {
+      throw ArgumentError('Escolha substituir ou remover a foto.');
+    }
     final ref = _firestore.doc('users/${profile.uid}');
     await _firestore.runTransaction((tx) async {
       final old = (await tx.get(ref)).data();
@@ -35,6 +71,7 @@ final class FirebaseProfileRepository implements ProfileRepository {
       }
       final now = FieldValue.serverTimestamp();
       tx.set(ref, {
+        'atributos': old?['atributos'] ?? const PlayerAttributes().toMap(),
         'nome': profile.name.trim(),
         'apelido': profile.nickname.trim(),
         'fotoUrl': '',
@@ -44,6 +81,18 @@ final class FirebaseProfileRepository implements ProfileRepository {
         'groupIds': ids,
         'ultimoGrupo': old?['ultimoGrupo'] ?? '',
       });
+      final photo = ref.collection('media').doc('avatar');
+      if (removeAvatar) {
+        tx.delete(photo);
+      } else if (avatarBytes != null) {
+        tx.set(photo, {
+          'jpeg': Blob(avatarBytes),
+          'mime': 'image/jpeg',
+          'width': AvatarLimits.edge,
+          'height': AvatarLimits.edge,
+          'atualizadoEm': now,
+        });
+      }
       for (final member in members) {
         if (member.exists) {
           tx.update(member.reference, {
