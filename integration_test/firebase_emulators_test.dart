@@ -1,9 +1,9 @@
-import 'dart:convert';
-import 'dart:io';
-
 import 'package:where_is_fut/core/utils/operation_id.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:cloud_functions/cloud_functions.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:firebase_core/firebase_core.dart';
+import 'package:where_is_fut/features/matches/data/firebase_match_repository.dart';
+import 'package:where_is_fut/features/matches/domain/match_repository.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
@@ -136,7 +136,27 @@ void main() {
                     .read(matchRepositoryProvider)
                     .listMatches(group.id))
                 .single;
-        final ownerToken = await services.auth.currentUser!.getIdToken();
+        final otherApp = await Firebase.initializeApp(
+          name: 'spark-segundo-aparelho',
+          demoProjectId: EmulatorConfig.projectId,
+        );
+        final otherAuth = FirebaseAuth.instanceFor(app: otherApp);
+        await otherAuth.useAuthEmulator(
+          EmulatorConfig.fromEnvironment().host,
+          EmulatorConfig.authPort,
+          automaticHostMapping: false,
+        );
+        await otherAuth.signInWithEmailAndPassword(
+          email: ownerEmail,
+          password: 'SomenteAndroid#2026',
+        );
+        final otherStore = FirebaseFirestore.instanceFor(app: otherApp);
+        otherStore.settings = const Settings(persistenceEnabled: false);
+        otherStore.useFirestoreEmulator(
+          EmulatorConfig.fromEnvironment().host,
+          EmulatorConfig.firestorePort,
+          automaticHostMapping: false,
+        );
         await tap(tester, 'attendance-confirm');
         await waitFor(tester, find.text('Sua presença está confirmada.'));
         await tester.pageBack();
@@ -176,7 +196,7 @@ void main() {
         await expectLater(
           groups.getSummary(group.id),
           throwsA(
-            isA<FirebaseFunctionsException>().having(
+            isA<FirebaseException>().having(
               (error) => error.code,
               'code',
               'permission-denied',
@@ -216,37 +236,10 @@ void main() {
         await waitFor(tester, find.byKey(const Key('attendance-confirm')));
         await tap(tester, 'attendance-confirm');
         await waitFor(tester, find.text('Você está na fila de espera.'));
-        // Cancela pelo token do proprietário sem trocar a conta que observa a fila.
-        final http = HttpClient();
-        try {
-          final uri = Uri.http(
-            '${EmulatorConfig.fromEnvironment().host}:${EmulatorConfig.functionsPort}',
-            '/${EmulatorConfig.projectId}/${EmulatorConfig.functionsRegion}/cancelarPresenca',
-          );
-          final request = await http.postUrl(uri);
-          request.headers.contentType = ContentType.json;
-          request.headers.set(
-            HttpHeaders.authorizationHeader,
-            'Bearer ${ownerToken!}',
-          );
-          request.write(
-            jsonEncode({
-              'data': {
-                'groupId': group.id,
-                'matchId': match.id,
-                'operationId': createOperationId(),
-              },
-            }),
-          );
-          final response = await request.close();
-          final result = jsonDecode(
-            await utf8.decodeStream(response),
-          ) as Map<String, dynamic>;
-          expect(response.statusCode, 200);
-          expect((result['result'] as Map)['status'], 'cancelado');
-        } finally {
-          http.close(force: true);
-        }
+        await FirebaseMatchRepository(
+          otherStore,
+          otherAuth,
+        ).cancel(group.id, match.id, operationId: createOperationId());
         await waitFor(tester, find.text('Sua presença está confirmada.'));
         await tap(tester, 'attendance-cancel');
         await waitFor(tester, find.text('Você não está na lista.'));
@@ -254,6 +247,45 @@ void main() {
             .doc('groups/${group.id}/matches/${match.id}')
             .get(const GetOptions(source: Source.server));
         expect(after.data()!['confirmadosLinha'], 0);
+        final ownerMatches = FirebaseMatchRepository(otherStore, otherAuth);
+        final disputed = await ownerMatches.createMatch(
+          group.id,
+          MatchDraft(
+            startsAt: DateTime.now().add(const Duration(days: 1)),
+            maxPlayers: 1,
+            maxGoalkeepers: 0,
+          ),
+          operationId: createOperationId(),
+        );
+        final responses = await Future.wait([
+          ownerMatches.confirm(
+            group.id,
+            disputed,
+            operationId: createOperationId(),
+          ),
+          matchRepository.confirm(
+            group.id,
+            disputed,
+            operationId: createOperationId(),
+          ),
+        ]);
+        expect(responses.map((r) => r.status.name).toList()..sort(), [
+          'confirmado',
+          'espera',
+        ]);
+        await ownerMatches.cancel(
+          group.id,
+          disputed,
+          operationId: createOperationId(),
+        );
+        await matchRepository.cancel(
+          group.id,
+          disputed,
+          operationId: createOperationId(),
+        );
+        await otherAuth.signOut();
+        await otherStore.terminate();
+        await otherApp.delete();
         await tester.pageBack();
         await settle(tester);
         await tester.pageBack();
