@@ -6,7 +6,7 @@ import '../domain/match_repository.dart';
 
 final matchRepositoryProvider = Provider<MatchRepository>((ref) {
   final services = ref.watch(firebaseServicesProvider);
-  return FirebaseMatchRepository(services.firestore, services.functions);
+  return FirebaseMatchRepository(services.firestore, services.auth);
 });
 
 final matchesProvider = StreamProvider.autoDispose
