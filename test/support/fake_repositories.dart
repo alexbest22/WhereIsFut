@@ -92,11 +92,17 @@ class FakeGroups implements GroupRepository {
   @override
   Future<List<GroupMember>> listMembers(String groupId) async => [
     const GroupMember(
+      uid: 'conta-principal',
       name: 'Pessoa Demo',
       position: 'ala',
       role: GroupRole.proprietario,
     ),
   ];
+  @override
+  Stream<List<GroupMember>> watchMembers(String groupId) async* {
+    yield await listMembers(groupId);
+  }
+
   @override
   Future<GroupInvite> createInvite(String groupId) async =>
       GroupInvite(code: 'A' * 43, expiresAt: DateTime(2030));
