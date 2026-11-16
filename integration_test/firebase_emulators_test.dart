@@ -1,3 +1,18 @@
+import 'dart:io';
+
+import 'package:path_provider/path_provider.dart';
+import 'package:where_is_fut/core/theme/app_theme.dart';
+import 'package:where_is_fut/features/cards/domain/player_attributes.dart';
+
+import 'dart:typed_data';
+
+import 'package:where_is_fut/features/auth/data/avatar_picker.dart';
+import 'package:where_is_fut/features/auth/domain/avatar.dart';
+import 'package:where_is_fut/features/cards/data/card_exporter.dart';
+import 'package:where_is_fut/core/widgets/player_card_widget.dart';
+
+import '../test/support/avatar_fixture.dart';
+
 import 'package:where_is_fut/core/utils/operation_id.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
@@ -16,6 +31,17 @@ import 'package:where_is_fut/features/auth/presentation/auth_providers.dart';
 import 'package:where_is_fut/features/groups/domain/group_repository.dart';
 import 'package:where_is_fut/features/groups/presentation/group_providers.dart';
 import 'package:where_is_fut/features/matches/presentation/match_providers.dart';
+
+class TestAvatarPicker implements AvatarPicker {
+  int calls = 0;
+  @override
+  Future<Uint8List?> recover(String uid) async => null;
+  @override
+  Future<Uint8List?> pick(String uid, AvatarSource source) async =>
+      NativeAvatarPicker.normalize(
+        await avatarFixture(color: calls++ % 2 == 0 ? 0xff00e676 : 0xffff2a85),
+      );
+}
 
 Future<void> settle(WidgetTester tester) => tester.pumpAndSettle(
   const Duration(milliseconds: 200),
@@ -59,6 +85,9 @@ Future<void> register(WidgetTester tester, String email, String name) async {
   await waitFor(tester, find.byKey(const Key('profile-name')));
   expect(find.text('Complete seu perfil'), findsOneWidget);
   await tester.enterText(find.byKey(const Key('profile-name')), name);
+  await tap(tester, 'profile-add-photo');
+  await tap(tester, 'avatar-gallery');
+  await waitFor(tester, find.text('Alterar foto'));
   await tap(tester, 'profile-save');
   await waitFor(tester, find.byKey(const Key('groups-create')));
   expect(find.text('Meus grupos'), findsOneWidget);
@@ -75,7 +104,10 @@ void main() {
       await services.auth.signOut();
       await tester.pumpWidget(
         ProviderScope(
-          overrides: [firebaseServicesProvider.overrideWithValue(services)],
+          overrides: [
+            firebaseServicesProvider.overrideWithValue(services),
+            avatarPickerProvider.overrideWithValue(TestAvatarPicker()),
+          ],
           child: const WhereIsFutApp(),
         ),
       );
@@ -110,6 +142,60 @@ void main() {
         final nonce = DateTime.now().microsecondsSinceEpoch.toString();
         final ownerEmail = 'dono.android.$nonce@whereisfut.test';
         await register(tester, ownerEmail, 'Dono Android');
+        final ownerUid = services.auth.currentUser!.uid;
+        final profiles = container.read(profileRepositoryProvider);
+        final firstPhoto = await profiles.watchAvatar(ownerUid).first;
+        expect(firstPhoto, isNotNull);
+        AvatarLimits.validate(firstPhoto!);
+        expect(
+          (await profiles.getProfile(ownerUid))!.attributes.toMap().values,
+          everyElement(60),
+        );
+        await tap(tester, 'profile-open');
+        await tap(tester, 'profile-add-photo');
+        await tap(tester, 'avatar-gallery');
+        await waitFor(tester, find.text('Alterar foto'));
+        await tap(tester, 'profile-save');
+        await waitFor(tester, find.byKey(const Key('card-open')));
+        final replacedPhoto = await profiles.watchAvatar(ownerUid).first;
+        expect(replacedPhoto, isNot(equals(firstPhoto)));
+        await tap(tester, 'card-open');
+        await waitFor(tester, find.byKey(const Key('my-player-card')));
+        await waitFor(
+          tester,
+          find.byWidgetPredicate(
+            (w) =>
+                w is PlayerCardWidget &&
+                w.key == const Key('my-player-card') &&
+                w.photo != null,
+          ),
+        );
+        await precacheImage(
+          MemoryImage(replacedPhoto!),
+          tester.element(find.byKey(const Key('my-player-card'))),
+        );
+        await settle(tester);
+        final card = tester.widget<PlayerCardWidget>(
+          find.byKey(const Key('my-player-card')),
+        );
+        expect(card.uid, ownerUid);
+        expect(card.photo, equals(replacedPhoto));
+        final capture = find
+            .ancestor(
+              of: find.byKey(const Key('my-player-card')),
+              matching: find.byWidgetPredicate(
+                (w) => w is RepaintBoundary && w.key is GlobalKey,
+              ),
+            )
+            .first;
+        final imageFuture = capturePlayerCard(
+          tester.widget<RepaintBoundary>(capture).key! as GlobalKey,
+        );
+        await tester.pump();
+        final png = await imageFuture;
+        expect(png.take(8).toList(), [137, 80, 78, 71, 13, 10, 26, 10]);
+        await tester.pageBack();
+        await settle(tester);
         await tap(tester, 'groups-create');
         await tester.enterText(
           find.byKey(const Key('group-name')),
@@ -205,10 +291,11 @@ void main() {
         );
         // Os streams novos não podem entregar dados do cache da conta anterior.
         final matchRepository = container.read(matchRepositoryProvider);
-        for (final stream in <Stream<Object>>[
+        for (final stream in <Stream<Object?>>[
           matchRepository.watchMatches(group.id),
           matchRepository.watchMatch(group.id, match.id),
           groups.watchMembers(group.id),
+          profiles.watchAvatar(ownerUid),
         ]) {
           await expectLater(
             stream.first,
@@ -298,8 +385,16 @@ void main() {
           find.byKey(const Key('profile-nickname')),
           'Convidado Demo',
         );
+        await tap(tester, 'profile-remove-photo');
         await tap(tester, 'profile-save');
+        await waitFor(tester, find.byKey(const Key('card-open')));
+        await tester.drag(find.byType(ListView).first, const Offset(0, 1000));
+        await settle(tester);
         await waitFor(tester, find.text('Olá, Convidado Demo!'));
+        expect(
+          await profiles.watchAvatar(services.auth.currentUser!.uid).first,
+          isNull,
+        );
         expect(find.text('Olá, Convidado Demo!'), findsOneWidget);
         expect(
           (await groups.listMembers(group.id))
@@ -309,6 +404,54 @@ void main() {
         await tap(tester, 'auth-logout');
         expect(find.text(group.name), findsNothing);
         expect(find.byKey(const Key('auth-submit')), findsOneWidget);
+        // Artefatos visuais usam somente uma silhueta fictícia e dados de teste.
+        final demoPhoto = await NativeAvatarPicker.normalize(
+          await avatarFixture(),
+        );
+        final cache = await getTemporaryDirectory();
+        await File('${cache.path}/avatar-crop-test.png')
+            .writeAsBytes(await avatarFixture());
+        for (final overall in [60, 70, 85, 95]) {
+          final key = GlobalKey();
+          await tester.pumpWidget(
+            MaterialApp(
+              theme: AppTheme.dark,
+              home: Scaffold(
+                body: Center(
+                  child: RepaintBoundary(
+                    key: key,
+                    child: Padding(
+                      padding: const EdgeInsets.all(24),
+                      child: PlayerCardWidget(
+                        uid: 'visual-$overall',
+                        name: 'Álex WhereIsFut',
+                        position: 'pivo',
+                        attributes: PlayerAttributes(
+                          rit: overall,
+                          fin: overall,
+                          pas: overall,
+                          dri: overall,
+                          def: overall,
+                          fis: overall,
+                        ),
+                        photo: demoPhoto,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          );
+          await precacheImage(
+            MemoryImage(demoPhoto),
+            tester.element(find.byType(PlayerCardWidget)),
+          );
+          await settle(tester);
+          final capture = capturePlayerCard(key);
+          await tester.pump();
+          await File('${cache.path}/card-$overall.png')
+              .writeAsBytes(await capture);
+        }
       } finally {
         await auth.signOut();
         await tester.pumpWidget(const SizedBox.shrink());
