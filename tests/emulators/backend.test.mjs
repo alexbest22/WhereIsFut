@@ -25,7 +25,7 @@ test('chamar Functions com token do Authentication e consultar Firestore', async
   const login = await signIn('demo-jogador');
   const result = await summary({groupId:fixture.group.id}, login.body.idToken);
   assert.equal(result.status, 200);
-  assert.deepEqual(result.body.result, {groupId:fixture.group.id, nomeGrupo:fixture.group.name, local:fixture.group.location});
+  assert.deepEqual(result.body.result, {groupId:fixture.group.id, nomeGrupo:fixture.group.name, local:fixture.group.location, diaSemana:6, horarioPadrao:'19:00', fusoHorario:'America/Bahia', papel:'jogador'});
 });
 test('negar callable sem login, fora do grupo e com vínculo inativo', async () => {
   assert.equal((await summary({groupId:fixture.group.id})).body.error.status, 'UNAUTHENTICATED');
