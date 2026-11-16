@@ -4,7 +4,7 @@ Aplicativo Flutter para organizar grupos de futebol e futsal, vagas, equipes e r
 
 ## Estado atual
 
-Aplicativo Android com cadastro/login por e-mail e senha, edição de perfil, lista e criação de grupos, integrantes e entrada por convite. O criador recebe o papel de proprietário; o convidado entra como jogador. Riverpod, Authentication, Firestore e Functions funcionam localmente com dados fictícios. Presença, equipes, súmula e ranking funcional continuam planejados. O aplicativo inicializa somente o projeto demonstrativo `demo-whereisfut`, sem recursos de nuvem.
+Aplicativo Android com cadastro/login por e-mail e senha, edição de perfil, lista e criação de grupos, integrantes e entrada por convite. O criador recebe o papel de proprietário; o convidado entra como jogador. Riverpod, Authentication, Firestore e Functions funcionam localmente com dados fictícios. Já há criação de partidas, confirmação, cancelamento e filas por categoria, com promoção transacional no servidor e listas em tempo real. Equipes, súmula e ranking funcional continuam planejados. O aplicativo inicializa somente o projeto demonstrativo `demo-whereisfut`, sem recursos de nuvem.
 
 ## Ambiente de referência
 
@@ -108,6 +108,21 @@ Após atualizar esta base, execute o seed novamente para preparar o índice priv
 
 O backend também recusa acesso por ID conhecido de grupo sem vínculo ativo. As regras bloqueiam escritas diretas em perfis, grupos e membros; as callables validam identidade, campos e permissões. O índice `users/{uid}/groups` serve somente para descoberta e não concede acesso. Nesta base cada conta pode manter até 50 vínculos. Um vínculo inativo não é reativado por convite; administração de remoção/reativação permanece uma etapa futura.
 
+## Testar presença e espera
+
+1. Entre como proprietário/administrador, abra um grupo e toque em **Ver partidas e presenças** → **Criar partida**.
+2. Escolha uma data futura, horário, total de vagas e reserva para goleiros. O total inclui goleiros; horários são interpretados no fuso do grupo, mesmo se o aparelho estiver em outro fuso.
+3. Para testar a última vaga, use total **1** e goleiros **0**, e confirme com uma pessoa de linha.
+4. Entre com outro integrante de linha e confirme na mesma partida. Essa pessoa fica na espera. A prioridade vem da ordem atribuída pelo servidor, não do relógio do aparelho.
+5. Cancele a primeira confirmação. A primeira pessoa ativa da espera de linha é promovida automaticamente, sem atualizar manualmente a tela.
+6. Responsáveis também têm **Promover próximo**, que exige vaga livre e respeita a mesma ordem. O botão não permite escolher alguém para furar a fila.
+
+As cotas de linha e goleiro não se convertem. Uma inscrição mantém sua categoria até o cancelamento; a reinscrição recebe nova ordem e usa a posição atual no grupo. As mutações revalidam os integrantes e cancelam inscrições inativas encontradas na transação.
+
+Limites desta etapa: 1–100 vagas, reserva de goleiros entre zero e o total, até 200 inscrições ativas por partida e criação nos próximos 365 dias. Alterações só são aceitas enquanto a partida está aberta. Não há edição de capacidade nem início/finalização de partida pela interface nesta etapa.
+
+O teste de concorrência envia duas confirmações simultâneas por contas distintas à última vaga, em três rodadas. Em cada uma deve haver exatamente uma confirmação e uma espera. Repetições de requisições usam o mesmo identificador e não duplicam efeitos. O servidor grava presença, contadores, ordem, versão e recibo na mesma transação.
+
 ## Executar no emulador Android
 
 O AVD recomendado nesta máquina com 8 GB de RAM é `WhereIsFut_Leve_API_30`. Ele usa Android 11, 2 núcleos, 2 GB de RAM, resolução de 540 × 960 e GPU do computador. O emulador elevou automaticamente a tentativa de 1536 MB para 2048 MB. O perfil Android 15/API 35 exigia 2560 MB e apresentou travamentos da System UI durante a compilação.
@@ -205,7 +220,7 @@ O APK de desenvolvimento fica em `build/app/outputs/flutter-apk/app-debug.apk`. 
 
 ## Validação realizada
 
-Em 16/11/2026, passaram `flutter analyze`, cinco testes Flutter, 21 testes de regras/backend e o teste de integração no Android 11/API 30. O fluxo Android percorreu cadastro de duas contas, preenchimento e edição de perfil, criação de grupo/proprietário, geração de convite, negação de acesso antes da entrada e ingresso como jogador. Também verificou o descarte de páginas privadas no logout e as consultas dos SDKs à partida fictícia. A base anterior já havia sido verificada no API 35.
+Em 16/11/2026, passaram `flutter analyze`, 11 testes Flutter, 32 testes de regras/backend e o teste de integração no Android 11/API 30. O fluxo Android percorreu cadastro de duas contas, preenchimento e edição de perfil, criação de grupo/proprietário, geração de convite, negação de acesso antes da entrada e ingresso como jogador. Também criou uma partida de uma vaga, confirmou a primeira conta, colocou a segunda na espera e verificou sua promoção em tempo real após o cancelamento da primeira. Verificou ainda o cancelamento da promovida, a negação dos streams antes do convite, o descarte de páginas privadas no logout e as consultas dos SDKs à partida fictícia. A base anterior já havia sido verificada no API 35.
 
 O teste de integração Android usa os três serviços reais da suíte local. Com os serviços iniciados, seed carregado e AVD disponível:
 
@@ -213,7 +228,7 @@ O teste de integração Android usa os três serviços reais da suíte local. Co
 flutter test integration_test/firebase_emulators_test.dart -d emulator-5554
 ```
 
-Há cinco testes Flutter para configuração, sessão e fluxo de interface e 21 testes de regras/backend para autorização, idempotência, concorrência, convites e cotas. Os testes do backend atualizam os dados fictícios conhecidos. Execute-os somente no cenário local e sem outra suíte ocupando as mesmas portas.
+Há 11 testes Flutter para configuração, sessão, interface e fuso horário e 32 testes de regras/backend para autorização, idempotência, concorrência, filas, convites e cotas. Os testes do backend atualizam os dados fictícios conhecidos. Execute-os somente no cenário local e sem outra suíte ocupando as mesmas portas.
 
 As dependências de execução das Functions passaram em `npm audit --omit=dev --workspace @whereisfut/functions` sem alertas em 16/11/2026. A auditoria completa ainda aponta 13 alertas moderados na cadeia de ferramentas de desenvolvimento da CLI Firebase. O lock inclui a atualização compatível de `@grpc/grpc-js`; revisar novas versões da CLI e evitar `npm audit fix --force` sem avaliar as mudanças de versão.
 
@@ -227,11 +242,11 @@ lib/
   core/firebase/                    bootstrap e injeção dos serviços
   core/theme/                       tema do aplicativo
   core/presentation/                formulários e mensagens de erro
-  core/utils/                       identificadores de operação
+  core/utils/                       identificadores e horários por fuso
   features/auth/                    login, cadastro, perfil e sessão
   features/groups/                  grupos, integrantes e convites
-  features/matches/                 consultas: domain, data, presentation
-functions/src/                      autorização, perfil e transações de grupos
+  features/matches/                 partidas, presenças e filas
+functions/src/                      autorização e transações de grupos/partidas
 scripts/                            inicialização e seed local protegido
 firestore.rules                     leitura privada e negação de escrita direta
 firestore.indexes.json              índices (vazio nesta base)
