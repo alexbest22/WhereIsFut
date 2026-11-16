@@ -31,19 +31,19 @@ test('manter perfis privados por titular', async () => {
   await assertFails(getDoc(doc(db, 'users/demo-organizador')));
   await assertFails(getDocs(collection(db, 'users')));
 });
-test('aceitar perfil válido e negar campos administrativos e tamanhos inválidos', async () => {
+test('negar edição direta de perfil mesmo com campos válidos', async () => {
   const db = database('demo-jogador');
   const profile = doc(db, 'users/demo-jogador');
-  await assertSucceeds(updateDoc(profile, {apelido:'Apelido de teste', atualizadoEm:serverTimestamp()}));
+  await assertFails(updateDoc(profile, {apelido:'Apelido de teste', atualizadoEm:serverTimestamp()}));
   await assertFails(updateDoc(profile, {papel:'proprietario', atualizadoEm:serverTimestamp()}));
   await assertFails(updateDoc(profile, {apelido:'x'.repeat(31), atualizadoEm:serverTimestamp()}));
   await assertFails(updateDoc(profile, {posicaoPreferida:'administrador', atualizadoEm:serverTimestamp()}));
   await assertFails(updateDoc(doc(db, 'users/demo-organizador'), {apelido:'Alterado', atualizadoEm:serverTimestamp()}));
 });
-test('criar perfil somente no próprio UID com timestamps do servidor', async () => {
+test('exigir callable para criar perfil inclusive no próprio UID', async () => {
   const db = database('demo-novo');
   const profile = {nome:'Novo Demo', apelido:'Novo', posicaoPreferida:'ala', criadoEm:serverTimestamp(), atualizadoEm:serverTimestamp()};
-  await assertSucceeds(setDoc(doc(db, 'users/demo-novo'), profile));
+  await assertFails(setDoc(doc(db, 'users/demo-novo'), profile));
   await assertFails(setDoc(doc(db, 'users/demo-terceiro'), profile));
 });
 test('impedir escrita direta de vínculo, presença, resultado e ranking', async () => {
@@ -62,4 +62,16 @@ test('ocultar recibos, dispositivos e convites; restringir auditoria', async () 
   await assertFails(getDoc(doc(db, 'invites/convite-demo')));
   await assertFails(getDoc(doc(db, groupPath + '/audit/evento-demo')));
   await assertSucceeds(getDoc(doc(database('demo-organizador'), groupPath + '/audit/evento-demo')));
+});
+
+
+test('proteger índice pessoal e não permitir usá-lo como autorização', async () => {
+  const db=database('demo-jogador');
+  await assertSucceeds(getDocs(collection(db,'users/demo-jogador/groups')));
+  await assertFails(getDocs(collection(database('demo-visitante'),'users/demo-jogador/groups')));
+  await assertFails(setDoc(doc(db,'users/demo-jogador/groups/outro-grupo-demo'),{groupId:'outro-grupo-demo'}));
+  await assertFails(getDoc(doc(db,'groups/outro-grupo-demo')));
+  await assertFails(setDoc(doc(db,'groups/grupo-forjado'),{nomeGrupo:'Forjado'}));
+  await assertFails(getDoc(doc(db,'groups/racha-demo/private/inviteState')));
+  await assertFails(getDoc(doc(db,'users/demo-jogador/operations/operacao')));
 });
