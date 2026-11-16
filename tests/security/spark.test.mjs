@@ -2,7 +2,7 @@ import {before,after,test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {initializeTestEnvironment,assertSucceeds,assertFails} from '@firebase/rules-unit-testing';
-import {doc,getDoc,getDocs,collection,setDoc,updateDoc,writeBatch,serverTimestamp,Timestamp} from 'firebase/firestore';
+import {doc,getDoc,getDocs,collection,setDoc,updateDoc,writeBatch,serverTimestamp,Timestamp,Bytes,deleteDoc} from 'firebase/firestore';
 import {profile,group,invite,join,match,change,delta,op,member,matchData} from '../support/spark-client.mjs';
 let env;
 const db=uid=>uid?env.authenticatedContext(uid).firestore():env.unauthenticatedContext().firestore();
@@ -189,4 +189,37 @@ test('negar datas inválidas e criação de partida sem recibo correspondente',a
  const id=op(),m=op(),d=db(s.owner),b=writeBatch(d);b.set(ref(d,s.g,m),{...matchData(s.owner,id),dataHora:date});b.set(doc(d,'users/'+s.owner+'/operations/criarPartida_'+id),{tipo:'criarPartida',groupId:s.g,matchId:m,criadoEm:serverTimestamp()});await assertFails(b.commit());
  }
  await assertFails(setDoc(ref(db(s.owner),s.g,op()),matchData(s.owner,op())));
+});
+
+test('dar atributos iniciais a cada cadastro e impedir elevação pelo titular',async()=>{
+ const u='carta-'+op(),d=db(u),initial={rit:60,fin:60,pas:60,dri:60,def:60,fis:60};await profile(d,u);
+ await assertSucceeds(updateDoc(doc(d,'users/'+u),{atributos:initial,atualizadoEm:serverTimestamp()}));
+ for(const attrs of [{...initial,fin:99},{...initial,rit:60.0,fin:'60'},{...initial,ovr:99}]) await assertFails(updateDoc(doc(d,'users/'+u),{atributos:attrs,atualizadoEm:serverTimestamp()}));
+ const other='carta-forjada-'+op();await assertFails(setDoc(doc(db(other),'users/'+other),{nome:'Nome',apelido:'',fotoUrl:'',posicaoPreferida:'ala',criadoEm:serverTimestamp(),atualizadoEm:serverTimestamp(),groupIds:[],ultimoGrupo:'',atributos:{...initial,rit:99}}));
+});
+
+const photoDoc=(d,u)=>doc(d,'users/'+u+'/media/avatar');
+const photoData=(bytes=Uint8Array.from([255,216,255,224,0,0]))=>({jpeg:Bytes.fromUint8Array(bytes),mime:'image/jpeg',width:512,height:512,atualizadoEm:serverTimestamp()});
+test('salvar, ler, substituir e remover foto privada sem Storage',async()=>{
+ const u='foto-'+op(),d=db(u);await profile(d,u);
+ await assertSucceeds(setDoc(photoDoc(d,u),photoData()));await assertSucceeds(getDoc(photoDoc(d,u)));
+ await assertSucceeds(setDoc(photoDoc(d,u),photoData(Uint8Array.from([255,216,255,224,1,2,3]))));
+ await assertSucceeds(deleteDoc(photoDoc(d,u)));assert.equal((await getDoc(photoDoc(d,u))).exists(),false);
+});
+test('negar foto fora do titular inclusive a integrante do mesmo grupo',async()=>{
+ const s=await scenario(),d=db(s.owner);await setDoc(photoDoc(d,s.owner),photoData());
+ for(const client of [db(),db(s.a),db('externo')]) {await assertFails(getDoc(photoDoc(client,s.owner)));await assertFails(setDoc(photoDoc(client,s.owner),photoData()));await assertFails(deleteDoc(photoDoc(client,s.owner)));}
+ await assertFails(getDocs(collection(d,'users/'+s.owner+'/media')));
+});
+test('rejeitar foto acima de 64 KB, formato, tamanho e campos inesperados',async()=>{
+ const u='limite-foto-'+op(),d=db(u);await profile(d,u);
+ const large=new Uint8Array(65537);large.set([255,216,255]);
+ for(const data of [photoData(large),photoData(new Uint8Array(0)),photoData(new Uint8Array([1,2,3,4])),{...photoData(),mime:'image/png'},{...photoData(),width:1024},{...photoData(),height:511},{...photoData(),publica:true},{...photoData(),atualizadoEm:Timestamp.fromMillis(1)}])await assertFails(setDoc(photoDoc(d,u),data));
+ const limit=new Uint8Array(65536);limit.set([255,216,255]);await assertSucceeds(setDoc(photoDoc(d,u),photoData(limit)));
+});
+test('perfil e foto serem atômicos e rejeitar avatar sem cadastro',async()=>{
+ const u='atomico-foto-'+op(),d=db(u);await assertFails(setDoc(photoDoc(d,u),photoData()));
+ await profile(d,u);const bad=writeBatch(d);bad.update(doc(d,'users/'+u),{apelido:'Não gravar',atualizadoEm:serverTimestamp()});bad.set(photoDoc(d,u),{...photoData(),mime:'image/png'});await assertFails(bad.commit());
+ assert.equal((await getDoc(doc(d,'users/'+u))).data().apelido,'');
+ const ok=writeBatch(d);ok.update(doc(d,'users/'+u),{apelido:'Com foto',atualizadoEm:serverTimestamp()});ok.set(photoDoc(d,u),photoData());await assertSucceeds(ok.commit());
 });
