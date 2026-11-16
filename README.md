@@ -4,7 +4,7 @@ Aplicativo Flutter para organizar grupos de futebol, partidas, presenças e fila
 
 ## Estado atual
 
-Base compatível com o plano **Firebase Spark**: Authentication por e-mail/senha e Firestore, sem Cloud Functions, servidor externo ou conta de faturamento. Login, perfil privado, grupos, proprietário, convites, partidas e presença estão implementados. O Flutter solicita transações; as Security Rules validam a identidade e cada transição no servidor.
+Base compatível com o plano **Firebase Spark**: Authentication por e-mail/senha e Firestore, sem Cloud Functions, servidor externo ou conta de faturamento. Login, perfil privado com foto, carta de jogador, grupos, proprietário, convites, partidas e presença estão implementados. O Flutter solicita transações; as Security Rules validam a identidade e cada transição no servidor.
 
 O ambiente padrão continua local, no projeto fictício `demo-whereisfut`. A execução online é explícita e usa `where-is-fut`. Banco online Standard `(default)` em São Paulo (`southamerica-east1`). Não há migração automática dos dados fictícios para a nuvem.
 
@@ -82,6 +82,18 @@ A versão online inicializa App Check: provedor de debug em builds de desenvolvi
 
 As regras de autorização funcionam independentemente do App Check. App Check ajuda a reduzir abuso e não substitui vínculo, papel, cotas e validação dos dados. A configuração de distribuição, assinatura definitiva, recuperação/verificação de e-mail, retenção e exclusão de conta continuam pendências antes de disponibilizar o app a usuários reais. O build de release ainda usa a assinatura de debug do template.
 
+## Sua carta e foto de perfil
+
+Cada cadastro tem automaticamente uma carta inicial Bronze, com os seis atributos em 60. Cadastros anteriores também recebem essa carta, sem precisar criar outra conta. Em **Meus grupos**, toque em **Ver minha carta**.
+
+Para adicionar uma foto, abra **Meu perfil → Adicionar foto**, escolha câmera/galeria, ajuste o recorte quadrado e toque em **Salvar perfil**. A mesma imagem aparece no avatar e na carta. É possível trocar ou remover a foto; cancelar a seleção preserva a imagem anterior.
+
+A foto é privada e fica em um documento separado do Firestore, como JPEG 512 × 512 sem EXIF e limitado a 64 KiB. Isso mantém o fluxo no Spark, sem Storage ou serviço externo. A compressão começa em qualidade 80 e reduz se necessário. O campo da imagem não é indexado. Cada conta guarda apenas uma foto compacta; não use esse formato para álbuns ou arquivos originais.
+
+**Compartilhar carta** gera um PNG e abre o seletor de compartilhamento do Android. O usuário escolhe o destino. Atributos e tiers não são editáveis pelo jogador. A evolução oficial depende da futura súmula; o cálculo puro está preparado, mas não publica progressão.
+
+O tema escuro e as fontes Inter/Oswald são embarcados no app. Consulte o [design system e fluxo de cartas](docs/design_system_e_sistema_de_cartas.md).
+
 ## Testar o fluxo
 
 1. Cadastre uma conta, complete o perfil e crie um grupo. Ela será proprietária.
@@ -121,7 +133,13 @@ flutter test
 flutter test integration_test/firebase_emulators_test.dart -d emulator-5554
 ```
 
-Em 16/11/2026, passaram 23 testes de regras e 11 testes Flutter. Os testes cobrem alterações maliciosas, concorrência de vagas/convites, FIFO, cotas, perfil, vínculo e limites. A conexão online também foi verificada com cadastro/login temporário, leitura própria e bloqueio de grupo externo; a conta de teste foi removida e nenhum documento foi criado. O faturamento do projeto está desabilitado, e as regras publicadas foram comparadas com o arquivo local. O teste Android também passou: duas contas, grupo/convite, bloqueio antes do ingresso, promoção ao vivo e disputa concorrente pela última vaga com dois SDKs Flutter.
+Em 16/11/2026, passaram 28 testes de regras e 21 testes Flutter, com análise estática limpa. A cobertura inclui isolamento de fotos, limites, atributos forjados, concorrência de vagas/convites, FIFO e cotas.
+
+A integração Android API 30 passou com cadastro e edição/remoção de foto, compressão nativa, carta e captura PNG, duas contas, grupo/convite, bloqueio antes do ingresso, promoção ao vivo e disputa pela última vaga. O teste automatizado substitui o seletor de imagens. Separadamente, galeria, recorte quadrado, salvamento, foto na carta e abertura do seletor de compartilhamento foram conferidos no aplicativo normal, com imagem fictícia e sem envio. A câmera física não foi validada neste AVD, configurado sem câmera.
+
+No Firebase online, foram verificados perfil/foto gravados atomicamente, leitura própria, bloqueio de acesso anônimo e rejeição de atributos elevados. Conta, perfil e foto temporários foram removidos; dados existentes foram preservados. O faturamento permaneceu desabilitado. Regras e índice do avatar estão publicados no projeto `where-is-fut`.
+
+O build Android atual passa, mas `flutter_image_compress_common` ainda emite aviso sobre a migração futura para Built-in Kotlin. Reavalie essa dependência antes de atualizar o Flutter para uma versão que torne essa migração obrigatória.
 
 A auditoria npm mantém 13 avisos moderados nas ferramentas de desenvolvimento da CLI; não há dependências Node em execução na nuvem. Evite `npm audit fix --force` sem avaliar as mudanças.
 
@@ -143,7 +161,8 @@ O Spark oferece cotas gratuitas do Firestore Standard, atualmente 1 GiB armazena
 ```text
 lib/core/config/         seleção explícita do ambiente
 lib/core/firebase/       SDKs e contrato dos documentos Spark
-lib/features/auth/       login, perfil e sessão
+lib/features/auth/       login, perfil, foto e sessão
+lib/features/cards/      atributos, carta e compartilhamento PNG
 lib/features/groups/     grupos, integrantes e convites
 lib/features/matches/    partidas, presença e espera
 firestore.rules          validação obrigatória no servidor
