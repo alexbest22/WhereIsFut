@@ -2,7 +2,7 @@
 
 Documento base do **WhereIsFut**: arquitetura, modelagem de dados, regras de negócio e implementação em **Flutter** para trabalho acadêmico.
 
-**Revisão:** 16/11/2026. **Estado:** base Flutter/Android criada; os contratos de negócio e exemplos deste plano ainda precisam ser implementados e testados. As instruções para executar a base estão no [README](../README.md). Este documento deve ser lido junto à [arquitetura de segurança](arquitetura_de_seguranca.md).
+**Revisão:** 16/11/2026. **Estado:** base Flutter/Android com Riverpod e Firebase Emulator Suite configurada; repositórios de sessão, grupos e partidas, regras restritivas e uma callable de consulta implementados para desenvolvimento local. Os demais contratos de negócio e exemplos deste plano permanecem planejados. As instruções para executar a base estão no [README](../README.md). Este documento deve ser lido junto à [arquitetura de segurança](arquitetura_de_seguranca.md).
 
 ---
 
@@ -23,8 +23,8 @@ Aplicativo mobile para organizar partidas recreativas de futebol/futsal: control
 ### 2.1. Arquitetura de referência do MVP
 
 * **Aplicativo:** Flutter (Dart), com separação de apresentação, domínio e dados por funcionalidade. Controllers/view models coordenam a interface e os casos de uso.
-* **Backend de referência:** Firebase Authentication, Cloud Firestore, Cloud Functions callable, Cloud Messaging e App Check. Supabase é uma alternativa que exigiria revisar modelo, autorização, transações e sincronização; não desenvolver dois backends no MVP.
-* **Estado:** escolher Riverpod ou BLoC/Cubit antes de implementar as telas.
+* **Backend escolhido:** Firebase Authentication, Cloud Firestore e Cloud Functions callable, com emuladores locais nesta etapa. Cloud Messaging e App Check permanecem previstos para etapas posteriores. Não há projeto Firebase de produção configurado.
+* **Estado escolhido:** Riverpod 3, com `ProviderScope` no bootstrap, providers manuais para serviços/repositórios e `StreamProvider` para a sessão. Sem geração de código nesta base.
 * **Persistência local:** escolher Drift ou Hive para a súmula e sua fila de envio persistente. SharedPreferences fica restrito a preferências não sensíveis, como tema.
 * **Credenciais:** manter a sessão pelo SDK oficial de autenticação. Se houver outros segredos locais, avaliar `flutter_secure_storage`; não copiar tokens para SharedPreferences.
 
@@ -39,7 +39,8 @@ O cliente apresenta e solicita operações. A autoridade sobre vagas, fila, pap�
 
 ### 2.2. Pacotes previstos
 
-* **Firebase:** `firebase_core`, `firebase_auth`, `cloud_firestore`, `cloud_functions`, `firebase_messaging`, `firebase_app_check`.
+* **Já instalados:** `flutter_riverpod`, `firebase_core`, `firebase_auth`, `cloud_firestore` e `cloud_functions`; testes Android com `integration_test`. Versões exatas em `pubspec.lock`.
+* **Firebase ainda previsto:** `firebase_messaging` e `firebase_app_check`.
 * **Navegação/deep links:** `go_router`. A navegação não concede autorização por si só.
 * **Compartilhamento:** `share_plus`, com prévia revisável da lista/escalação antes de enviar pelo WhatsApp.
 * **Partida:** `audioplayers` para apito, `wakelock_plus` para manter a tela ativa e `flutter_local_notifications` para alertas locais, sujeitos às permissões e limitações do sistema operacional.
@@ -129,17 +130,20 @@ Convites são códigos aleatórios imprevisíveis, com hash armazenado, validade
 
 ---
 
-## 5. Estrutura de Pastas Planejada
+## 5. Estrutura de Pastas e Base Local
 
 ```text
 lib/
 ├── core/
+│   ├── config/          # Projeto, host e portas dos emuladores
+│   ├── firebase/        # Inicialização dos SDKs e provider dos serviços
 │   ├── theme/           # Cores, tipografia e temas
 │   ├── utils/           # Formatadores
 │   └── local/           # Banco local e fila persistente por conta
 ├── features/
-│   ├── auth/            # Cadastro, sessão e perfil
-│   ├── groups/          # Grupos, convites, membros e avaliações
+│   ├── home/            # Tela inicial
+│   ├── auth/            # Sessão (data, domain, presentation)
+│   ├── groups/          # Consultas (data, domain, presentation)
 │   └── matches/
 │       ├── data/        # Repositórios, consultas e chamadas às Functions
 │       ├── domain/      # Entidades, casos de uso e prévia de times
@@ -152,7 +156,17 @@ firestore.indexes.json   # Índices das consultas
 tests/security/         # Testes de regras e operações no Emulator Suite
 ```
 
-Estrutura alvo. A base atual contém `main.dart`, `app.dart`, `core/theme` e `features/home`; as demais funcionalidades e o backend serão criados nas próximas etapas. Aplicar a separação de camadas também a `auth` e `groups`. A autorização do backend não depende dos controllers Flutter.
+A base já contém `core/config`, `core/firebase`, tema, tela inicial e as três camadas em `auth`, `groups` e `matches`. Foram implementados login/logout por e-mail no repositório, stream de sessão, consulta de grupo e partidas e a callable `obterResumoGrupo`. A UI ainda exibe apenas a tela inicial. `core/local`, casos de uso transacionais, convites, notificações, equipes, súmula e ranking funcional continuam futuros. A autorização do backend não depende dos controllers Flutter.
+
+### 5.1. Desenvolvimento com dados fictícios
+
+Usar exclusivamente o projeto `demo-whereisfut` nesta base, sem credenciais ou recursos reais. Authentication (9099), Firestore (8080), Functions (5001) e painel (4000) escutam em `127.0.0.1`. O AVD acessa o host por `10.0.2.2`. A região `us-central1` é uma convenção local; a região de produção exige decisão antes da implantação.
+
+Os scripts `npm run emulators:start`, `npm run emulators:seed` e `npm run test:backend` iniciam, populam e verificam os serviços. Pré-requisitos: Node 24.12+ na linha 24 e JDK 21 para a suíte, mantendo JDK 17 para o Android. Dados de teste usam endereços `.test`, dois grupos e identidades de proprietário, jogador, visitante e inativo. Consulte comandos completos e credenciais fictícias no [README](../README.md#preparar-o-backend-local).
+
+As regras negam operações por padrão, isolam grupos por vínculo ativo e permitem edição limitada do perfil privado. Escritas de negócio ficam bloqueadas até existirem funções específicas. A callable atual autentica, valida a entrada e verifica o vínculo ativo antes da leitura via Admin SDK.
+
+O cache persistente Firestore está desativado e as consultas dos repositórios usam `Source.server`. A leitura offline do escopo do MVP ainda não está implementada. Há dois testes Flutter, onze testes locais de regras/backend e um teste de integração Android aprovado que percorre sessão, Firestore, callable e bloqueio após logout. Esses testes não validam os contratos futuros de vagas, sorteio ou súmula.
 
 ---
 
@@ -368,7 +382,7 @@ Cancelamento e promoção seguem o mesmo princípio e leem a fila elegível dent
 
 ### 8.2. Decisões ainda necessárias
 
-Escolher gerenciador de estado, banco local, provedores de login e região dos serviços antes da implementação correspondente. Definir composição dos times, goleiros, reservas e apresentação do ranking antes da Sprint 3. Fixar retenção de eventos, recibos, auditoria e dados pessoais antes da publicação, mantendo a janela de retries compatível com a retenção dos recibos.
+Riverpod e Firebase foram escolhidos para estado e backend. O login por e-mail existe somente no ambiente fictício; definir provedores de produção, banco local e região dos serviços antes da implementação correspondente. Definir composição dos times, goleiros, reservas e apresentação do ranking antes da Sprint 3. Fixar retenção de eventos, recibos, auditoria e dados pessoais antes da publicação, mantendo a janela de retries compatível com a retenção dos recibos.
 
 Este documento não entrega testes executados, regras implantadas ou backend funcional. Os exemplos Dart precisam de análise estática e testes em ambiente Flutter quando o projeto for criado.
 
