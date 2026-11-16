@@ -1,0 +1,110 @@
+import 'dart:async';
+
+import 'package:where_is_fut/features/matches/domain/match_repository.dart';
+
+class FakeMatches implements MatchRepository {
+  FakeMatches(this.uid);
+  final String uid;
+  final records = <String, FootballMatch>{};
+  final rosters = <String, List<AttendanceEntry>>{};
+  final _changes = StreamController<void>.broadcast();
+  final confirmationIds = <String>[];
+  final cancellationIds = <String>[];
+  Future<AttendanceResult> Function()? confirmOverride;
+  int creates = 0;
+  void publish(FootballMatch match, List<AttendanceEntry> entries) {
+    records[match.id] = match;
+    rosters[match.id] = entries;
+    _changes.add(null);
+  }
+
+  @override
+  Future<List<FootballMatch>> listMatches(String groupId) async =>
+      records.values.where((match) => match.groupId == groupId).toList();
+  @override
+  Stream<List<FootballMatch>> watchMatches(String groupId) async* {
+    yield await listMatches(groupId);
+    yield* _changes.stream.asyncMap((_) => listMatches(groupId));
+  }
+
+  @override
+  Stream<FootballMatch> watchMatch(String groupId, String matchId) async* {
+    yield records[matchId]!;
+    yield* _changes.stream.map((_) => records[matchId]!);
+  }
+
+  @override
+  Stream<List<AttendanceEntry>> watchAttendance(
+    String groupId,
+    String matchId,
+  ) async* {
+    yield rosters[matchId] ?? [];
+    yield* _changes.stream.map((_) => rosters[matchId] ?? []);
+  }
+
+  @override
+  Future<String> createMatch(
+    String groupId,
+    MatchDraft draft, {
+    required String operationId,
+  }) async {
+    creates++;
+    publish(
+      FootballMatch(
+        id: operationId,
+        groupId: groupId,
+        startsAt: draft.startsAt,
+        maxPlayers: draft.maxPlayers,
+        maxGoalkeepers: draft.maxGoalkeepers,
+        status: MatchStatus.aberta,
+      ),
+      [],
+    );
+    return operationId;
+  }
+
+  @override
+  Future<AttendanceResult> confirm(
+    String groupId,
+    String matchId, {
+    required String operationId,
+  }) async {
+    confirmationIds.add(operationId);
+    if (confirmOverride != null) return confirmOverride!();
+    publish(records[matchId]!, [
+      AttendanceEntry(
+        uid: uid,
+        status: AttendanceStatus.confirmado,
+        category: SpotCategory.linha,
+        order: 1,
+      ),
+    ]);
+    return const AttendanceResult(
+      status: AttendanceStatus.confirmado,
+      promotedCount: 0,
+    );
+  }
+
+  @override
+  Future<AttendanceResult> cancel(
+    String groupId,
+    String matchId, {
+    required String operationId,
+  }) async {
+    cancellationIds.add(operationId);
+    publish(records[matchId]!, []);
+    return const AttendanceResult(
+      status: AttendanceStatus.cancelado,
+      promotedCount: 0,
+    );
+  }
+
+  @override
+  Future<int> promote(
+    String groupId,
+    String matchId,
+    SpotCategory category, {
+    required String operationId,
+  }) async => 1;
+  Future<void> close() => _changes.close();
+}
