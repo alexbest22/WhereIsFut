@@ -16,7 +16,7 @@ final sessionProvider = StreamProvider.autoDispose<SessionUser?>((ref) {
 
 final profileRepositoryProvider = Provider<ProfileRepository>((ref) {
   final services = ref.watch(firebaseServicesProvider);
-  return FirebaseProfileRepository(services.firestore, services.functions);
+  return FirebaseProfileRepository(services.firestore);
 });
 final profileProvider = FutureProvider.autoDispose.family<UserProfile?, String>(
   (ref, uid) {
