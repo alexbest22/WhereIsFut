@@ -6,7 +6,7 @@ Aplicativo Flutter para organizar grupos de futebol e futsal. Esta revisão subs
 
 ## Entregas atuais e futuras
 
-Implementado: login/cadastro por e-mail, perfil privado, criação de grupo com proprietário, integrantes, convite de uso único, criação de partida, confirmação, espera por categoria, cancelamento e promoção FIFO.
+Implementado: login/cadastro por e-mail, perfil privado com foto, carta pessoal, criação de grupo com proprietário, integrantes, convite de uso único, criação de partida, confirmação, espera por categoria, cancelamento e promoção FIFO.
 
 Planejado: gestão de papéis/remoção, edição de capacidade, início/finalização, sorteio de equipes, súmula, ranking, notificações, exclusão/exportação e sincronização offline. Essas operações continuam bloqueadas nas regras. Não existe backend agendado no Spark.
 
@@ -26,7 +26,8 @@ O build online recebe as opções por `config/firebase.online.json`. A configura
 ## Modelo de dados
 
 ```text
-users/{uid}                         perfil privado, groupIds e ultimoGrupo
+users/{uid}                         perfil privado, atributos, groupIds e ultimoGrupo
+  media/avatar                      JPEG privado 512 × 512, até 64 KiB
   operations/{id}                   recibos imutáveis de criação
 groups/{groupId}                   configuração imutável, ownerUid, schemaVersion:2
   members/{uid}                     vínculo canônico, papel, posição e nome compartilhado
@@ -49,6 +50,14 @@ O ingresso usa a mesma atualização atômica de perfil/vínculo, mais o consumo
 A edição do perfil pode atualizar o nome nos próprios 50 vínculos na mesma transação. As regras dessas atualizações consultam o mesmo perfil por `getAfter`, respeitando o limite de acessos com o reaproveitamento das leituras.
 
 Fusos aceitos nesta etapa: America/Bahia, America/Sao_Paulo, America/Manaus, America/Rio_Branco, America/Noronha e UTC. O pacote `timezone` converte horários do grupo para persistência UTC e rejeita datas inexistentes.
+
+### Carta e foto do perfil
+
+Cada UID possui uma carta derivada do perfil. Os seis atributos começam em 60 e são imutáveis para o titular nas regras atuais; o Overall é ponderado pela posição preferida e o tier é derivado (Bronze 50–64, Prata 65–79, Gold 80–89 e Especial 90–99). Perfis antigos recebem os valores iniciais como fallback e os persistem ao salvar. Não se alteram notas ou posições oficiais do grupo.
+
+A foto compacta fica em `users/{uid}/media/avatar`, separada do perfil e sem indexação binária. Somente o titular lê e escreve. O fluxo câmera/galeria → recorte 1:1 → JPEG 512 × 512 sem EXIF limita a 64 KiB e mantém o Spark. Foto e edição de perfil são atômicas. A prévia não é enviada antes de salvar, e uma recuperação Android verifica UID/projeto antes de permitir revisão.
+
+A carta pode ser exportada para PNG por escolha explícita do usuário. O cálculo puro de progressão existe, mas sua persistência segue bloqueada até haver súmula e finalização validadas. Detalhes no [design system](design_system_e_sistema_de_cartas.md).
 
 ### Convites
 
@@ -100,9 +109,11 @@ O seed recria somente os registros fictícios conhecidos. Dados locais criados m
 
 ## Verificações
 
-23 testes de regras cobrem operações legítimas e ataques, incluindo três rodadas de disputa pela última vaga, concorrência no convite, adulteração de autor/ordem/capacidade/recibo, fila, inativos, cotas e 50 vínculos. Onze testes Flutter verificam sessão, formulários, atualizações por stream, retries e fuso.
+28 testes de regras cobrem operações legítimas e ataques, incluindo três rodadas de disputa pela última vaga, concorrência no convite, adulteração de autor/ordem/capacidade/recibo, fila, inativos, cotas e 50 vínculos. 21 testes Flutter verificam sessão, formulários, atualizações por stream, retries, fuso, tiers e o fluxo de foto. As regras também verificam atributos iniciais/imutáveis, isolamento e tamanho/formato do avatar.
 
-O teste Android usa dois SDKs Authentication/Firestore como dois aparelhos, percorre o fluxo pela interface e disputa a última vaga. O fluxo passou no Android 11/API 30, com isolamento entre contas, promoção observada ao vivo e disputa concorrente pela última vaga.
+O teste Android usa dois SDKs Authentication/Firestore como dois aparelhos, percorre o fluxo pela interface e disputa a última vaga. O fluxo passou no Android 11/API 30, com isolamento entre contas, promoção observada ao vivo e disputa concorrente pela última vaga, além de cadastro com foto, substituição/remoção, compressão nativa e captura PNG. O seletor é substituído no teste automatizado. A galeria e o recorte nativos, o salvamento e o seletor de compartilhamento também foram conferidos no aplicativo normal com imagem fictícia, sem envio externo. A câmera física não foi validada no AVD sem câmera.
+
+No projeto online `where-is-fut`, perfil e foto foram gravados atomicamente em uma conta temporária. Leitura própria passou; acesso anônimo e elevação de atributos foram negados. Os dados e a conta de teste foram removidos. O faturamento continuou desabilitado, com regras e índice publicados.
 
 ## Próximas etapas
 
