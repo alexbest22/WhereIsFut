@@ -2,7 +2,7 @@
 
 Documento complementar ao [planejamento técnico](plano_tecnico_app.md) do **WhereIsFut**, aplicativo organizador de rachas e peladas desenvolvido em Flutter.
 
-**Revisão:** 16/11/2026. **Estado:** arquitetura do MVP com uma base local implementada e testada para cadastro/login, perfil privado, criação atômica de grupo/proprietário, convites e isolamento por grupo. Presenças, súmula, ranking e configuração de produção continuam pendentes; não houve validação em produção. A base mobile e as instruções de execução estão no [README](../README.md). Os riscos descritos são lacunas de projeto, não vulnerabilidades comprovadas em uma aplicação implantada.
+**Revisão:** 16/11/2026. **Estado:** arquitetura do MVP com uma base local implementada e testada para cadastro/login, perfil privado, criação atômica de grupo/proprietário, convites, presenças, espera e isolamento por grupo. Equipes, súmula, ranking e configuração de produção continuam pendentes; não houve validação em produção. A base mobile e as instruções de execução estão no [README](../README.md). Os riscos descritos são lacunas de projeto, não vulnerabilidades comprovadas em uma aplicação implantada.
 
 ---
 
@@ -31,12 +31,12 @@ Security Rules protegem o acesso direto do cliente. Funções com Admin SDK faze
 * Projeto fixo `demo-whereisfut`, sem projeto real, conta de serviço ou configuração de produção. Scripts recusam alias/projeto divergente e endpoints administrativos fora do loopback. Os SDKs Flutter usam a mesma aplicação Firebase demonstrativa por injeção no Riverpod.
 * Authentication, Firestore, Functions e painel escutam somente em `127.0.0.1`. O app aceita somente hosts locais conhecidos. HTTP sem TLS é liberado apenas no manifesto Android de debug; o manifesto de release não recebe essa exceção.
 * `firestore.rules` nega por padrão, exige vínculo ativo para ler dados do grupo, restringe leituras de perfil ao titular e nega todas as escritas diretas em perfil, índice, grupo e vínculos. A validação de campos/tamanhos/posições e os timestamps ficam nas callables. Papéis, notas, presenças, resultados e ranking não podem ser escritos diretamente pelo cliente, inclusive proprietário.
-* As sete callables usam o UID autenticado e rejeitam atributos inesperados. `salvarPerfil` valida e propaga dados permitidos, `criarGrupo` grava proprietário e grupo juntos, e as operações de convite verificam papel/vínculo ativo. O consumo é transacional, com uso único, validade de 24 horas e hash do código armazenado. Todas recusam execução fora do cenário local; vagas e súmula continuam futuras.
+* As callables usam o UID autenticado e rejeitam atributos inesperados. `salvarPerfil` valida e propaga dados permitidos, `criarGrupo` grava proprietário e grupo juntos, e as operações de convite verificam papel/vínculo ativo. O consumo é transacional, com uso único, validade de 24 horas e hash do código armazenado. As operações de partida e presença validam capacidade, categoria canônica e estado. Todas recusam execução fora do cenário local; súmula e ranking continuam futuros.
 * O índice privado de grupos não concede permissão. Leituras via Admin SDK conferem o vínculo canônico atual; a geração de outro convite revoga o anterior e um emissor removido/rebaixado não mantém a capacidade de conceder acesso por códigos antigos.
-* A persistência em disco do Firestore está desativada. Os repositórios consultam o servidor para evitar reutilização de dados em cache após logout/troca de conta. O SDK Auth mantém a sessão; não há armazenamento manual de senha ou token. Rotas privadas e estado dos convites são descartados ao trocar de usuário; os providers de perfil/grupos são separados por UID e têm descarte automático.
+* A persistência em disco do Firestore está desativada. Os repositórios consultam o servidor e filtram snapshots de cache nos streams. Isso impede reutilizar dados da conta anterior antes de uma resposta autorizada do servidor. O SDK Auth mantém a sessão; não há armazenamento manual de senha ou token. Rotas privadas e estado dos convites são descartados ao trocar de usuário; os providers de perfil/grupos são separados por UID e têm descarte automático.
 * Os dados fictícios e sua senha compartilhada são exclusivos do Emulator Suite. Os endpoints dos emuladores não oferecem as garantias de segurança de produção; manter o acesso local e nunca inserir dados reais. Caches, logs, dependências e dados exportados são ignorados pelo Git.
 
-Cinco testes Flutter verificam configuração, sessão, formulários, criação e descarte das páginas privadas; 21 testes de regras/backend passaram nos emuladores. Cobrem anônimo, titular, membro ativo, integrante inativo, proprietário e visitante de outro grupo, além de payloads inválidos e escritas proibidas. O teste Android também passou com duas contas novas, edição de perfil, criação do proprietário, geração/consumo de convite, bloqueio de leitura antes da entrada e descarte das páginas no logout. A matriz a seguir continua sendo a política alvo. Perfil, criação de grupo e convites estão implementados; operações de partidas, alterações de papéis e remoção/reativação de integrantes seguem bloqueadas nesta base.
+11 testes Flutter verificam configuração, sessão, formulários, criação, fila, fuso horário e descarte de páginas privadas; 32 testes de regras/backend passaram nos emuladores. Cobrem anônimo, titular, membro ativo, integrante inativo, proprietário e visitante de outro grupo, além de payloads inválidos e escritas proibidas. O teste Android também passou com duas contas novas, edição de perfil, criação do proprietário, geração/consumo de convite, bloqueio de leitura antes da entrada e descarte das páginas no logout. No Android, uma segunda conta entrou na espera e acompanhou a promoção após o cancelamento da primeira; streams sem vínculo não expuseram o cache anterior. A disputa simultânea pela última vaga passou em três rodadas, sempre com uma confirmação e uma espera. A matriz a seguir continua sendo a política alvo. Perfil, grupos, convites, criação de partida e operações de presença/espera estão implementados. Alterações de papéis, remoção/reativação de integrantes, início/finalização e súmula seguem sem interface nesta base.
 
 Os scripts limitam a JVM a 512 MB de heap e não alteram a configuração Java do Android. A auditoria de dependências de execução das Functions não apresentou alertas em 16/11/2026. Persistem 13 alertas moderados na cadeia de dependências de desenvolvimento da CLI Firebase; acompanhar atualizações, preservando o isolamento local. Ver os comandos no [README](../README.md#preparar-o-backend-local).
 
@@ -75,7 +75,7 @@ O backend verifica vínculo ativo, partida aberta, configuração de capacidade 
 
 ### 3.2. Transações, cotas e fila
 
-Uma transação resolve a disputa pela última vaga; ela não cria, por si só, uma política de autorização. O código anterior que escrevia arrays de confirmados/espera pelo cliente é substituído pelo contrato de função do planejamento técnico.
+A implementação local executa confirmação, cancelamento e promoção em transações. Uma transação resolve a disputa pela última vaga; ela não cria, por si só, uma política de autorização. O código anterior que escrevia arrays de confirmados/espera pelo cliente é substituído pelo contrato de função do planejamento técnico.
 
 * Usar `attendance/{uid}` para uma presença por jogador.
 * `limiteJogadores` é um inteiro positivo e inclui goleiros; `limiteGoleiros` é um inteiro entre zero e esse total e reserva essa cota. A cota de linha é a diferença e não se converte automaticamente.
@@ -86,9 +86,11 @@ Uma transação resolve a disputa pela última vaga; ela não cria, por si só, 
 
 As leituras necessárias, inclusive da fila elegível, precedem as escritas na transação. Efeitos externos, como notificações, ficam após o commit e precisam tolerar repetição. [Transações do Firestore](https://firebase.google.com/docs/firestore/manage-data/transactions).
 
+A operação administrativa `promoverEspera` exige responsável ativo, vaga livre e fila elegível, sem aceitar um integrante escolhido pelo cliente. Leituras, cancelamento de inativos, contadores, ordem e versão são consistentes na mesma transação. Os limites locais são 100 vagas e 200 inscrições ativas por partida.
+
 ### 3.3. Idempotência
 
-O recibo `operations/{operationId}` vincula autor, tipo de operação, hash da solicitação e resultado. Repetir o mesmo conteúdo retorna o recibo sem repetir efeitos; o mesmo ID com conteúdo diferente é rejeitado. Conferir a permissão atual antes de revelar recibos.
+O recibo em `matches/{matchId}/operations` usa um ID derivado de autor/identificador e vincula tipo, hash da solicitação e resultado. Repetir o mesmo conteúdo retorna o recibo sem repetir efeitos; o mesmo ID com conteúdo diferente é rejeitado. Conferir a permissão atual antes de revelar recibos.
 
 O fechamento não pode somar o ranking duas vezes. Definir retenção dos recibos junto à janela máxima de retries; pedidos antigos não podem virar ações novas depois da expiração silenciosa do controle de duplicidade.
 
