@@ -1,6 +1,6 @@
-# Arquitetura de Segurança da Informação e Proteção de Dados
+# WhereIsFut — Arquitetura de Segurança da Informação e Proteção de Dados
 
-Documento complementar ao [planejamento técnico](plano_t_cnico_app_organizador_de_rachas.md) do **Aplicativo Organizador de Rachas e Peladas (Flutter)**.
+Documento complementar ao [planejamento técnico](plano_t_cnico_app_organizador_de_rachas.md) do **WhereIsFut**, aplicativo organizador de rachas e peladas desenvolvido em Flutter.
 
 **Revisão:** 16/11/2026. **Estado:** requisitos e arquitetura proposta, ainda sem implementação ou validação em produção. Os riscos descritos são lacunas de projeto, não vulnerabilidades comprovadas em uma aplicação implantada.
 

@@ -1,6 +1,6 @@
-# Planejamento Técnico: Aplicativo Organizador de Rachas e Peladas
+# WhereIsFut — Planejamento Técnico
 
-Documento base de arquitetura, modelagem de dados, regras de negócio e implementação em **Flutter** para trabalho acadêmico.
+Documento base do **WhereIsFut**: arquitetura, modelagem de dados, regras de negócio e implementação em **Flutter** para trabalho acadêmico.
 
 **Revisão:** 16/11/2026. **Estado:** planejamento; os contratos e exemplos ainda precisam ser implementados e testados. Este documento deve ser lido junto à [arquitetura de segurança](arquitetura_de_seguran_a_app_organizador_de_rachas.md).
 
