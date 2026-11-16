@@ -35,5 +35,20 @@ final class FirebaseAuthRepository implements AuthRepository {
   }
 
   @override
+  Future<SessionUser> register({
+    required String email,
+    required String password,
+  }) async {
+    final result = await _auth.createUserWithEmailAndPassword(
+      email: email,
+      password: password,
+    );
+    if (result.user == null) {
+      throw StateError('Não foi possível criar a conta.');
+    }
+    return _session(result.user!);
+  }
+
+  @override
   Future<void> signOut() => _auth.signOut();
 }
