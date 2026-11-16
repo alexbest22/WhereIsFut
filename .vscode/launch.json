@@ -6,6 +6,15 @@
       "request": "launch",
       "type": "dart",
       "program": "lib/main.dart"
+    },
+    {
+      "name": "WhereIsFut (Firebase Spark)",
+      "request": "launch",
+      "type": "dart",
+      "program": "lib/main.dart",
+      "toolArgs": [
+        "--dart-define-from-file=config/firebase.online.json"
+      ]
     }
   ]
 }
