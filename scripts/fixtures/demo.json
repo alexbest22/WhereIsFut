@@ -1,0 +1,47 @@
+{
+  "projectId": "demo-whereisfut",
+  "onlyEmulators": true,
+  "password": "SomenteDemo#2026",
+  "group": {
+    "id": "racha-demo",
+    "name": "Pelada de demonstração",
+    "location": "Quadra fictícia A"
+  },
+  "otherGroupId": "outro-grupo-demo",
+  "matchId": "partida-demo",
+  "matchDate": "2026-11-21T22:00:00.000Z",
+  "users": [
+    {
+      "uid": "demo-organizador",
+      "email": "organizador@whereisfut.test",
+      "name": "Organizador Demo",
+      "nickname": "Organizador",
+      "position": "fixo",
+      "role": "organizador"
+    },
+    {
+      "uid": "demo-jogador",
+      "email": "jogador@whereisfut.test",
+      "name": "Jogador Demo",
+      "nickname": "Jogador",
+      "position": "ala",
+      "role": "jogador"
+    },
+    {
+      "uid": "demo-visitante",
+      "email": "visitante@whereisfut.test",
+      "name": "Visitante Demo",
+      "nickname": "Visitante",
+      "position": "pivo",
+      "role": "visitante"
+    },
+    {
+      "uid": "demo-inativo",
+      "email": "inativo@whereisfut.test",
+      "name": "Integrante Inativo Demo",
+      "nickname": "Inativo",
+      "position": "goleiro",
+      "role": "inativo"
+    }
+  ]
+}
