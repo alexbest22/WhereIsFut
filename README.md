@@ -4,7 +4,7 @@ Aplicativo Flutter para organizar grupos de futebol e futsal, vagas, equipes e r
 
 ## Estado atual
 
-Base Android criada com tela inicial e tema do WhereIsFut. Login, grupos, presenças, súmula e integração Firebase ainda fazem parte das próximas etapas. A tela inicial funciona sem conta ou serviços de nuvem.
+Base Android com tema, tela inicial, Riverpod e repositórios de autenticação, grupos e partidas. Authentication, Firestore e Functions funcionam localmente com dados fictícios. As telas de login/grupos e os fluxos de presença, convites, equipes e súmula ainda serão implementados. O aplicativo inicializa somente o projeto demonstrativo `demo-whereisfut`, sem recursos de nuvem.
 
 ## Ambiente de referência
 
@@ -12,7 +12,9 @@ Base Android criada com tela inicial e tema do WhereIsFut. Login, grupos, presen
 | --- | --- |
 | Flutter | 3.50.0, canal stable |
 | Dart | 3.14.0, incluído no Flutter |
-| Java | JDK 17 (Eclipse Temurin) |
+| Java para Android | JDK 17 (Eclipse Temurin) |
+| Java para Firebase | JDK 21, selecionado pelo script local |
+| Node.js / npm | Node 24.12 ou superior na linha 24; referência 24.19.0 / npm 11.17.0 |
 | Android SDK | Platform 36 e Build-Tools 36.0.0 |
 | NDK | 28.2.13676358, usado pelo template Flutter |
 | Dispositivo de desenvolvimento | AVD `WhereIsFut_API_35`, Android 15/API 35, Google APIs x86_64 |
@@ -42,14 +44,60 @@ Adapte os caminhos em outros computadores. SDKs, emuladores, caches e credenciai
 Com Android Command-line Tools 23, os componentes podem ser instalados pelo Android CLI:
 
 ```powershell
-android sdk install platforms/android-36 build-tools/36.0.0 emulator system-images/android-35/google_apis/x86_64 ndk/28.2.13676358
+android sdk install platforms/android-34 platforms/android-36 build-tools/36.0.0 emulator system-images/android-35/google_apis/x86_64 ndk/28.2.13676358
 ```
 
 Confira e aceite as licenças apresentadas pelas ferramentas. Verifique a seção Android toolchain no `flutter doctor -v`. Android Studio não é necessário para executar os comandos deste README quando o SDK de linha de comando está configurado.
 
+## Preparar o backend local
+
+Instale [Node.js 24 LTS](https://nodejs.org/en/download) e JDK 21. Mantenha o JDK 17 configurado para o Flutter/Android. O script Firebase busca o JDK em `FIREBASE_JAVA_HOME`, em `~/develop/jdk-21`, em `JAVA_HOME` ou no PATH, exigindo versão 21 ou superior. Nesta máquina o JDK 21 já está em `~/develop/jdk-21`.
+
+Na raiz do projeto, instale as dependências e inicie os serviços:
+
+```powershell
+flutter pub get
+npm ci
+# Se o JDK 21 estiver em outra pasta, adapte:
+$env:FIREBASE_JAVA_HOME = "$env:USERPROFILE\develop\jdk-21"
+npm run emulators:start
+```
+
+Mantenha esse terminal aberto. No primeiro uso a CLI baixa os binários dos emuladores; o download requer internet. Não é necessário fazer `firebase login`, criar projeto na nuvem nem fornecer conta de serviço. A CLI Firebase fica nas dependências locais.
+
+Em outro terminal, na mesma raiz:
+
+```powershell
+npm run emulators:seed
+```
+
+O seed cria/atualiza quatro contas, dois grupos e uma partida de demonstração. Ele sobrescreve somente os registros conhecidos do cenário, sem apagar os demais dados locais. Reinicie o seed após iniciar uma sessão nova; não há exportação/importação automática de dados.
+
+| Serviço | Endereço no computador |
+| --- | --- |
+| Painel Emulator Suite | http://127.0.0.1:4000 |
+| Authentication | 127.0.0.1:9099 |
+| Firestore | 127.0.0.1:8080 |
+| Functions | 127.0.0.1:5001 |
+| Hub / logs | 127.0.0.1:4400 / 127.0.0.1:4500 |
+| WebSocket do Firestore UI | 127.0.0.1:9150 |
+
+Todos os serviços escutam somente no loopback. No AVD Android, o app usa `10.0.2.2` para acessar esse computador. Projeto, portas e região local `us-central1` ficam em `EmulatorConfig`, `firebase.json` e `.firebaserc`. Alterá-los exige manter SDKs, scripts e testes coerentes. A configuração recusa projetos externos e endpoints administrativos fora do loopback.
+
+| Conta fictícia | Papel no cenário |
+| --- | --- |
+| organizador@whereisfut.test | Proprietário do grupo `racha-demo` |
+| jogador@whereisfut.test | Membro ativo de `racha-demo` |
+| visitante@whereisfut.test | Proprietário de outro grupo |
+| inativo@whereisfut.test | Membro inativo de `racha-demo` |
+
+A senha de todas é `SomenteDemo#2026`, definida em [scripts/fixtures/demo.json](scripts/fixtures/demo.json). São credenciais públicas de teste, exclusivas dos emuladores; nunca reutilizá-las em contas reais. Por enquanto a autenticação é exercitada pelos repositórios e testes, sem formulário de login na tela.
+
+Encerre a suíte com Ctrl+C. O script limita a JVM a 512 MB de heap; esse limite não representa todo o consumo dos processos. Para ajustá-lo, use `FIREBASE_EMULATOR_JAVA_OPTIONS`. O AVD Android é um processo separado e exige mais memória. Feche-o quando terminar, principalmente em computadores com 8 GB de RAM.
+
 ## Executar no emulador Android
 
-Abra o terminal na raiz do projeto:
+Com o backend local iniciado e o seed carregado, abra outro terminal na raiz do projeto:
 
 ```powershell
 flutter pub get
@@ -81,15 +129,24 @@ Ative as opções de desenvolvedor e a depuração USB, conecte o cabo e autoriz
 
 ```powershell
 adb devices
+adb -s ID_DO_APARELHO reverse tcp:9099 tcp:9099
+adb -s ID_DO_APARELHO reverse tcp:8080 tcp:8080
+adb -s ID_DO_APARELHO reverse tcp:5001 tcp:5001
 flutter devices
-flutter run -d ID_DO_APARELHO
+flutter run -d ID_DO_APARELHO --dart-define=FIREBASE_EMULATOR_HOST=127.0.0.1
 ```
+
+O redirecionamento USB mantém os serviços restritos ao computador, sem abrir portas na rede. Repita os comandos de redirecionamento após reconectar o aparelho. O host do app aceita somente `10.0.2.2`, `127.0.0.1` ou `localhost`.
 
 ## Verificações e APK de desenvolvimento
 
 ```powershell
-dart format --output=none --set-exit-if-changed lib
+dart format --output=none --set-exit-if-changed lib test integration_test
 flutter analyze
+flutter test
+npm run check:backend
+# Com a suíte manual parada: inicia serviços, testa e encerra automaticamente
+npm run test:backend
 flutter build apk --debug
 ```
 
@@ -97,29 +154,56 @@ O APK de desenvolvimento fica em `build/app/outputs/flutter-apk/app-debug.apk`. 
 
 ## Validação realizada
 
-Em 16/11/2026, foram verificados neste ambiente: `flutter doctor -v` sem pendências, `flutter analyze` sem problemas, compilação do APK debug com `--target-platform android-x64` e execução no emulador Android 15/API 35. A tela inicial foi conferida visualmente e os logs da aplicação não apresentaram erros fatais, exceções Flutter ou overflow. A execução final usou o APK já compilado com `flutter run -d emulator-5554 --no-resident --use-application-binary=build/app/outputs/flutter-apk/app-debug.apk`.
+Em 16/11/2026, passaram `flutter analyze`, os dois testes Flutter, os onze testes de regras/backend, a compilação do APK debug com `--target-platform android-x64` e o teste de integração Android no AVD API 35. A configuração inicial do ambiente também foi conferida com `flutter doctor -v`. O teste Android confirmou login, sessão Riverpod, consulta de grupo/partidas, chamada à Function e negação de acesso após logout.
+
+O teste de integração Android usa os três serviços reais da suíte local. Com os serviços iniciados, seed carregado e AVD disponível:
+
+```powershell
+flutter test integration_test/firebase_emulators_test.dart -d emulator-5554
+```
+
+Há dois testes Flutter para configuração/sessão e onze testes de backend para regras e Functions. Os testes do backend atualizam os dados fictícios conhecidos. Execute-os somente no cenário local e sem outra suíte ocupando as mesmas portas.
+
+As dependências de execução das Functions passaram em `npm audit --omit=dev --workspace @whereisfut/functions` sem alertas em 16/11/2026. A auditoria completa ainda aponta 13 alertas moderados na cadeia de ferramentas de desenvolvimento da CLI Firebase. O lock inclui a atualização compatível de `@grpc/grpc-js`; revisar novas versões da CLI e evitar `npm audit fix --force` sem avaliar as mudanças de versão.
 
 ## Estrutura inicial
 
 ```text
 lib/
-  main.dart                         entrada do aplicativo
+  main.dart                         Firebase local e ProviderScope
   app.dart                          configuração do MaterialApp
-  core/theme/app_theme.dart         tema do aplicativo
+  core/config/                      configuração local validada
+  core/firebase/                    bootstrap e injeção dos serviços
+  core/theme/                       tema do aplicativo
   features/home/presentation/       tela inicial
+  features/auth/                    sessão: domain, data, presentation
+  features/groups/                  consultas: domain, data, presentation
+  features/matches/                 consultas: domain, data, presentation
+functions/src/                      callable obterResumoGrupo
+scripts/                            inicialização e seed local protegido
+firestore.rules                     autorização das leituras e perfil
+firestore.indexes.json              índices (vazio nesta base)
+test/                               testes Flutter sem serviços externos
+integration_test/                   integração dos SDKs no Android
+tests/security/                     testes das regras Firestore
+tests/emulators/                    testes Authentication/Functions
 android/                            projeto nativo Android
 docs/                               planejamento técnico e segurança
 .vscode/                            extensões recomendadas e execução
 ```
 
-O template Flutter 3.50 usa o pacote `material_ui` para os componentes Material. As demais funcionalidades serão adicionadas por feature conforme o planejamento, sem criar camadas vazias antecipadamente.
+O template Flutter 3.50 usa o pacote `material_ui` para os componentes Material. Os providers Riverpod são declarados manualmente, sem geração de código. As interfaces do domínio não dependem de Firebase; a camada de dados implementa os repositórios, e a apresentação os recebe por providers. Novas telas e casos de uso entram na funcionalidade correspondente.
 
 ## Problemas comuns
 
+- **`npm.ps1` bloqueado no PowerShell:** use `npm.cmd` no lugar de `npm` nos comandos.
 - **`flutter` não é reconhecido:** reabra o terminal após ajustar o PATH ou use o caminho completo do SDK.
 - **Dispositivo não encontrado:** confira `flutter devices` e espere o emulador completar o boot; a primeira inicialização pode levar vários minutos. Se o ADB continuar mostrando `offline`, execute `adb kill-server` e `adb start-server` e confira novamente.
 - **Emulador lento:** use apenas um AVD, feche programas pesados e confira `emulator -accel-check`. A compilação já limita o Gradle a 2 GB de heap e dois workers.
 - **Timeout de lock do Gradle:** aguarde ou cancele a importação Gradle do editor antes de compilar novamente. O workspace já desativa a detecção automática que causou esse conflito no primeiro preparo.
+- **Falha ao conectar ao Firebase:** confira a suíte, o seed, as portas e o host do app. HTTP sem TLS é permitido somente pelo manifesto Android de debug para esses serviços locais.
+- **JDK inadequado para Firebase:** configure `FIREBASE_JAVA_HOME` apontando para um JDK 21; não substitua a configuração Android do Flutter.
+- **Porta ocupada:** encerre outra execução da suíte antes de iniciar `test:backend` ou `emulators:start`.
 - **Primeira compilação demorada:** Flutter e Gradle baixam dependências; mantenha acesso à internet e espaço em disco.
 - **Aviso sobre Android Studio:** confira separadamente se Android toolchain está válido; o editor pode ser VS Code.
 
@@ -128,4 +212,4 @@ O template Flutter 3.50 usa o pacote `material_ui` para os componentes Material.
 - [Planejamento técnico](docs/plano_tecnico_app.md).
 - [Arquitetura de segurança](docs/arquitetura_de_seguranca.md).
 
-Os documentos descrevem também requisitos ainda não implementados. Não há Firebase de produção conectado nesta etapa. Arquivos locais, senhas, chaves privadas de serviço e de assinatura não devem ser versionados; `.gitignore` inclui exclusões para os formatos previstos.
+Os documentos descrevem também requisitos ainda não implementados. Não há Firebase de produção conectado nesta etapa. Dados pessoais, credenciais reais, chaves privadas de serviço e de assinatura não devem ser versionados; `.gitignore` inclui exclusões para os formatos previstos.
