@@ -11,7 +11,7 @@ class WhereIsFutApp extends StatelessWidget {
     return MaterialApp(
       title: 'WhereIsFut',
       debugShowCheckedModeBanner: false,
-      theme: AppTheme.light,
+      theme: AppTheme.dark,
       home: const SessionGate(),
     );
   }
