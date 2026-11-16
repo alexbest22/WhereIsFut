@@ -68,3 +68,6 @@ node_modules/
 firebase-debug.log*
 firestore-debug.log*
 ui-debug.log*
+
+# Configuração local do projeto online
+/config/firebase.online.json
