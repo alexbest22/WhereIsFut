@@ -27,6 +27,12 @@ final class FakeAuthRepository implements AuthRepository {
   }
 
   @override
+  Future<SessionUser> register({
+    required String email,
+    required String password,
+  }) => signIn(email: email, password: password);
+
+  @override
   Future<void> signOut() async {
     _user = null;
     _controller.add(null);
