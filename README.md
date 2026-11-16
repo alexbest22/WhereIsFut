@@ -4,7 +4,7 @@ Aplicativo Flutter para organizar grupos de futebol e futsal, vagas, equipes e r
 
 ## Estado atual
 
-Base Android com tema, tela inicial, Riverpod e repositórios de autenticação, grupos e partidas. Authentication, Firestore e Functions funcionam localmente com dados fictícios. As telas de login/grupos e os fluxos de presença, convites, equipes e súmula ainda serão implementados. O aplicativo inicializa somente o projeto demonstrativo `demo-whereisfut`, sem recursos de nuvem.
+Aplicativo Android com cadastro/login por e-mail e senha, edição de perfil, lista e criação de grupos, integrantes e entrada por convite. O criador recebe o papel de proprietário; o convidado entra como jogador. Riverpod, Authentication, Firestore e Functions funcionam localmente com dados fictícios. Presença, equipes, súmula e ranking funcional continuam planejados. O aplicativo inicializa somente o projeto demonstrativo `demo-whereisfut`, sem recursos de nuvem.
 
 ## Ambiente de referência
 
@@ -91,9 +91,22 @@ Todos os serviços escutam somente no loopback. No AVD Android, o app usa `10.0.
 | visitante@whereisfut.test | Proprietário de outro grupo |
 | inativo@whereisfut.test | Membro inativo de `racha-demo` |
 
-A senha de todas é `SomenteDemo#2026`, definida em [scripts/fixtures/demo.json](scripts/fixtures/demo.json). São credenciais públicas de teste, exclusivas dos emuladores; nunca reutilizá-las em contas reais. Por enquanto a autenticação é exercitada pelos repositórios e testes, sem formulário de login na tela.
+A senha de todas é `SomenteDemo#2026`, definida em [scripts/fixtures/demo.json](scripts/fixtures/demo.json). São credenciais públicas de teste, exclusivas dos emuladores; nunca reutilizá-las em contas reais. Essas contas já podem ser usadas no formulário de login. Também é possível criar contas fictícias pelo aplicativo e completar seu perfil.
 
 Encerre a suíte com Ctrl+C. O script limita a JVM a 512 MB de heap; esse limite não representa todo o consumo dos processos. Para ajustá-lo, use `FIREBASE_EMULATOR_JAVA_OPTIONS`. O AVD Android é um processo separado e exige mais memória. Feche-o quando terminar, principalmente em computadores com 8 GB de RAM.
+
+## Testar login, perfil e grupos
+
+Após atualizar esta base, execute o seed novamente para preparar o índice privado dos grupos fictícios. Mantenha uma única suíte Firebase em execução.
+
+1. Entre com `organizador@whereisfut.test` e a senha fictícia acima, ou use **Criar uma conta** e complete nome, apelido e posição.
+2. Em **Meus grupos**, toque em **Criar grupo** e informe nome, local, dia e horário. A criação grava grupo e proprietário juntos, no servidor.
+3. No grupo, toque em **Gerar convite** e copie o código. Ele vale por 24 horas, para uma pessoa. Gerar outro revoga o anterior; **Revogar convite** invalida o código atual.
+4. Volte à lista, saia da conta e entre com `visitante@whereisfut.test` ou outra conta cadastrada. O grupo anterior não deve aparecer.
+5. Use **Entrar por convite**, cole o código e confirme. A pessoa passa a ver o grupo como **Jogador** e não recebe os botões administrativos.
+6. Edite o perfil pelo ícone de pessoa. Nome/apelido são atualizados nos vínculos; papel, nota e posição oficial no grupo não podem ser alterados por esse formulário.
+
+O backend também recusa acesso por ID conhecido de grupo sem vínculo ativo. As regras bloqueiam escritas diretas em perfis, grupos e membros; as callables validam identidade, campos e permissões. O índice `users/{uid}/groups` serve somente para descoberta e não concede acesso. Nesta base cada conta pode manter até 50 vínculos. Um vínculo inativo não é reativado por convite; administração de remoção/reativação permanece uma etapa futura.
 
 ## Executar no emulador Android
 
@@ -192,7 +205,7 @@ O APK de desenvolvimento fica em `build/app/outputs/flutter-apk/app-debug.apk`. 
 
 ## Validação realizada
 
-Em 16/11/2026, passaram `flutter analyze`, os dois testes Flutter, os onze testes de regras/backend, a compilação do APK debug com `--target-platform android-x64` e o teste de integração Android no AVD API 35. A configuração inicial do ambiente também foi conferida com `flutter doctor -v`. O teste Android confirmou login, sessão Riverpod, consulta de grupo/partidas, chamada à Function e negação de acesso após logout. Posteriormente, a instalação do APK e a tela inicial foram conferidas no AVD leve API 30; o usuário confirmou melhora de resposta após a troca de perfil.
+Em 16/11/2026, passaram `flutter analyze`, cinco testes Flutter, 21 testes de regras/backend e o teste de integração no Android 11/API 30. O fluxo Android percorreu cadastro de duas contas, preenchimento e edição de perfil, criação de grupo/proprietário, geração de convite, negação de acesso antes da entrada e ingresso como jogador. Também verificou o descarte de páginas privadas no logout e as consultas dos SDKs à partida fictícia. A base anterior já havia sido verificada no API 35.
 
 O teste de integração Android usa os três serviços reais da suíte local. Com os serviços iniciados, seed carregado e AVD disponível:
 
@@ -200,7 +213,7 @@ O teste de integração Android usa os três serviços reais da suíte local. Co
 flutter test integration_test/firebase_emulators_test.dart -d emulator-5554
 ```
 
-Há dois testes Flutter para configuração/sessão e onze testes de backend para regras e Functions. Os testes do backend atualizam os dados fictícios conhecidos. Execute-os somente no cenário local e sem outra suíte ocupando as mesmas portas.
+Há cinco testes Flutter para configuração, sessão e fluxo de interface e 21 testes de regras/backend para autorização, idempotência, concorrência, convites e cotas. Os testes do backend atualizam os dados fictícios conhecidos. Execute-os somente no cenário local e sem outra suíte ocupando as mesmas portas.
 
 As dependências de execução das Functions passaram em `npm audit --omit=dev --workspace @whereisfut/functions` sem alertas em 16/11/2026. A auditoria completa ainda aponta 13 alertas moderados na cadeia de ferramentas de desenvolvimento da CLI Firebase. O lock inclui a atualização compatível de `@grpc/grpc-js`; revisar novas versões da CLI e evitar `npm audit fix --force` sem avaliar as mudanças de versão.
 
@@ -213,13 +226,14 @@ lib/
   core/config/                      configuração local validada
   core/firebase/                    bootstrap e injeção dos serviços
   core/theme/                       tema do aplicativo
-  features/home/presentation/       tela inicial
-  features/auth/                    sessão: domain, data, presentation
-  features/groups/                  consultas: domain, data, presentation
+  core/presentation/                formulários e mensagens de erro
+  core/utils/                       identificadores de operação
+  features/auth/                    login, cadastro, perfil e sessão
+  features/groups/                  grupos, integrantes e convites
   features/matches/                 consultas: domain, data, presentation
-functions/src/                      callable obterResumoGrupo
+functions/src/                      autorização, perfil e transações de grupos
 scripts/                            inicialização e seed local protegido
-firestore.rules                     autorização das leituras e perfil
+firestore.rules                     leitura privada e negação de escrita direta
 firestore.indexes.json              índices (vazio nesta base)
 test/                               testes Flutter sem serviços externos
 integration_test/                   integração dos SDKs no Android
