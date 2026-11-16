@@ -11,29 +11,41 @@ import 'profile_screen.dart';
 class SessionGate extends ConsumerWidget {
   const SessionGate({super.key});
   @override
-  Widget build(BuildContext context, WidgetRef ref) => ref
-      .watch(sessionProvider)
-      .when(
-        data: (user) => user == null
-            ? const AuthScreen()
-            : _ProfileGate(key: ValueKey(user.uid), uid: user.uid),
-        loading: () => const FormPage(
-          title: 'WhereIsFut',
-          child: Center(child: CircularProgressIndicator()),
-        ),
-        error: (error, _) => FormPage(
-          title: 'WhereIsFut',
-          child: Column(
-            children: [
-              InlineError(errorMessage(error)),
-              FilledButton(
-                onPressed: () => ref.invalidate(sessionProvider),
-                child: const Text('Tentar novamente'),
-              ),
-            ],
+  Widget build(BuildContext context, WidgetRef ref) {
+    ref.listen(sessionProvider, (previous, next) {
+      if (previous?.asData?.value?.uid != next.asData?.value?.uid) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!context.mounted) return;
+          final messenger = ScaffoldMessenger.maybeOf(context);
+          messenger?.clearSnackBars();
+          messenger?.removeCurrentSnackBar();
+        });
+      }
+    });
+    return ref
+        .watch(sessionProvider)
+        .when(
+          data: (user) => user == null
+              ? const AuthScreen()
+              : _ProfileGate(key: ValueKey(user.uid), uid: user.uid),
+          loading: () => const FormPage(
+            title: 'WhereIsFut',
+            child: Center(child: CircularProgressIndicator()),
           ),
-        ),
-      );
+          error: (error, _) => FormPage(
+            title: 'WhereIsFut',
+            child: Column(
+              children: [
+                InlineError(errorMessage(error)),
+                FilledButton(
+                  onPressed: () => ref.invalidate(sessionProvider),
+                  child: const Text('Tentar novamente'),
+                ),
+              ],
+            ),
+          ),
+        );
+  }
 }
 
 class _ProfileGate extends ConsumerStatefulWidget {
