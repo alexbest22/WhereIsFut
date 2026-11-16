@@ -22,7 +22,7 @@ final groupDetailsProvider = FutureProvider.autoDispose
       return ref.watch(groupRepositoryProvider).getGroup(key.$2);
     });
 
-final groupMembersProvider = FutureProvider.autoDispose
+final groupMembersProvider = StreamProvider.autoDispose
     .family<List<GroupMember>, (String, String)>((ref, key) {
-      return ref.watch(groupRepositoryProvider).listMembers(key.$2);
+      return ref.watch(groupRepositoryProvider).watchMembers(key.$2);
     });
