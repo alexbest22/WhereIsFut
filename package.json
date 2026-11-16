@@ -1,0 +1,27 @@
+{
+  "name": "whereisfut-development",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24.12.0 <25"
+  },
+  "workspaces": [
+    "functions"
+  ],
+  "scripts": {
+    "emulators:start": "node scripts/emulators.mjs start",
+    "emulators:seed": "node scripts/seed-emulators.mjs",
+    "test:backend": "node scripts/emulators.mjs test",
+    "check:backend": "npm run check --workspace @whereisfut/functions"
+  },
+  "devDependencies": {
+    "@firebase/rules-unit-testing": "6.0.0",
+    "firebase": "13.3.0",
+    "firebase-admin": "14.5.1",
+    "firebase-tools": "15.36.0"
+  },
+  "overrides": {
+    "@grpc/grpc-js": "1.13.6"
+  }
+}
