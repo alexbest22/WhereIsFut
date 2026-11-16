@@ -1,12 +1,14 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:cloud_functions/cloud_functions.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 
+import '../../../core/firebase/spark_documents.dart';
+import '../../../core/utils/operation_id.dart';
 import '../domain/match_repository.dart';
 
 final class FirebaseMatchRepository implements MatchRepository {
-  FirebaseMatchRepository(this._firestore, this._functions);
+  FirebaseMatchRepository(this._firestore, this._auth);
   final FirebaseFirestore _firestore;
-  final FirebaseFunctions _functions;
+  final FirebaseAuth _auth;
   CollectionReference<Map<String, dynamic>> _matches(String groupId) =>
       _firestore.collection('groups').doc(groupId).collection('matches');
   FootballMatch _match(
@@ -85,104 +87,351 @@ final class FirebaseMatchRepository implements MatchRepository {
           .snapshots(includeMetadataChanges: true)
           .where((snapshot) => !snapshot.metadata.isFromCache)
           .map((document) => _match(groupId, document));
+
   @override
   Stream<List<AttendanceEntry>> watchAttendance(
     String groupId,
     String matchId,
-  ) =>
-      _matches(groupId)
-          .doc(matchId)
-          .collection('attendance')
-          .where('status', whereIn: ['confirmado', 'espera'])
-          .snapshots(includeMetadataChanges: true)
-          .where((snapshot) => !snapshot.metadata.isFromCache)
-          .map((snapshot) {
-            final entries = snapshot.docs.map((document) {
-              final data = document.data();
-              final order = data['ordemEntrada'];
-              if (order is! int || order < 1) {
-                throw const FormatException('Ordem de inscrição inválida.');
-              }
-              final category = switch (data['categoriaVaga']) {
-                'linha' => SpotCategory.linha,
-                'goleiro' => SpotCategory.goleiro,
-                _ => throw const FormatException('Categoria inválida.'),
-              };
-              return AttendanceEntry(
-                uid: document.id,
-                status: _status(data['status']),
-                category: category,
-                order: order,
-              );
-            }).toList()..sort((a, b) => a.order.compareTo(b.order));
-            return entries;
-          });
-  Future<Map<String, dynamic>> _call(
-    String name,
-    Map<String, dynamic> data,
-  ) async {
-    final response = await _functions.httpsCallable(name).call(data);
-    return Map<String, dynamic>.from(response.data as Map);
-  }
-
+  ) => _matches(groupId)
+      .doc(matchId)
+      .snapshots(includeMetadataChanges: true)
+      .where((s) => !s.metadata.isFromCache)
+      .map((snapshot) {
+        final d = snapshot.data();
+        if (d == null || d['schemaVersion'] != 2) {
+          throw StateError(
+            'Esta partida precisa ser recriada no modelo Spark.',
+          );
+        }
+        final entries = Map<String, dynamic>.from(d['inscricoes'] as Map);
+        final confirmed = [...d['linha'] as List, ...d['goleiros'] as List];
+        return entries.entries.map((e) {
+          final v = Map<String, dynamic>.from(e.value as Map);
+          return AttendanceEntry(
+            uid: e.key,
+            status: confirmed.contains(e.key)
+                ? AttendanceStatus.confirmado
+                : AttendanceStatus.espera,
+            category: SpotCategory.values.byName(v['categoriaVaga'] as String),
+            order: v['ordemEntrada'] as int,
+          );
+        }).toList()..sort((a, b) => a.order.compareTo(b.order));
+      });
   @override
   Future<String> createMatch(
     String groupId,
     MatchDraft draft, {
     required String operationId,
   }) async {
-    final data = await _call('criarPartida', {
-      'groupId': groupId,
-      'operationId': operationId,
-      'dataHoraMillis': draft.startsAt.toUtc().millisecondsSinceEpoch,
+    final uid = requireUid(_auth), id = stableId('$uid:$groupId:$operationId');
+    final ref = _matches(groupId).doc(id),
+        receipt = _firestore.doc(
+          'users/$uid/operations/criarPartida_$operationId',
+        );
+    final input = {
+      'dataHora': Timestamp.fromDate(draft.startsAt.toUtc()),
       'limiteJogadores': draft.maxPlayers,
       'limiteGoleiros': draft.maxGoalkeepers,
+    };
+    await _firestore.runTransaction((tx) async {
+      final previous = await tx.get(receipt);
+      final existing = await tx.get(ref);
+      if (previous.exists) {
+        if (previous.data()?['groupId'] != groupId ||
+            previous.data()?['matchId'] != id ||
+            input.entries.any((e) => existing.data()?[e.key] != e.value)) {
+          throw StateError('Esta tentativa já foi usada com outros dados.');
+        }
+        return;
+      }
+      tx.set(ref, {
+        ...input,
+        'schemaVersion': 2,
+        'status': 'aberta',
+        'confirmadosLinha': 0,
+        'confirmadosGoleiros': 0,
+        'proximaOrdem': 1,
+        'versaoElenco': 0,
+        'linha': <String>[],
+        'goleiros': <String>[],
+        'esperaLinha': <String>[],
+        'esperaGoleiros': <String>[],
+        'inscricoes': <String, dynamic>{},
+        'ultimaOperacao': null,
+        'criadoEm': FieldValue.serverTimestamp(),
+        'atualizadoEm': FieldValue.serverTimestamp(),
+        'criadoPorUid': uid,
+        'creationOperationId': operationId,
+      });
+      tx.set(receipt, {
+        'tipo': 'criarPartida',
+        'groupId': groupId,
+        'matchId': id,
+        'criadoEm': FieldValue.serverTimestamp(),
+      });
     });
-    return data['matchId'] as String;
+    return id;
   }
 
-  Future<AttendanceResult> _change(
-    String name,
+  AttendanceResult _result(Map<String, dynamic> d) => AttendanceResult(
+    status: _status(d['status']),
+    promotedCount: d['alvoUid'] != null && d['tipo'] != 'limparInativo' ? 1 : 0,
+  );
+  void _sameRequest(Map<String, dynamic> d, String type, String? category) {
+    if (d['tipo'] != type || (category != null && d['categoria'] != category)) {
+      throw StateError('Esta tentativa já foi usada com outros dados.');
+    }
+  }
+
+  Future<Map<String, dynamic>> _change(
     String groupId,
     String matchId,
-    String operationId,
-  ) async {
-    final data = await _call(name, {
-      'groupId': groupId,
-      'matchId': matchId,
-      'operationId': operationId,
-    });
-    return AttendanceResult(
-      status: _status(data['status']),
-      promotedCount: (data['promovidos'] as List).length,
-    );
+    String type,
+    String operationId, {
+    String? category,
+    String? target,
+  }) async {
+    final uid = requireUid(_auth), ref = _matches(groupId).doc(matchId);
+    final receipt = ref.collection('operations').doc('${uid}_$operationId');
+    for (var attempt = 0; attempt < 5; attempt++) {
+      int? readVersion;
+      try {
+        return await _firestore.runTransaction<Map<String, dynamic>>((
+          tx,
+        ) async {
+          final previous = await tx.get(receipt);
+          if (previous.exists) {
+            _sameRequest(previous.data()!, type, category);
+            return previous.data()!;
+          }
+          final d = (await tx.get(ref)).data();
+          readVersion = d?['versaoElenco'] as int?;
+          final actor = (await tx.get(
+            _firestore.doc('groups/$groupId/members/$uid'),
+          )).data();
+          if (d == null || d['schemaVersion'] != 2) {
+            throw StateError('Recrie esta partida no modelo Spark.');
+          }
+          if (d['status'] != 'aberta') {
+            throw StateError(
+              'A lista só pode ser alterada enquanto a partida está aberta.',
+            );
+          }
+          if (actor?['ativo'] != true) {
+            throw StateError('Você não participa deste grupo.');
+          }
+          final entries = Map<String, dynamic>.from(d['inscricoes'] as Map);
+          final lists = {
+            for (final k in [
+              'linha',
+              'goleiros',
+              'esperaLinha',
+              'esperaGoleiros',
+            ])
+              k: List<String>.from(d[k] as List),
+          };
+          final mine = entries[uid] as Map?;
+          final c =
+              category ??
+              (mine?['categoriaVaga'] as String? ??
+                  (actor!['posicaoNoGrupo'] == 'goleiro'
+                      ? 'goleiro'
+                      : 'linha'));
+          final confirmed = lists[c == 'linha' ? 'linha' : 'goleiros']!,
+              waiting = lists[c == 'linha' ? 'esperaLinha' : 'esperaGoleiros']!;
+          final capacity = c == 'linha'
+              ? (d['limiteJogadores'] as int) - (d['limiteGoleiros'] as int)
+              : d['limiteGoleiros'] as int;
+          var next = d['proximaOrdem'] as int;
+          String? promoted;
+          if (type == 'confirmarPresenca' && mine == null) {
+            if (entries.length >= 200) {
+              throw StateError('Esta partida atingiu 200 inscrições ativas.');
+            }
+            entries[uid] = {'categoriaVaga': c, 'ordemEntrada': next++};
+            (confirmed.length < capacity && waiting.isEmpty
+                    ? confirmed
+                    : waiting)
+                .add(uid);
+          } else if (type == 'cancelarPresenca') {
+            if (confirmed.remove(uid) && waiting.isNotEmpty) {
+              promoted = waiting.removeAt(0);
+              confirmed.add(promoted);
+            }
+            waiting.remove(uid);
+            entries.remove(uid);
+          } else if (type == 'promoverEspera' || type == 'avancarFila') {
+            if (waiting.isEmpty || confirmed.length >= capacity) {
+              throw StateError(
+                'Não há vaga livre e integrante elegível nessa fila.',
+              );
+            }
+            promoted = waiting.removeAt(0);
+            confirmed.add(promoted);
+          } else if (type == 'limparInativo') {
+            if (!entries.containsKey(target)) {
+              return {'status': 'cancelado', 'alvoUid': null, 'tipo': type};
+            }
+            final person = (await tx.get(
+              _firestore.doc('groups/$groupId/members/$target'),
+            )).data();
+            if (person?['ativo'] == true) {
+              throw StateError('O integrante continua ativo.');
+            }
+            for (final list in lists.values) {
+              list.remove(target);
+            }
+            entries.remove(target);
+          }
+          if (promoted != null) {
+            final person = (await tx.get(
+              _firestore.doc('groups/$groupId/members/$promoted'),
+            )).data();
+            if (person?['ativo'] != true) {
+              throw StateError(
+                'A fila mudou. Tente novamente para atualizar os integrantes.',
+              );
+            }
+          }
+          final op = {
+            'id': operationId,
+            'autorUid': uid,
+            'tipo': type,
+            'categoria': c,
+            'alvoUid': type == 'limparInativo' ? target : promoted,
+          };
+          final version = (d['versaoElenco'] as int) + 1;
+          final status = entries.containsKey(uid)
+              ? (lists['linha']!.contains(uid) ||
+                        lists['goleiros']!.contains(uid)
+                    ? 'confirmado'
+                    : 'espera')
+              : 'cancelado';
+          final result = {
+            ...op,
+            'versaoElenco': version,
+            'status': status,
+            'criadoEm': FieldValue.serverTimestamp(),
+          };
+          tx.update(ref, {
+            ...lists,
+            'inscricoes': entries,
+            'proximaOrdem': next,
+            'versaoElenco': version,
+            'confirmadosLinha': lists['linha']!.length,
+            'confirmadosGoleiros': lists['goleiros']!.length,
+            'ultimaOperacao': op,
+            'atualizadoEm': FieldValue.serverTimestamp(),
+          });
+          tx.set(receipt, result);
+          return result;
+        });
+      } on FirebaseException catch (error) {
+        if (error.code != 'permission-denied' ||
+            attempt == 4 ||
+            readVersion == null) {
+          rethrow;
+        }
+        final latest = (await ref.get(const GetOptions(source: Source.server)))
+            .data();
+        if (latest?['versaoElenco'] == readVersion) rethrow;
+      }
+    }
+    throw StateError('A lista está sendo atualizada. Tente novamente.');
+  }
+
+  Future<void> _prepare(
+    String groupId,
+    String matchId, {
+    bool fill = true,
+  }) async {
+    final ref = _matches(groupId).doc(matchId);
+    var d = (await ref.get(const GetOptions(source: Source.server))).data();
+    if (d == null || d['status'] != 'aberta') return;
+    final members = await _firestore
+        .collection('groups')
+        .doc(groupId)
+        .collection('members')
+        .where('ativo', isEqualTo: true)
+        .get(const GetOptions(source: Source.server));
+    final active = members.docs.map((e) => e.id).toSet();
+    for (final uid in (d['inscricoes'] as Map).keys.cast<String>().toList()) {
+      if (!active.contains(uid)) {
+        await _change(
+          groupId,
+          matchId,
+          'limparInativo',
+          createOperationId(),
+          target: uid,
+        );
+      }
+    }
+    if (!fill) return;
+    for (final c in ['linha', 'goleiro']) {
+      for (var i = 0; i < 100; i++) {
+        d = (await ref.get(const GetOptions(source: Source.server))).data()!;
+        final queue =
+            d[c == 'linha' ? 'esperaLinha' : 'esperaGoleiros'] as List;
+        final count = (d[c == 'linha' ? 'linha' : 'goleiros'] as List).length;
+        final capacity = c == 'linha'
+            ? (d['limiteJogadores'] as int) - (d['limiteGoleiros'] as int)
+            : d['limiteGoleiros'] as int;
+        if (queue.isEmpty || count >= capacity) break;
+        await _change(
+          groupId,
+          matchId,
+          'avancarFila',
+          createOperationId(),
+          category: c,
+        );
+      }
+    }
+  }
+
+  Future<AttendanceResult> _execute(
+    String g,
+    String m,
+    String type,
+    String id, {
+    String? category,
+  }) async {
+    final uid = requireUid(_auth);
+    final previous = await _matches(g)
+        .doc(m)
+        .collection('operations')
+        .doc('${uid}_$id')
+        .get(const GetOptions(source: Source.server));
+    if (previous.exists) {
+      _sameRequest(previous.data()!, type, category);
+      return _result(previous.data()!);
+    }
+    await _prepare(g, m, fill: type != 'promoverEspera');
+    return _result(await _change(g, m, type, id, category: category));
   }
 
   @override
   Future<AttendanceResult> confirm(
-    String groupId,
-    String matchId, {
+    String g,
+    String m, {
     required String operationId,
-  }) => _change('confirmarPresenca', groupId, matchId, operationId);
+  }) => _execute(g, m, 'confirmarPresenca', operationId);
   @override
   Future<AttendanceResult> cancel(
-    String groupId,
-    String matchId, {
+    String g,
+    String m, {
     required String operationId,
-  }) => _change('cancelarPresenca', groupId, matchId, operationId);
+  }) => _execute(g, m, 'cancelarPresenca', operationId);
   @override
   Future<int> promote(
-    String groupId,
-    String matchId,
+    String g,
+    String m,
     SpotCategory category, {
     required String operationId,
-  }) async {
-    final data = await _call('promoverEspera', {
-      'groupId': groupId,
-      'matchId': matchId,
-      'operationId': operationId,
-      'categoria': category.name,
-    });
-    return (data['promovidos'] as List).length;
-  }
+  }) async => (await _execute(
+    g,
+    m,
+    'promoverEspera',
+    operationId,
+    category: category.name,
+  )).promotedCount;
 }
