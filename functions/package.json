@@ -8,7 +8,7 @@
     "node": "24"
   },
   "scripts": {
-    "check": "node --check src/index.js"
+    "check": "node --check src/index.js && node --check src/security.js && node --check src/profile.js && node --check src/groups.js"
   },
   "dependencies": {
     "firebase-admin": "14.5.1",
