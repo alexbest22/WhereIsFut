@@ -6,6 +6,7 @@ import '../../../core/presentation/error_message.dart';
 import '../../../core/presentation/form_page.dart';
 import '../../auth/presentation/profile_screen.dart';
 import '../domain/group_repository.dart';
+import '../../matches/presentation/matches_screen.dart';
 import 'group_providers.dart';
 import 'group_labels.dart';
 
@@ -114,6 +115,22 @@ class _GroupDetailsScreenState extends ConsumerState<GroupDetailsScreen> {
             Text('${weekdays[group.weekday]} • ${group.startTime}'),
             const SizedBox(height: 12),
             Text('Seu papel: ${roleLabel(group.role)}'),
+            const SizedBox(height: 16),
+            FilledButton.icon(
+              key: const Key('group-matches'),
+              icon: const Icon(Icons.event),
+              label: const Text('Ver partidas e presenças'),
+              onPressed: () => Navigator.of(context).push<void>(
+                MaterialPageRoute(
+                  builder: (_) => MatchesScreen(
+                    uid: widget.uid,
+                    groupId: widget.groupId,
+                    timeZone: group.timeZone,
+                    canManage: group.role != GroupRole.jogador,
+                  ),
+                ),
+              ),
+            ),
             const SizedBox(height: 28),
             if (group.canManageInvites) ...[
               Text(
