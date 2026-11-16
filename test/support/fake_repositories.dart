@@ -1,3 +1,4 @@
+import 'dart:typed_data';
 import 'dart:async';
 
 import 'package:firebase_auth/firebase_auth.dart';
@@ -48,10 +49,30 @@ class FakeAuth implements AuthRepository {
 
 class FakeProfiles implements ProfileRepository {
   final records = <String, UserProfile>{};
+  final avatars = <String, Uint8List>{};
+  final avatarChanges = StreamController<String>.broadcast();
+  @override
+  Stream<Uint8List?> watchAvatar(String uid) async* {
+    yield avatars[uid];
+    yield* avatarChanges.stream
+        .where((id) => id == uid)
+        .map((_) => avatars[uid]);
+  }
+
   @override
   Future<UserProfile?> getProfile(String uid) async => records[uid];
   @override
-  Future<void> saveProfile(UserProfile profile) async {
+  Future<void> saveProfile(
+    UserProfile profile, {
+    Uint8List? avatarBytes,
+    bool removeAvatar = false,
+  }) async {
+    if (removeAvatar) {
+      avatars.remove(profile.uid);
+    } else if (avatarBytes != null) {
+      avatars[profile.uid] = avatarBytes;
+    }
+    avatarChanges.add(profile.uid);
     records[profile.uid] = profile;
   }
 }
