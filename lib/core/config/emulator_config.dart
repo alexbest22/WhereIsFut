@@ -13,10 +13,8 @@ final class EmulatorConfig {
   );
 
   static const projectId = 'demo-whereisfut';
-  static const functionsRegion = 'us-central1';
   static const authPort = 9099;
   static const firestorePort = 8080;
-  static const functionsPort = 5001;
 
   final String host;
 }
