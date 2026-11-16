@@ -9,5 +9,9 @@ final class SessionUser {
 abstract interface class AuthRepository {
   Stream<SessionUser?> authStateChanges();
   Future<SessionUser> signIn({required String email, required String password});
+  Future<SessionUser> register({
+    required String email,
+    required String password,
+  });
   Future<void> signOut();
 }
