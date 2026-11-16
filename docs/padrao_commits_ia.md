@@ -59,8 +59,12 @@ O escopo deve indicar o módulo ou camada do projeto Flutter afetada (sempre no 
 
 ## 4. Regras de Ouro para a IA Antes de Commitar
 
-1. **Commits Atômicos (Uma responsabilidade por commit):**
-   * Nunca misture alterações não relacionadas no mesmo commit (ex: não altere o `pubspec.yaml`, corrija um bug na tela de login e atualize o `README.md` tudo junto). Separe em commits distintos.
+1. **Um Arquivo por Commit (Regra Obrigatória):**
+   * Cada novo commit deve incluir alterações em **exatamente um arquivo**, mesmo quando vários arquivos pertencem à mesma funcionalidade ou ao mesmo objetivo.
+   * Separe código, testes, documentação, dependências e arquivos de lock em commits individuais. Um mesmo arquivo pode ser dividido em mais de um commit quando houver responsabilidades distintas.
+   * Adicione ao staging somente o caminho do arquivo daquele commit e confira `git diff --cached --name-status` antes de confirmar. Não agrupe arquivos por diretório ou contexto.
+   * Uma renomeação conta como um único arquivo quando reconhecida pelo Git como renomeação; não inclua outros arquivos nesse commit.
+   * A regra vale para os próximos commits. Não reescreva o histórico já publicado apenas para aplicar esta regra retroativamente.
 2. **Validação Prévia de Código:**
    * Antes de realizar o commit, verifique se não há erros de compilação ou lint executando `flutter analyze` e `flutter test` (quando houver testes).
 3. **Proibição de Segredos e Arquivos Sensíveis:**
@@ -103,6 +107,7 @@ refactor(core): mover modelos de jogador para camada de domínio
 
 Ao preparar um commit, execute mentalmente esta sequência:
 - [ ] Executei `git status` e `git diff` para revisar todas as linhas modificadas?
-- [ ] As alterações pertencem a um único objetivo/contexto?
+- [ ] O staging contém exatamente um arquivo, conferido com `git diff --cached --name-status`?
+- [ ] As alterações desse arquivo pertencem a uma única responsabilidade?
 - [ ] Nenhum arquivo sensível ou temporário está sendo incluído?
 - [ ] O cabeçalho está no formato `<tipo>(<escopo>): <descrição>` em português, no infinitivo/imperativo e com menos de 72 caracteres?
