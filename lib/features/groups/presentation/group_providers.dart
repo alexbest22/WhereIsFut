@@ -6,5 +6,23 @@ import '../domain/group_repository.dart';
 
 final groupRepositoryProvider = Provider<GroupRepository>((ref) {
   final services = ref.watch(firebaseServicesProvider);
-  return FirebaseGroupRepository(services.firestore, services.functions);
+  return FirebaseGroupRepository(
+    services.firestore,
+    services.functions,
+    services.auth,
+  );
 });
+
+final myGroupsProvider = FutureProvider.autoDispose
+    .family<List<PeladaGroup>, String>((ref, uid) {
+      return ref.watch(groupRepositoryProvider).listMyGroups();
+    });
+final groupDetailsProvider = FutureProvider.autoDispose
+    .family<PeladaGroup, (String, String)>((ref, key) {
+      return ref.watch(groupRepositoryProvider).getGroup(key.$2);
+    });
+
+final groupMembersProvider = FutureProvider.autoDispose
+    .family<List<GroupMember>, (String, String)>((ref, key) {
+      return ref.watch(groupRepositoryProvider).listMembers(key.$2);
+    });
