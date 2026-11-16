@@ -17,7 +17,7 @@ Base Android com tema, tela inicial, Riverpod e repositórios de autenticação,
 | Node.js / npm | Node 24.12 ou superior na linha 24; referência 24.19.0 / npm 11.17.0 |
 | Android SDK | Platform 36 e Build-Tools 36.0.0 |
 | NDK | 28.2.13676358, usado pelo template Flutter |
-| Dispositivo de desenvolvimento | AVD `WhereIsFut_API_35`, Android 15/API 35, Google APIs x86_64 |
+| Dispositivo de desenvolvimento | AVD `WhereIsFut_Leve_API_30`, Android 11/API 30, Google APIs x86_64, 2 GB de RAM |
 | Editor | VS Code com as extensões Dart e Flutter |
 
 O arquivo `.flutter-version` registra a versão usada como referência; ele não seleciona automaticamente uma instalação do SDK.
@@ -44,7 +44,7 @@ Adapte os caminhos em outros computadores. SDKs, emuladores, caches e credenciai
 Com Android Command-line Tools 23, os componentes podem ser instalados pelo Android CLI:
 
 ```powershell
-android sdk install platforms/android-34 platforms/android-36 build-tools/36.0.0 emulator system-images/android-35/google_apis/x86_64 ndk/28.2.13676358
+android sdk install platforms/android-34 platforms/android-36 build-tools/36.0.0 emulator system-images/android-30/google_apis/x86_64 ndk/28.2.13676358
 ```
 
 Confira e aceite as licenças apresentadas pelas ferramentas. Verifique a seção Android toolchain no `flutter doctor -v`. Android Studio não é necessário para executar os comandos deste README quando o SDK de linha de comando está configurado.
@@ -97,27 +97,65 @@ Encerre a suíte com Ctrl+C. O script limita a JVM a 512 MB de heap; esse limite
 
 ## Executar no emulador Android
 
-Com o backend local iniciado e o seed carregado, abra outro terminal na raiz do projeto:
+O AVD recomendado nesta máquina com 8 GB de RAM é `WhereIsFut_Leve_API_30`. Ele usa Android 11, 2 núcleos, 2 GB de RAM, resolução de 540 × 960 e GPU do computador. O emulador elevou automaticamente a tentativa de 1536 MB para 2048 MB. O perfil Android 15/API 35 exigia 2560 MB e apresentou travamentos da System UI durante a compilação.
+
+Com o backend local iniciado e o seed carregado, abra outro terminal na raiz do projeto. Na primeira execução, ou após alterar código Android/dependências nativas, compile com o AVD fechado para reduzir o pico de memória:
 
 ```powershell
 flutter pub get
-flutter emulators
-flutter emulators --launch WhereIsFut_API_35
-flutter devices
-flutter run -d emulator-5554
+flutter build apk --debug
+# Após a compilação, sem outras compilações Gradle em andamento:
+.\android\gradlew.bat --stop
 ```
 
-Espere o Android terminar de iniciar antes de executar o aplicativo. O identificador pode ser diferente de `emulator-5554`; use o informado por `flutter devices`. Se o emulador já estiver aberto, pule o comando de inicialização.
+Depois, inicie somente o AVD leve:
 
-Com `flutter run` ativo: `r` faz hot reload, `R` reinicia o app, `q` encerra a sessão. No VS Code, selecione o emulador e pressione F5 usando a configuração WhereIsFut (Android). As configurações do workspace desativam a importação automática de Gradle pelas extensões Java/Gradle para evitar compilações concorrentes com o Flutter; isso não desativa a compilação Android pelo Flutter.
+```powershell
+flutter emulators --launch WhereIsFut_Leve_API_30
+```
+
+Espere o Android terminar de iniciar. Se já estiver aberto, pule a inicialização. Confira o identificador e utilize o APK compilado:
+
+```powershell
+flutter devices
+flutter run -d emulator-5554 --use-application-binary=build/app/outputs/flutter-apk/app-debug.apk
+```
+
+O identificador pode ser diferente de `emulator-5554`; use o informado por `flutter devices`. Para o fluxo usual com compilação incremental, também é possível executar `flutter run -d emulator-5554`. Recompile o APK quando mudar código nativo ou dependências nativas antes de reutilizá-lo.
+
+Com `flutter run` ativo: `r` faz hot reload, `R` reinicia o app, `q` encerra a sessão. No VS Code, selecione o AVD leve e pressione F5 usando a configuração WhereIsFut (Android). As configurações do workspace desativam a importação automática de Gradle pelas extensões Java/Gradle para evitar compilações concorrentes com o Flutter; isso não desativa a compilação Android pelo Flutter.
 
 Para criar um AVD equivalente em outra máquina, depois de instalar a imagem do sistema:
 
 ```powershell
-avdmanager create avd --name WhereIsFut_API_35 --package "system-images;android-35;google_apis;x86_64" --device pixel_2
+avdmanager create avd --name WhereIsFut_Leve_API_30 --package "system-images;android-30;google_apis;x86_64" --device pixel_2
 ```
 
-Quando solicitado, mantenha o perfil padrão de hardware. Ajuste o AVD para 2560 MB de RAM, 2 núcleos e resolução de 720 × 1280; na máquina preparada esses ajustes já foram aplicados. O emulador aplicou 2560 MB nesta imagem Android 15 mesmo quando solicitado um valor menor. Virtualização/aceleração deve estar disponível no host:
+Com esse AVD parado, ajuste as propriedades abaixo em `~/.android/avd/WhereIsFut_Leve_API_30.avd/config.ini`, substituindo os valores existentes sem duplicar as chaves:
+
+```ini
+hw.ramSize=2048
+hw.cpu.ncore=2
+hw.lcd.width=540
+hw.lcd.height=960
+hw.lcd.density=240
+hw.gpu.enabled=yes
+hw.gpu.mode=host
+fastboot.forceColdBoot=yes
+fastboot.forceFastBoot=no
+skin.name=540x960
+skin.dynamic=yes
+```
+
+Na máquina preparada esses ajustes já foram aplicados. As câmeras e o áudio virtuais também foram desativados no AVD leve. A inicialização a frio evita restaurar snapshots incompatíveis. Depois do boot, é possível reduzir o trabalho visual desativando as animações do Android, como foi feito neste perfil:
+
+```powershell
+adb -s emulator-5554 shell settings put global window_animation_scale 0
+adb -s emulator-5554 shell settings put global transition_animation_scale 0
+adb -s emulator-5554 shell settings put global animator_duration_scale 0
+```
+
+As configurações do AVD ficam no perfil local do usuário, fora do repositório. A configuração Android do app mantém `minSdk` 24 e `targetSdk` 36; usar API 30 para desenvolvimento não muda esses valores. A base também foi testada anteriormente no API 35. Virtualização/aceleração deve estar disponível no host:
 
 ```powershell
 emulator -accel-check
@@ -154,7 +192,7 @@ O APK de desenvolvimento fica em `build/app/outputs/flutter-apk/app-debug.apk`. 
 
 ## Validação realizada
 
-Em 16/11/2026, passaram `flutter analyze`, os dois testes Flutter, os onze testes de regras/backend, a compilação do APK debug com `--target-platform android-x64` e o teste de integração Android no AVD API 35. A configuração inicial do ambiente também foi conferida com `flutter doctor -v`. O teste Android confirmou login, sessão Riverpod, consulta de grupo/partidas, chamada à Function e negação de acesso após logout.
+Em 16/11/2026, passaram `flutter analyze`, os dois testes Flutter, os onze testes de regras/backend, a compilação do APK debug com `--target-platform android-x64` e o teste de integração Android no AVD API 35. A configuração inicial do ambiente também foi conferida com `flutter doctor -v`. O teste Android confirmou login, sessão Riverpod, consulta de grupo/partidas, chamada à Function e negação de acesso após logout. Posteriormente, a instalação do APK e a tela inicial foram conferidas no AVD leve API 30; o usuário confirmou melhora de resposta após a troca de perfil.
 
 O teste de integração Android usa os três serviços reais da suíte local. Com os serviços iniciados, seed carregado e AVD disponível:
 
@@ -199,7 +237,8 @@ O template Flutter 3.50 usa o pacote `material_ui` para os componentes Material.
 - **`npm.ps1` bloqueado no PowerShell:** use `npm.cmd` no lugar de `npm` nos comandos.
 - **`flutter` não é reconhecido:** reabra o terminal após ajustar o PATH ou use o caminho completo do SDK.
 - **Dispositivo não encontrado:** confira `flutter devices` e espere o emulador completar o boot; a primeira inicialização pode levar vários minutos. Se o ADB continuar mostrando `offline`, execute `adb kill-server` e `adb start-server` e confira novamente.
-- **Emulador lento:** use apenas um AVD, feche programas pesados e confira `emulator -accel-check`. A compilação já limita o Gradle a 2 GB de heap e dois workers.
+- **Emulador lento ou “System UI isn't responding”:** use somente o AVD leve, compile antes de abri-lo e reutilize o APK. Evite manter os perfis API 30 e API 35 abertos juntos. O Gradle pode consumir até 2 GB de heap durante a compilação, além da memória do Android virtual e do Firebase.
+- **Emulador encerra com código 1:** confira virtualização e espaço livre, evite iniciar o mesmo AVD duas vezes e tente uma inicialização sem snapshot: `emulator -avd WhereIsFut_Leve_API_30 -no-snapshot`. O perfil leve está configurado para iniciar a frio.
 - **Timeout de lock do Gradle:** aguarde ou cancele a importação Gradle do editor antes de compilar novamente. O workspace já desativa a detecção automática que causou esse conflito no primeiro preparo.
 - **Falha ao conectar ao Firebase:** confira a suíte, o seed, as portas e o host do app. HTTP sem TLS é permitido somente pelo manifesto Android de debug para esses serviços locais.
 - **JDK inadequado para Firebase:** configure `FIREBASE_JAVA_HOME` apontando para um JDK 21; não substitua a configuração Android do Flutter.
