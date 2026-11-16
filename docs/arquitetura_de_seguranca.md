@@ -2,7 +2,7 @@
 
 Documento complementar ao [planejamento técnico](plano_tecnico_app.md) do **WhereIsFut**, aplicativo organizador de rachas e peladas desenvolvido em Flutter.
 
-**Revisão:** 16/11/2026. **Estado:** requisitos e arquitetura proposta; os controles de negócio e backend ainda não foram implementados ou validados em produção. A base mobile e as instruções de execução estão no [README](../README.md). Os riscos descritos são lacunas de projeto, não vulnerabilidades comprovadas em uma aplicação implantada.
+**Revisão:** 16/11/2026. **Estado:** arquitetura do MVP com uma base local implementada e testada para autenticação, isolamento por grupo, perfil privado e uma callable de consulta. Os fluxos críticos de negócio e a configuração de produção continuam pendentes; não houve validação em produção. A base mobile e as instruções de execução estão no [README](../README.md). Os riscos descritos são lacunas de projeto, não vulnerabilidades comprovadas em uma aplicação implantada.
 
 ---
 
@@ -23,6 +23,21 @@ Flutter ── sem conexão ──────────> fila local pendente 
 ```
 
 Security Rules protegem o acesso direto do cliente. Funções com Admin SDK fazem autorização própria porque esse acesso não passa pelas regras do Firestore. Authentication comprova identidade; a autorização determina o que ela pode fazer. [Condições das regras](https://firebase.google.com/docs/firestore/security/rules-conditions).
+
+---
+
+### 1.1. Controles presentes na base de desenvolvimento
+
+* Projeto fixo `demo-whereisfut`, sem projeto real, conta de serviço ou configuração de produção. Scripts recusam alias/projeto divergente e endpoints administrativos fora do loopback. Os SDKs Flutter usam a mesma aplicação Firebase demonstrativa por injeção no Riverpod.
+* Authentication, Firestore, Functions e painel escutam somente em `127.0.0.1`. O app aceita somente hosts locais conhecidos. HTTP sem TLS é liberado apenas no manifesto Android de debug; o manifesto de release não recebe essa exceção.
+* `firestore.rules` nega por padrão, exige vínculo ativo para ler dados do grupo, restringe perfil ao titular e valida campos/tamanhos/posições/timestamps. Papéis, notas, presenças, resultados e ranking não podem ser escritos diretamente pelo cliente, inclusive proprietário.
+* A callable `obterResumoGrupo` usa UID autenticado, aceita somente `groupId` válido e verifica o vínculo ativo antes de ler via Admin SDK. Ela recusa execução fora do cenário local; não implementa operações de vagas, convites ou súmula.
+* A persistência em disco do Firestore está desativada. Os repositórios consultam o servidor para evitar reutilização de dados em cache após logout/troca de conta. O SDK Auth mantém a sessão; não há armazenamento manual de senha ou token. As telas deverão tratar o descarte de estado ao trocar de usuário.
+* Os dados fictícios e sua senha compartilhada são exclusivos do Emulator Suite. Os endpoints dos emuladores não oferecem as garantias de segurança de produção; manter o acesso local e nunca inserir dados reais. Caches, logs, dependências e dados exportados são ignorados pelo Git.
+
+Dois testes Flutter verificam configuração e propagação da sessão; onze testes de regras/backend passaram nos emuladores. Cobrem anônimo, titular, membro ativo, integrante inativo, proprietário e visitante de outro grupo, além de payloads inválidos e escritas proibidas. O teste Android também passou, percorrendo os SDKs reais contra esses serviços e a negação de leitura após logout. A matriz a seguir continua sendo a política alvo; operações futuras seguem bloqueadas nesta base.
+
+Os scripts limitam a JVM a 512 MB de heap e não alteram a configuração Java do Android. A auditoria de dependências de execução das Functions não apresentou alertas em 16/11/2026. Persistem 13 alertas moderados na cadeia de dependências de desenvolvimento da CLI Firebase; acompanhar atualizações, preservando o isolamento local. Ver os comandos no [README](../README.md#preparar-o-backend-local).
 
 ---
 
@@ -242,4 +257,4 @@ Validar Security Rules no Emulator Suite e testar as funções separadamente, in
 
 **Pendências:** provedores de login; armazenamento local; limites por operação; retenção de eventos/recibos/auditoria; tratamento de backups; políticas de exportação/exclusão e regras finais de goleiros/reservas. Manter essas decisões sincronizadas com o planejamento técnico.
 
-Mesmo um responsável autorizado pode registrar um lance incorreto. O aplicativo garante controles de acesso e rastreabilidade; a veracidade esportiva depende também de conferência pelos organizadores. Nenhum controle deste documento deve ser tratado como implementado até existir evidência de configuração e teste.
+Mesmo um responsável autorizado pode registrar um lance incorreto. O aplicativo garante controles de acesso e rastreabilidade; a veracidade esportiva depende também de conferência pelos organizadores. Somente os controles identificados na seção 1.1 têm implementação e evidência de testes locais nesta etapa. Os demais precisam de implementação e validação antes de serem tratados como garantias do aplicativo.
