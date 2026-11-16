@@ -2,7 +2,7 @@
 
 Documento complementar ao [planejamento técnico](plano_tecnico_app.md) do **WhereIsFut**, aplicativo organizador de rachas e peladas desenvolvido em Flutter.
 
-**Revisão:** 16/11/2026. **Estado:** arquitetura do MVP com uma base local implementada e testada para autenticação, isolamento por grupo, perfil privado e uma callable de consulta. Os fluxos críticos de negócio e a configuração de produção continuam pendentes; não houve validação em produção. A base mobile e as instruções de execução estão no [README](../README.md). Os riscos descritos são lacunas de projeto, não vulnerabilidades comprovadas em uma aplicação implantada.
+**Revisão:** 16/11/2026. **Estado:** arquitetura do MVP com uma base local implementada e testada para cadastro/login, perfil privado, criação atômica de grupo/proprietário, convites e isolamento por grupo. Presenças, súmula, ranking e configuração de produção continuam pendentes; não houve validação em produção. A base mobile e as instruções de execução estão no [README](../README.md). Os riscos descritos são lacunas de projeto, não vulnerabilidades comprovadas em uma aplicação implantada.
 
 ---
 
@@ -30,12 +30,13 @@ Security Rules protegem o acesso direto do cliente. Funções com Admin SDK faze
 
 * Projeto fixo `demo-whereisfut`, sem projeto real, conta de serviço ou configuração de produção. Scripts recusam alias/projeto divergente e endpoints administrativos fora do loopback. Os SDKs Flutter usam a mesma aplicação Firebase demonstrativa por injeção no Riverpod.
 * Authentication, Firestore, Functions e painel escutam somente em `127.0.0.1`. O app aceita somente hosts locais conhecidos. HTTP sem TLS é liberado apenas no manifesto Android de debug; o manifesto de release não recebe essa exceção.
-* `firestore.rules` nega por padrão, exige vínculo ativo para ler dados do grupo, restringe perfil ao titular e valida campos/tamanhos/posições/timestamps. Papéis, notas, presenças, resultados e ranking não podem ser escritos diretamente pelo cliente, inclusive proprietário.
-* A callable `obterResumoGrupo` usa UID autenticado, aceita somente `groupId` válido e verifica o vínculo ativo antes de ler via Admin SDK. Ela recusa execução fora do cenário local; não implementa operações de vagas, convites ou súmula.
-* A persistência em disco do Firestore está desativada. Os repositórios consultam o servidor para evitar reutilização de dados em cache após logout/troca de conta. O SDK Auth mantém a sessão; não há armazenamento manual de senha ou token. As telas deverão tratar o descarte de estado ao trocar de usuário.
+* `firestore.rules` nega por padrão, exige vínculo ativo para ler dados do grupo, restringe leituras de perfil ao titular e nega todas as escritas diretas em perfil, índice, grupo e vínculos. A validação de campos/tamanhos/posições e os timestamps ficam nas callables. Papéis, notas, presenças, resultados e ranking não podem ser escritos diretamente pelo cliente, inclusive proprietário.
+* As sete callables usam o UID autenticado e rejeitam atributos inesperados. `salvarPerfil` valida e propaga dados permitidos, `criarGrupo` grava proprietário e grupo juntos, e as operações de convite verificam papel/vínculo ativo. O consumo é transacional, com uso único, validade de 24 horas e hash do código armazenado. Todas recusam execução fora do cenário local; vagas e súmula continuam futuras.
+* O índice privado de grupos não concede permissão. Leituras via Admin SDK conferem o vínculo canônico atual; a geração de outro convite revoga o anterior e um emissor removido/rebaixado não mantém a capacidade de conceder acesso por códigos antigos.
+* A persistência em disco do Firestore está desativada. Os repositórios consultam o servidor para evitar reutilização de dados em cache após logout/troca de conta. O SDK Auth mantém a sessão; não há armazenamento manual de senha ou token. Rotas privadas e estado dos convites são descartados ao trocar de usuário; os providers de perfil/grupos são separados por UID e têm descarte automático.
 * Os dados fictícios e sua senha compartilhada são exclusivos do Emulator Suite. Os endpoints dos emuladores não oferecem as garantias de segurança de produção; manter o acesso local e nunca inserir dados reais. Caches, logs, dependências e dados exportados são ignorados pelo Git.
 
-Dois testes Flutter verificam configuração e propagação da sessão; onze testes de regras/backend passaram nos emuladores. Cobrem anônimo, titular, membro ativo, integrante inativo, proprietário e visitante de outro grupo, além de payloads inválidos e escritas proibidas. O teste Android também passou, percorrendo os SDKs reais contra esses serviços e a negação de leitura após logout. A matriz a seguir continua sendo a política alvo; operações futuras seguem bloqueadas nesta base.
+Cinco testes Flutter verificam configuração, sessão, formulários, criação e descarte das páginas privadas; 21 testes de regras/backend passaram nos emuladores. Cobrem anônimo, titular, membro ativo, integrante inativo, proprietário e visitante de outro grupo, além de payloads inválidos e escritas proibidas. O teste Android também passou com duas contas novas, edição de perfil, criação do proprietário, geração/consumo de convite, bloqueio de leitura antes da entrada e descarte das páginas no logout. A matriz a seguir continua sendo a política alvo. Perfil, criação de grupo e convites estão implementados; operações de partidas, alterações de papéis e remoção/reativação de integrantes seguem bloqueadas nesta base.
 
 Os scripts limitam a JVM a 512 MB de heap e não alteram a configuração Java do Android. A auditoria de dependências de execução das Functions não apresentou alertas em 16/11/2026. Persistem 13 alertas moderados na cadeia de dependências de desenvolvimento da CLI Firebase; acompanhar atualizações, preservando o isolamento local. Ver os comandos no [README](../README.md#preparar-o-backend-local).
 
@@ -60,7 +61,7 @@ O vínculo `groups/{groupId}/members/{uid}` contém `papel` e `ativo` e é a fon
 | Promover/rebaixar administrador ou transferir propriedade | Somente proprietário; impedir remoção do último proprietário |
 | Alterar contadores, ranking, recibos e auditoria | Somente backend, após validação da operação de origem |
 
-A criação do grupo e do primeiro proprietário deve ser atômica. Mudanças de papel ou remoção exigem autenticação, autorização atual e auditoria. Revogar vínculo bloqueia novas operações no servidor, mas não apaga cópias já armazenadas em dispositivos offline.
+A criação do grupo e do primeiro proprietário é atômica na base local, junto do índice privado, recibo idempotente e auditoria. Mudanças de papel ou remoção exigem autenticação, autorização atual e auditoria. Revogar vínculo bloqueia novas operações no servidor, mas não apaga cópias já armazenadas em dispositivos offline.
 
 ---
 
@@ -97,7 +98,8 @@ O fechamento não pode somar o ranking duas vezes. Definir retenção dos recibo
 
 Começar com negação por padrão e liberar apenas caminhos/operações necessários. Não usar uma regra geral que permita todo o banco a qualquer usuário autenticado. [Orientações de segurança do Firebase](https://firebase.google.com/support/guides/security-checklist).
 
-* `users/{uid}`: acesso privado do titular; permitir apenas campos de perfil definidos no contrato. Metadados, papéis, notas e totais não são campos livremente editáveis.
+* `users/{uid}`: leitura privada do titular e escrita direta negada. `salvarPerfil` aceita somente nome, apelido e posição preferida; metadados são atribuídos no servidor. Ela não permite modificar papéis, nota ou posição oficial nos vínculos.
+* `users/{uid}/groups`: leitura apenas do titular e escrita exclusiva do backend; não usar o índice como prova de participação. `users/{uid}/operations` e `groups/{groupId}/private/inviteState` não têm acesso direto pelo cliente.
 * `users/{uid}/devices`: registro de tokens por função validada; titular pode consultar/remover seus dispositivos pelo fluxo autorizado. Tokens não ficam no perfil compartilhado.
 * Grupo, membros, partidas, presenças, eventos e ranking: leitura conforme vínculo ativo; escritas de negócio somente pelas funções.
 * Convites e recibos de operações: sem leitura/escrita direta pelo cliente; acesso por funções autorizadas.
@@ -255,6 +257,6 @@ Testar com identidades sem login, titular, membro, administrador e integrante de
 
 Validar Security Rules no Emulator Suite e testar as funções separadamente, incluindo a autorização do Admin SDK. Testes locais não substituem verificar enforcement e configuração no ambiente real antes da publicação. [Testes de regras](https://firebase.google.com/docs/rules/unit-tests).
 
-**Pendências:** provedores de login; armazenamento local; limites por operação; retenção de eventos/recibos/auditoria; tratamento de backups; políticas de exportação/exclusão e regras finais de goleiros/reservas. Manter essas decisões sincronizadas com o planejamento técnico.
+**Pendências:** configuração de login/recuperação/verificação para produção; armazenamento local; limites por operação; retenção de eventos/recibos/auditoria; tratamento de backups; políticas de exportação/exclusão e regras finais de goleiros/reservas. Manter essas decisões sincronizadas com o planejamento técnico.
 
 Mesmo um responsável autorizado pode registrar um lance incorreto. O aplicativo garante controles de acesso e rastreabilidade; a veracidade esportiva depende também de conferência pelos organizadores. Somente os controles identificados na seção 1.1 têm implementação e evidência de testes locais nesta etapa. Os demais precisam de implementação e validação antes de serem tratados como garantias do aplicativo.
