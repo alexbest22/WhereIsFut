@@ -8,9 +8,12 @@ service cloud.firestore {
   function position(p) { return p in ['goleiro','fixo','ala','pivo']; }
   function short(s,n) { return s is string && s.size() <= n; }
   function opId(s) { return s is string && s.matches('[a-zA-Z0-9_-]{32}'); }
+  function initialAttributes() { return {'rit':60,'fin':60,'pas':60,'dri':60,'def':60,'fis':60}; }
+  function stat(v) { return v is int && v>=50 && v<=99; }
+  function attributes(a) {return a is map && a.keys().hasOnly(['rit','fin','pas','dri','def','fis']) && stat(a.rit) && stat(a.fin) && stat(a.pas) && stat(a.dri) && stat(a.def) && stat(a.fis);}
   function profile(d) {
-   return d.keys().hasOnly(['nome','apelido','fotoUrl','posicaoPreferida','criadoEm','atualizadoEm','groupIds','ultimoGrupo'])
-    && short(d.nome,80) && d.nome.size()>0 && short(d.apelido,30) && d.fotoUrl == '' && position(d.posicaoPreferida)
+   return d.keys().hasOnly(['nome','apelido','fotoUrl','posicaoPreferida','criadoEm','atualizadoEm','groupIds','ultimoGrupo','atributos'])
+    && attributes(d.get('atributos',initialAttributes())) && short(d.nome,80) && d.nome.size()>0 && short(d.apelido,30) && d.fotoUrl == '' && position(d.posicaoPreferida)
     && d.groupIds is list && d.groupIds.size()<=50 && d.groupIds.toSet().size()==d.groupIds.size()
     && short(d.ultimoGrupo,128) && d.atualizadoEm==request.time;
   }
@@ -22,12 +25,27 @@ service cloud.firestore {
    allow get: if self(uid);
    allow list, delete: if false;
    allow create: if self(uid) && profile(request.resource.data) && request.resource.data.criadoEm==request.time
-    && request.resource.data.groupIds==[] && request.resource.data.ultimoGrupo=='';
-   allow update: if self(uid) && profile(request.resource.data) && request.resource.data.criadoEm==resource.data.criadoEm && (
+    && request.resource.data.groupIds==[] && request.resource.data.ultimoGrupo==''
+    && request.resource.data.get('atributos',initialAttributes())==initialAttributes();
+   allow update: if self(uid) && profile(request.resource.data) && request.resource.data.criadoEm==resource.data.criadoEm
+    && request.resource.data.get('atributos',initialAttributes())==resource.data.get('atributos',initialAttributes()) && (
     (request.resource.data.groupIds==resource.data.groupIds && request.resource.data.ultimoGrupo==resource.data.ultimoGrupo)
     || (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['groupIds','ultimoGrupo','atualizadoEm'])
      && request.resource.data.groupIds==resource.data.groupIds.concat([request.resource.data.ultimoGrupo])
      && entering(request.resource.data.ultimoGrupo,uid)));
+   match /media/{id} {
+    allow get: if self(uid) && id=='avatar';
+    allow list: if false;
+    allow create, update: if self(uid) && id=='avatar'
+     && getAfter(/databases/$(database)/documents/users/$(uid)).data.nome is string
+     && request.resource.data.keys().hasOnly(['jpeg','mime','width','height','atualizadoEm'])
+     && request.resource.data.jpeg is bytes && request.resource.data.jpeg.size()>3 && request.resource.data.jpeg.size()<=65536
+     && request.resource.data.jpeg.toBase64().matches('_9j_.*')
+     && request.resource.data.width is int && request.resource.data.height is int
+     && request.resource.data.mime=='image/jpeg' && request.resource.data.width==512 && request.resource.data.height==512
+     && request.resource.data.atualizadoEm==request.time;
+    allow delete: if self(uid) && id=='avatar';
+   }
    match /operations/{oid} {
     allow get: if self(uid);
     allow list, update, delete: if false;
