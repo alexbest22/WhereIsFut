@@ -12,6 +12,10 @@ class FakeAuth implements AuthRepository {
   final _changes = StreamController<SessionUser?>.broadcast();
   SessionUser? user;
   int calls = 0;
+  int verificationSends = 0, verificationChecks = 0;
+  bool signInVerified = true, verificationCompleted = false;
+  Object? verificationError, reloadError;
+  Completer<void>? verificationGate, reloadGate;
   @override
   Stream<SessionUser?> authStateChanges() async* {
     yield user;
@@ -30,6 +34,7 @@ class FakeAuth implements AuthRepository {
     user = SessionUser(
       uid: email.startsWith('outro') ? 'outra-conta' : 'conta-principal',
       email: email,
+      emailVerified: signInVerified,
     );
     _changes.add(user);
     return user!;
@@ -39,7 +44,39 @@ class FakeAuth implements AuthRepository {
   Future<SessionUser> register({
     required String email,
     required String password,
-  }) => signIn(email: email, password: password);
+  }) async {
+    calls++;
+    user = SessionUser(
+      uid: 'conta-principal',
+      email: email,
+      emailVerified: false,
+    );
+    _changes.add(user);
+    return user!;
+  }
+
+  @override
+  Future<void> sendEmailVerification(String uid) async {
+    if (user?.uid != uid) throw StateError('A sessão mudou.');
+    verificationSends++;
+    if (verificationGate != null) await verificationGate!.future;
+    if (user?.uid != uid) throw StateError('A sessão mudou.');
+    if (verificationError != null) throw verificationError!;
+  }
+
+  @override
+  Future<SessionUser> reloadVerification(String uid) async {
+    verificationChecks++;
+    if (reloadGate != null) await reloadGate!.future;
+    if (user?.uid != uid) throw StateError('A sessão mudou.');
+    if (reloadError != null) throw reloadError!;
+    if (verificationCompleted) {
+      user = SessionUser(uid: uid, email: user!.email, emailVerified: true);
+      _changes.add(user);
+    }
+    return user!;
+  }
+
   @override
   Future<void> signOut() async {
     user = null;
@@ -57,6 +94,7 @@ class FakeProfiles implements ProfileRepository {
     ),
   );
   final records = <String, UserProfile>{};
+  int reads = 0;
   final avatars = <String, Uint8List>{};
   final avatarChanges = StreamController<String>.broadcast();
   @override
@@ -68,7 +106,11 @@ class FakeProfiles implements ProfileRepository {
   }
 
   @override
-  Future<UserProfile?> getProfile(String uid) async => records[uid];
+  Future<UserProfile?> getProfile(String uid) async {
+    reads++;
+    return records[uid];
+  }
+
   @override
   Future<void> saveProfile(
     UserProfile profile, {
