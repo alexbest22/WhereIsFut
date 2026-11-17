@@ -1,3 +1,5 @@
+import 'package:where_is_fut/features/cards/domain/player_career.dart';
+
 import 'dart:typed_data';
 import 'dart:async';
 
@@ -48,6 +50,12 @@ class FakeAuth implements AuthRepository {
 }
 
 class FakeProfiles implements ProfileRepository {
+  @override
+  Stream<PlayerCareer> watchCareer(String uid) => Stream.value(
+    PlayerCareer(
+      attributes: records[uid]?.attributes ?? const PlayerCareer().attributes,
+    ),
+  );
   final records = <String, UserProfile>{};
   final avatars = <String, Uint8List>{};
   final avatarChanges = StreamController<String>.broadcast();
