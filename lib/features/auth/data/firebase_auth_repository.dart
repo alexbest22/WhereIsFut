@@ -7,16 +7,50 @@ final class FirebaseAuthRepository implements AuthRepository {
 
   final FirebaseAuth _auth;
 
-  SessionUser _session(User user) => SessionUser(
-    uid: user.uid,
-    email: user.email,
-    displayName: user.displayName,
-  );
+  Future<SessionUser> _session(User user) async {
+    final token = await user.getIdTokenResult();
+    return SessionUser(
+      uid: user.uid,
+      email: user.email,
+      displayName: user.displayName,
+      emailVerified:
+          user.emailVerified && token.claims?['email_verified'] == true,
+    );
+  }
 
   @override
-  Stream<SessionUser?> authStateChanges() => _auth.authStateChanges().map(
-    (user) => user == null ? null : _session(user),
-  );
+  Stream<SessionUser?> authStateChanges() =>
+      _auth.userChanges().asyncMap((user) async {
+        if (user == null) return null;
+        final session = await _session(user);
+        return _auth.currentUser?.uid == user.uid ? session : null;
+      });
+
+  User _current(String uid) {
+    final user = _auth.currentUser;
+    if (user == null || user.uid != uid) {
+      throw StateError('A sessão mudou. Entre novamente para continuar.');
+    }
+    return user;
+  }
+
+  @override
+  Future<void> sendEmailVerification(String uid) async {
+    final user = _current(uid);
+    if (user.emailVerified) return;
+    await _auth.setLanguageCode('pt-BR');
+    _current(uid);
+    await user.sendEmailVerification();
+  }
+
+  @override
+  Future<SessionUser> reloadVerification(String uid) async {
+    await _current(uid).reload();
+    final user = _current(uid);
+    await user.getIdToken(true);
+    _current(uid);
+    return _session(user);
+  }
 
   @override
   Future<SessionUser> signIn({
