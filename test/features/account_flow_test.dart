@@ -12,6 +12,7 @@ import '../support/fake_repositories.dart';
 Future<void> tapKey(WidgetTester tester, String key) async {
   final finder = find.byKey(Key(key));
   await tester.ensureVisible(finder);
+  await tester.pumpAndSettle();
   await tester.tap(finder);
   await tester.pumpAndSettle();
 }
@@ -82,6 +83,11 @@ void main() {
         'SenhaFicticia#2026',
       );
       await tapKey(tester, 'auth-submit');
+      expect(find.text('Confirme seu e-mail'), findsOneWidget);
+      expect(profiles.reads, 0);
+      expect(auth.verificationSends, 1);
+      auth.verificationCompleted = true;
+      await tapKey(tester, 'verify-check');
       expect(find.text('Complete seu perfil'), findsOneWidget);
       await tester.enterText(
         find.byKey(const Key('profile-name')),
