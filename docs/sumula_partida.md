@@ -59,7 +59,9 @@ Código: [controlador](../lib/features/matches/presentation/live_match_controlle
 
 ## Evolução diferenciada
 
-Partidas com **dez minutos ou mais** concedem XP. Partidas menores mantêm a súmula no histórico do grupo, mas não aumentam atributos nem totais competitivos.
+**Todo encerramento contabiliza as estatísticas dos participantes**, independentemente da duração: partidas, gols, assistências, defesas e vitórias. Empates e derrotas não somam vitória. Os totais são aplicados uma única vez por participante/partida; repetir o encerramento ou concluir uma atualização interrompida não duplica os números.
+
+Partidas com **dez minutos ou mais** também concedem XP. A duração mínima afeta somente a evolução dos atributos; partidas menores contam todas as estatísticas sem conceder XP.
 
 A tabela concede **XP**, limitado a **4 por atributo por partida**:
 
@@ -121,7 +123,7 @@ As regras validam autoria e consistência dos eventos relatados pelo mesário. E
 
 Testes cobrem busca exaustiva de divisões pequenas, 100 jogadores, tabelas de XP, faixas, teto 99, relógio, isolamento de rascunhos, recuperação offline, perda de resposta, edição por mesário, assistências, anulações, falsificação e idempotência.
 
-Em 16/11/2026, passaram análise estática, 40 testes Flutter e 40 testes de regras. A integração Android API 30 passou com seis participantes, times 3 × 3, um goleiro por time, lances, pausa, rascunho offline recuperado ao reabrir, sincronização e encerramento. No Spark online, passaram as transições da súmula, bloqueios e aplicação única dos resultados; as contas temporárias foram removidas. O teste curto confirma ausência de XP abaixo de dez minutos; ganhos e faixas são verificados nas suítes Flutter e de regras. O som não foi validado auditivamente no AVD sem áudio.
+Em 16/11/2026, a validação atual passou na análise estática, em 41 testes Flutter e 41 testes de regras. A integração Android API 30 passou com seis participantes, times 3 × 3, um goleiro por time, lances, pausa, rascunho offline recuperado ao reabrir, sincronização e encerramento. No Spark online, passaram as transições da súmula, bloqueios e aplicação única dos resultados; as contas temporárias foram removidas. A regressão de partidas curtas verifica contagem das estatísticas sem XP; ganhos e faixas também são verificados nas suítes Flutter e de regras. O som não foi validado auditivamente no AVD sem áudio.
 
 ```powershell
 flutter analyze
