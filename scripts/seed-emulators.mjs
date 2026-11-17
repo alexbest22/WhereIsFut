@@ -23,6 +23,7 @@ export async function seedDemoData() {
     const batch = db.batch();
     const now = FieldValue.serverTimestamp();
     for (const user of fixture.users) {
+      batch.set(db.doc('playerStats/'+user.uid),{xp:{rit:40,fin:40,pas:40,dri:40,def:40,fis:40},partidas:0,gols:0,assistencias:0,defesas:0,vitorias:0,versao:0,ultimaAplicacao:null,atualizadoEm:now});
       batch.set(db.doc('users/' + user.uid), {atributos:{rit:60,fin:60,pas:60,dri:60,def:60,fis:60},nome:user.name, apelido:user.nickname, fotoUrl:'', posicaoPreferida:user.position, criadoEm:now, atualizadoEm:now, groupIds:[user.role==='visitante'?fixture.otherGroupId:fixture.group.id], ultimoGrupo:user.role==='visitante'?fixture.otherGroupId:fixture.group.id});
     }
     const group = fixture.group;
