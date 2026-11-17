@@ -157,6 +157,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
   @override
   Widget build(BuildContext context) {
     final avatar = ref.watch(avatarProvider(widget.uid));
+    final career = ref.watch(careerProvider(widget.uid)).asData?.value;
     final image = _removePhoto ? null : (_photo ?? avatar.asData?.value);
     return FormPage(
       title: widget.requiredProfile ? 'Complete seu perfil' : 'Meu perfil',
@@ -296,7 +297,9 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                     : _nickname.text.trim(),
                 position: _position,
                 attributes:
-                    widget.profile?.attributes ?? const PlayerAttributes(),
+                    career?.attributes ??
+                    widget.profile?.attributes ??
+                    const PlayerAttributes(),
                 photo: image,
               ),
             ),
