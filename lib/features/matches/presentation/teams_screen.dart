@@ -1,0 +1,340 @@
+import 'package:material_ui/material_ui.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../../core/presentation/error_message.dart';
+import '../../../core/presentation/form_page.dart';
+import '../../../core/utils/operation_id.dart';
+import '../domain/live_match_models.dart';
+import 'live_providers.dart';
+import 'live_match_screen.dart';
+
+class TeamsScreen extends ConsumerStatefulWidget {
+  const TeamsScreen({
+    super.key,
+    required this.uid,
+    required this.groupId,
+    required this.matchId,
+    required this.canManage,
+  });
+  final String uid, groupId, matchId;
+  final bool canManage;
+  @override
+  ConsumerState<TeamsScreen> createState() => _TeamsScreenState();
+}
+
+class _TeamsScreenState extends ConsumerState<TeamsScreen> {
+  bool _busy = false, _ratingsChanged = false;
+  String? _error, _drawOperation, _startOperation;
+  LiveMatchKey get _key => (widget.uid, widget.groupId, widget.matchId);
+  Future<void> _draw() async {
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    _drawOperation ??= createOperationId();
+    try {
+      await ref
+          .read(liveRepositoryProvider(widget.uid))
+          .prepareTeams(
+            widget.groupId,
+            widget.matchId,
+            operationId: _drawOperation!,
+          );
+      _drawOperation = null;
+      _ratingsChanged = false;
+      ref.invalidate(teamDrawProvider(_key));
+    } catch (e) {
+      if (e is StateError) _drawOperation = null;
+      if (mounted) _error = errorMessage(e);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _start() async {
+    final yes = await showDialog<bool>(
+      context: context,
+      useRootNavigator: false,
+      builder: (c) => AlertDialog(
+        title: const Text('Iniciar Fut?'),
+        content: const Text(
+          'Os times e a lista de presença serão fechados. Você será responsável pelo cronômetro e pelos lances desta súmula.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(c, false),
+            child: const Text('Voltar'),
+          ),
+          FilledButton(
+            key: const Key('live-start-confirm'),
+            onPressed: () => Navigator.pop(c, true),
+            child: const Text('Iniciar Fut'),
+          ),
+        ],
+      ),
+    );
+    if (yes != true || !mounted) return;
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    _startOperation ??= createOperationId();
+    try {
+      await ref
+          .read(liveRepositoryProvider(widget.uid))
+          .start(widget.groupId, widget.matchId, operationId: _startOperation!);
+      if (mounted) {
+        await Navigator.of(context).pushReplacement<void, void>(
+          MaterialPageRoute(
+            builder: (_) => LiveMatchScreen(
+              uid: widget.uid,
+              groupId: widget.groupId,
+              matchId: widget.matchId,
+            ),
+          ),
+        );
+      }
+    } catch (e) {
+      if (mounted) _error = errorMessage(e);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _strength(TeamPlayer p) async {
+    final text = TextEditingController(
+      text: (p.strengthOverride ?? p.overall).toString(),
+    );
+    int? value;
+    bool accepted = false;
+    String? invalid;
+    await showDialog<void>(
+      context: context,
+      useRootNavigator: false,
+      builder: (c) => StatefulBuilder(
+        builder: (c, set) => AlertDialog(
+          title: Text('Nível de ${p.name}'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Text(
+                'Ajuste somente a força usada neste grupo. Os atributos da carta permanecem oficiais.',
+              ),
+              TextField(
+                key: const Key('team-strength-input'),
+                controller: text,
+                keyboardType: TextInputType.number,
+                decoration: InputDecoration(
+                  labelText: 'Força entre 50 e 99',
+                  errorText: invalid,
+                ),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () {
+                accepted = true;
+                value = null;
+                Navigator.pop(c);
+              },
+              child: const Text('Usar carta'),
+            ),
+            TextButton(
+              onPressed: () => Navigator.pop(c),
+              child: const Text('Cancelar'),
+            ),
+            FilledButton(
+              onPressed: () {
+                final parsed = int.tryParse(text.text);
+                if (parsed == null || parsed < 50 || parsed > 99) {
+                  set(() => invalid = 'Informe um número entre 50 e 99.');
+                  return;
+                }
+                accepted = true;
+                value = parsed;
+                Navigator.pop(c);
+              },
+              child: const Text('Salvar nível'),
+            ),
+          ],
+        ),
+      ),
+    );
+    text.dispose();
+    if (!accepted || !mounted) return;
+    setState(() => _busy = true);
+    try {
+      await ref
+          .read(liveRepositoryProvider(widget.uid))
+          .setStrength(widget.groupId, p.uid, value);
+      _ratingsChanged = true;
+      _drawOperation = null;
+    } catch (e) {
+      _error = errorMessage(e);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Widget _team(TeamDraw draw, String id, bool editable) {
+    final players = draw.team(id);
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text('TIME $id', style: Theme.of(context).textTheme.headlineSmall),
+            Text(
+              'Força total ${draw.totalStrength(id)} · média ${draw.average(id).toStringAsFixed(1)} · ${players.length} jogadores',
+            ),
+            const SizedBox(height: 8),
+            ...players.map(
+              (p) => ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: CircleAvatar(child: Text(p.strength.toString())),
+                title: Text(p.name),
+                subtitle: Text(
+                  '${p.position.toUpperCase()} · Carta ${p.overall}${p.strengthOverride == null ? '' : ' · nível ajustado'}',
+                ),
+                trailing: editable
+                    ? IconButton(
+                        tooltip: 'Ajustar nível para o sorteio',
+                        onPressed: _busy ? null : () => _strength(p),
+                        icon: const Icon(Icons.tune),
+                      )
+                    : null,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final state = ref.watch(liveStateProvider(_key));
+    return FormPage(
+      title: 'Times da partida',
+      child: state.when(
+        loading: () => const Center(child: CircularProgressIndicator()),
+        error: (e, _) => Column(
+          children: [
+            InlineError(errorMessage(e)),
+            TextButton(
+              onPressed: () => ref.invalidate(liveStateProvider(_key)),
+              child: const Text('Tentar novamente'),
+            ),
+          ],
+        ),
+        data: (s) {
+          final open = s.status == 'aberta';
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                open ? 'Equilíbrio antes da bola rolar' : 'Times fechados',
+                style: Theme.of(context).textTheme.headlineSmall,
+              ),
+              const SizedBox(height: 12),
+              const Text(
+                'O sorteio minimiza a diferença de força total, distribui goleiros e considera posições. Jogadores novos começam com carta 60; o responsável pode calibrar o nível usado no grupo.',
+              ),
+              const SizedBox(height: 16),
+              if (widget.canManage && open)
+                FilledButton.icon(
+                  key: const Key('teams-draw'),
+                  onPressed: _busy ? null : _draw,
+                  icon: const Icon(Icons.shuffle),
+                  label: Text(
+                    _busy ? 'Preparando times...' : 'Sortear times balanceados',
+                  ),
+                ),
+              if (_error != null) InlineError(_error!),
+              ref
+                  .watch(teamDrawProvider(_key))
+                  .when(
+                    loading: () => const Padding(
+                      padding: EdgeInsets.all(24),
+                      child: Center(child: CircularProgressIndicator()),
+                    ),
+                    error: (e, _) => InlineError(errorMessage(e)),
+                    data: (draw) {
+                      if (draw == null) {
+                        return const Padding(
+                          padding: EdgeInsets.symmetric(vertical: 24),
+                          child: Text(
+                            'O responsável ainda não publicou os times.',
+                          ),
+                        );
+                      }
+                      final stale = draw.rosterVersion != s.rosterVersion;
+                      return Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          const SizedBox(height: 16),
+                          if (stale || _ratingsChanged)
+                            const InlineError(
+                              'As presenças ou os níveis mudaram. Sorteie novamente antes de iniciar.',
+                            ),
+                          Text(
+                            'Diferença de força total: ${draw.difference.toStringAsFixed(0)}',
+                            key: const Key('teams-difference'),
+                            style: Theme.of(context).textTheme.titleMedium,
+                          ),
+                          if (draw.normalizedDifference > 5)
+                            const Padding(
+                              padding: EdgeInsets.symmetric(vertical: 8),
+                              child: Text(
+                                'Esta é a menor diferença possível com estas notas e goleiros. Confira os níveis ou reúna mais jogadores para melhorar o equilíbrio.',
+                              ),
+                            ),
+                          if (draw.team('A').length != draw.team('B').length)
+                            const Text(
+                              'Há um número ímpar de jogadores: um time ficará com uma pessoa a mais.',
+                            ),
+                          _team(draw, 'A', widget.canManage && open),
+                          _team(draw, 'B', widget.canManage && open),
+                          const SizedBox(height: 16),
+                          if (open && widget.canManage)
+                            FilledButton.icon(
+                              key: const Key('teams-start'),
+                              onPressed: _busy || stale || _ratingsChanged
+                                  ? null
+                                  : _start,
+                              icon: const Icon(Icons.play_arrow),
+                              label: const Text('Iniciar Fut'),
+                            ),
+                          if (!open)
+                            FilledButton(
+                              key: const Key('teams-live'),
+                              onPressed: () =>
+                                  Navigator.of(context)
+                                      .pushReplacement<void, void>(
+                                        MaterialPageRoute(
+                                          builder: (_) => LiveMatchScreen(
+                                            uid: widget.uid,
+                                            groupId: widget.groupId,
+                                            matchId: widget.matchId,
+                                          ),
+                                        ),
+                                      ),
+                              child: Text(
+                                s.status == 'finalizada'
+                                    ? 'Ver súmula e evolução'
+                                    : 'Acompanhar partida',
+                              ),
+                            ),
+                        ],
+                      );
+                    },
+                  ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+}
