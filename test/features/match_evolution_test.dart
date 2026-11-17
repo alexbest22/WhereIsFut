@@ -32,7 +32,7 @@ void main() {
       'fis': 2,
     });
   });
-  test('limitar a quatro XP por atributo e não premiar partidas curtas', () {
+  test('limitar XP e contar estatísticas de partidas curtas sem evolução', () {
     final xp = MatchEvolutionEngine.awards(
       position: 'ala',
       goals: 1000,
@@ -56,9 +56,49 @@ void main() {
         );
     expect(after.attributes.toMap(), before.attributes.toMap());
     expect(after.progress.values, everyElement(0));
-    expect(after.games, 0);
+    expect(after.games, 1);
+    expect(after.goals, 5);
+    expect(after.assists, 1);
+    expect(after.saves, 20);
+    expect(after.wins, 1);
     expect(after.version, 1);
   });
+  test(
+    'acumular totais em qualquer duração sem vitória para empate ou derrota',
+    () {
+      for (final duration in [0, 1, 599999, 600000]) {
+        const before = PlayerCareer(
+          games: 5,
+          goals: 8,
+          assists: 4,
+          saves: 12,
+          wins: 3,
+          version: 5,
+        );
+        final after = MatchEvolutionEngine.apply(
+          before,
+          position: 'ala',
+          goals: 2,
+          assists: 1,
+          saves: 3,
+          won: false,
+          conceded: 2,
+          durationMs: duration,
+        );
+        expect(after.games, 6);
+        expect(after.goals, 10);
+        expect(after.assists, 5);
+        expect(after.saves, 15);
+        expect(after.wins, 3);
+        expect(after.version, 6);
+        if (duration < 600000) {
+          expect(after.toMap()['xp'], before.toMap()['xp']);
+        } else {
+          expect((after.toMap()['xp'] as Map)['fin'], 44);
+        }
+      }
+    },
+  );
   test(
     'encarecer pontos nos tiers e converter XP sem perda em todas as faixas',
     () {
