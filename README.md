@@ -114,7 +114,7 @@ Toque em **Iniciar Fut** para fechar presença e times. Quem inicia assume a sú
 
 Lances sem conexão ficam em um rascunho privado, identificado por conta, projeto e partida. O app recupera o relógio e as alterações ao reabrir. **Encerrar Fut** exige conexão e sincronização dos lances. Uma atualização interrompida das cartas pode ser concluída sem duplicar ganhos.
 
-A evolução concede até 4 XP por atributo por partida a partir de dez minutos jogados. O custo por ponto cresce com o valor do próprio atributo: 4, 8, 16 ou 32 XP. Os tiers e pesos do Overall permanecem iguais. Detalhes na [súmula e sorteio](docs/sumula_partida.md).
+Todo encerramento contabiliza partidas, gols, assistências, defesas e vitórias dos participantes, independentemente da duração e sem duplicar resultados. A evolução dos atributos concede até 4 XP por atributo por partida a partir de dez minutos jogados. O custo por ponto cresce com o valor do próprio atributo: 4, 8, 16 ou 32 XP. Os tiers e pesos do Overall permanecem iguais. Detalhes na [súmula e sorteio](docs/sumula_partida.md).
 
 Os dados numéricos competitivos ficam em `playerStats/{uid}`: consulta por UID conhecido exige login, e listagem é proibida. Não contêm nome, e-mail, foto ou identificação de grupo. A origem da evolução fica em recibos privados. Perfil e foto permanecem restritos ao titular.
 
@@ -146,7 +146,7 @@ flutter test integration_test/firebase_emulators_test.dart -d emulator-5554
 flutter test integration_test/live_match_test.dart -d emulator-5554
 ```
 
-Em 16/11/2026, passaram 40 testes de regras e 40 testes Flutter, com análise estática limpa. A cobertura inclui isolamento de fotos, concorrência de vagas/convites, FIFO, sorteio ótimo, XP, autorização da súmula, recibos, recuperação offline e fechamento dos diálogos ao sair da sessão.
+Em 16/11/2026, passaram 41 testes de regras e 41 testes Flutter, com análise estática limpa. A cobertura inclui isolamento de fotos, concorrência de vagas/convites, FIFO, sorteio ótimo, XP, autorização da súmula, recibos, recuperação offline e fechamento dos diálogos ao sair da sessão.
 
 A integração Android API 30 passou com cadastro e edição/remoção de foto, compressão nativa, carta e captura PNG, duas contas, grupo/convite, bloqueio antes do ingresso, promoção ao vivo e disputa pela última vaga. O teste automatizado substitui o seletor de imagens. Separadamente, galeria, recorte quadrado, salvamento, foto na carta e abertura do seletor de compartilhamento foram conferidos no aplicativo normal, com imagem fictícia e sem envio. A câmera física não foi validada neste AVD, configurado sem câmera.
 
