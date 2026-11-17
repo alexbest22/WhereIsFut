@@ -82,44 +82,4 @@ final class PlayerAttributes {
       fis: read('fis'),
     );
   }
-  // Cálculo puro para a futura súmula. As regras atuais bloqueiam sua persistência.
-  PlayerAttributes evolve({
-    required int goals,
-    required int assists,
-    required bool won,
-    required bool cleanSheet,
-    required bool mvp,
-    required int minutesPlayed,
-    required int attendanceStreak,
-  }) {
-    if (goals < 0 ||
-        goals > 100 ||
-        assists < 0 ||
-        assists > 100 ||
-        minutesPlayed < 0 ||
-        minutesPlayed > 240 ||
-        attendanceStreak < 0) {
-      throw ArgumentError('Resumo de partida inválido.');
-    }
-    int add(int value, int delta) => (value + delta).clamp(50, 99);
-    return PlayerAttributes(
-      rit: add(
-        rit,
-        (won ? 1 : 0) +
-            (attendanceStreak > 0 && attendanceStreak % 3 == 0 ? 1 : 0),
-      ),
-      fin: add(fin, goals),
-      pas: add(pas, assists),
-      dri: add(dri, mvp ? 2 : 0),
-      def: add(
-        def,
-        cleanSheet
-            ? 2
-            : won
-            ? 1
-            : 0,
-      ),
-      fis: add(fis, minutesPlayed ~/ 20),
-    );
-  }
 }
