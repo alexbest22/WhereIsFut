@@ -318,7 +318,18 @@ void main() {
           recovered.results[owner]!.after.attributes.overall(profile.position),
           60,
         );
-        expect(recovered.results[owner]!.after.games, 0);
+        expect(recovered.results[owner]!.after.games, 1);
+        expect(recovered.results[owner]!.after.goals, 1);
+        expect(recovered.results[owner]!.after.assists, 1);
+        expect(recovered.results[owner]!.after.saves, 0);
+        expect(recovered.results[owner]!.after.wins, 1);
+        expect(recovered.results[scorer.uid]!.after.goals, 1);
+        for (final player in draw.players) {
+          final result = recovered.results[player.uid]!;
+          expect(result.after.games, 1);
+          expect(result.after.wins, player.team == me.team ? 1 : 0);
+          expect(result.after.toMap()['xp'], result.before.toMap()['xp']);
+        }
         await live.applyResult(group.id, match, owner);
         final stats =
             (await services.firestore
@@ -326,6 +337,10 @@ void main() {
                     .get(const GetOptions(source: Source.server)))
                 .data()!;
         expect(stats['versao'], 1);
+        expect(stats['partidas'], 1);
+        expect(stats['gols'], 1);
+        expect(stats['assistencias'], 1);
+        expect(stats['vitorias'], 1);
         await services.auth.signOut();
         await settle(t);
         expect(find.text('Súmula e evolução'), findsNothing);
