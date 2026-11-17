@@ -5,6 +5,7 @@ import 'package:where_is_fut/core/theme/app_theme.dart';
 import 'package:where_is_fut/features/matches/domain/live_match_models.dart';
 import 'package:where_is_fut/features/matches/presentation/teams_screen.dart';
 import 'package:where_is_fut/features/matches/presentation/live_match_screen.dart';
+import 'package:where_is_fut/features/matches/presentation/live_match_controller.dart';
 import 'package:where_is_fut/features/matches/presentation/live_match_effects.dart';
 import 'package:where_is_fut/features/matches/presentation/live_providers.dart';
 
@@ -87,10 +88,23 @@ void main() {
         rosterVersion: 4,
       );
       addTearDown(repo.close);
+      final controller = LiveMatchController(
+        repository: repo,
+        store: MemoryLiveStore(),
+        uid: 'owner',
+        groupId: 'g',
+        matchId: 'm',
+        now: () => now,
+        monotonicMs: () => 0,
+      );
+      addTearDown(controller.dispose);
+      await controller.initialize();
       await t.pumpWidget(
         ProviderScope(
           overrides: [
             liveRepositoryProvider('owner').overrideWithValue(repo),
+            liveControllerProvider(('owner', 'g', 'm'))
+                .overrideWithValue(controller),
             liveStoreProvider(('owner', 'g', 'm'))
                 .overrideWithValue(MemoryLiveStore()),
             liveEffectsProvider.overrideWithValue(Effects()),
@@ -123,6 +137,19 @@ void main() {
       await t.pumpAndSettle();
       await t.ensureVisible(find.byKey(const Key('live-evolution-count')));
       expect(find.text('4 de 4 cartas atualizadas'), findsOneWidget);
+      for (final player in repo.roster) {
+        final career = repo.careers[player.uid]!;
+        expect(career.games, 1);
+        expect(career.goals, player.uid == 'owner' ? 1 : 0);
+        expect(career.wins, player.team == 'A' ? 1 : 0);
+        expect(
+          career.toMap()['xp'],
+          repo.results[player.uid]!.before.toMap()['xp'],
+        );
+      }
+      await repo.applyResult('g', 'm', 'owner');
+      expect(repo.careers['owner']!.games, 1);
+      expect(repo.careers['owner']!.goals, 1);
       expect(t.takeException(), isNull);
       await t.pumpWidget(const SizedBox.shrink());
     },
