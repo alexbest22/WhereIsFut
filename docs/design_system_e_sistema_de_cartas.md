@@ -29,7 +29,7 @@ Implementações: [cores](../lib/core/theme/app_colors.dart) e [tema](../lib/cor
 - Perfis antigos sem o mapa de atributos recebem esses valores na leitura e os persistem na próxima edição.
 - A carta pessoal não altera nota de habilidade, papel ou posição oficial no grupo. Os dados usados na lista de presenças continuam canônicos.
 
-As regras permitem somente os atributos iniciais na criação e preservam os valores existentes durante edições. O jogador não pode elevar atributos, enviar um Overall oficial ou escolher um tier persistido.
+O perfil legado preserva os atributos iniciais. A carta atual deriva atributos de `playerStats.xp`, alterado somente por súmula finalizada e recibo único. O jogador não pode elevar XP diretamente, enviar um Overall oficial ou escolher um tier persistido.
 
 ## 3. Tiers visuais e composição
 
@@ -74,7 +74,7 @@ Código: [seletor e processamento](../lib/features/auth/data/avatar_picker.dart)
 
 | Sigla | Atributo |
 | --- | --- |
-| RIT | Ritmo/assiduidade |
+| RIT | Ritmo/reflexo |
 | FIN | Finalização |
 | PAS | Passe/visão |
 | DRI | Drible/destaque |
@@ -94,19 +94,15 @@ Pesos percentuais, na ordem RIT/FIN/PAS/DRI/DEF/FIS:
 
 Overall é a média ponderada, arredondada e limitada a 50–99. O tier é derivado desse valor e não é armazenado separadamente. Campos persistidos inválidos são rejeitados pelo modelo.
 
-### Cálculo preparado para a futura súmula
+### Evolução por súmula finalizada
 
-A função pura `PlayerAttributes.evolve` está implementada e testada para:
+A progressão oficial usa `MatchEvolutionEngine` e `PlayerCareer`, com regras distintas para linha/goleiro, até 4 XP por atributo por jogo e custo crescente conforme o valor do atributo: 4 XP em 50–64, 8 em 65–79, 16 em 80–89 e 32 em 90–98. O teto é 99. O XP excedente passa para o próximo ponto.
 
-- RIT: +1 por vitória e +1 ao completar cada sequência de três presenças.
-- FIN: +1 por gol; PAS: +1 por assistência; DRI: +2 por MVP.
-- DEF: +2 por clean sheet; caso contrário, +1 por vitória.
-- FIS: +1 por bloco completo de 20 minutos jogados.
-- Todos os atributos limitados a 99; parâmetros negativos/inválidos são rejeitados.
+O valor inicial 60 corresponde a 40 XP acumulados. Os atributos e o progresso são derivados do XP canônico. Somente partidas de dez minutos ou mais concedem evolução; repetir o processamento não concede novamente. A tela da carta exibe o progresso de cada atributo.
 
-**A progressão oficial ainda não é aplicada nem aceita pelas regras.** Ela exige súmula, minutos, votação e finalização validados, com idempotência por partida, que ainda não fazem parte do app. O cálculo local não concede autoridade para gravar esses resultados. Ranking e Top 3 também permanecem futuros.
+A tabela completa de eventos, os recibos e o fluxo implementado estão na [especificação da súmula e sorteio](sumula_partida.md). A antiga função experimental `PlayerAttributes.evolve` foi substituída por esse motor único. Ranking e Top 3 permanecem futuros.
 
-Código: [modelo dos atributos](../lib/features/cards/domain/player_attributes.dart).
+Código: [atributos](../lib/features/cards/domain/player_attributes.dart), [carreira](../lib/features/cards/domain/player_career.dart) e [evolução](../lib/features/matches/domain/match_evolution_engine.dart).
 
 ## 6. Compartilhar a carta
 
@@ -122,4 +118,4 @@ Versões efetivas em [pubspec.yaml](../pubspec.yaml): `image_picker`, `image_cro
 
 Testes de regras cobrem isolamento das fotos, tamanho/formato, atomicidade e bloqueio de atributos forjados, além dos fluxos anteriores. Testes Flutter cobrem tiers, pesos, nomes longos, foto como prévia, cancelamento, remoção e recuperação. A validação Android verifica compressão nativa, persistência da foto e captura PNG, preservando os testes de grupos, convite e concorrência de vagas.
 
-Em 16/11/2026, passaram análise estática, 21 testes Flutter, 28 testes de regras e a integração Android API 30. Galeria, recorte nativo, salvamento e seletor de compartilhamento foram conferidos separadamente no aplicativo normal, com imagem fictícia e sem envio. A câmera física não foi validada no AVD sem câmera. No Firebase online Spark, gravação atômica de perfil/foto e bloqueios de acesso/atributos também passaram; a conta e os documentos temporários foram removidos.
+Em 16/11/2026, passaram análise estática, 40 testes Flutter e 40 testes de regras. A cobertura das cartas inclui curva de XP, teto por partida, aplicação única e privacidade dos recibos. A integração anterior de foto/carta passou no Android API 30. Galeria, recorte nativo, salvamento e seletor de compartilhamento foram conferidos separadamente com imagem fictícia e sem envio. A câmera física não foi validada no AVD sem câmera. No Firebase online Spark, passaram perfil/foto atômicos, súmula e aplicação idempotente dos resultados; os bloqueios de perfil e XP foram confirmados e as contas temporárias removidas.
