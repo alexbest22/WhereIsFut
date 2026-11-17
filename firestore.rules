@@ -99,7 +99,8 @@ service cloud.firestore {
        && !exists(/databases/$(database)/documents/groups/$(g)) && getAfter(/databases/$(database)/documents/groups/$(g)).data.ownerUid==uid)
       || (request.resource.data.papel=='jogador' && validInvite(request.resource.data.inviteHash,g,uid)));
     allow update: if self(uid) && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['nomeExibicao','fotoUrl'])
-     && request.resource.data.nomeExibicao==profileName(uid) && request.resource.data.fotoUrl=='';
+     && request.resource.data.nomeExibicao==profileName(uid) && request.resource.data.fotoUrl==''
+     || (admin(g) && resource.data.ativo && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['forcaSorteio']) && (request.resource.data.forcaSorteio==null || (request.resource.data.forcaSorteio is int && request.resource.data.forcaSorteio>=50 && request.resource.data.forcaSorteio<=99)));
    }
    match /private/{id} {
     allow read: if admin(g);
@@ -220,6 +221,190 @@ service cloud.firestore {
      && !exists(/databases/$(database)/documents/groups/$(resource.data.groupId)/members/$(request.auth.uid))
      && getAfter(/databases/$(database)/documents/groups/$(resource.data.groupId)/members/$(request.auth.uid)).data.inviteHash==h));
   }
+  // Partidas ao vivo e dados competitivos; os perfis e avatares continuam privados.
+  function matchPath(g,m) { return /databases/$(database)/documents/groups/$(g)/matches/$(m); }
+  function drawPath(g,m,d) { return /databases/$(database)/documents/groups/$(g)/matches/$(m)/lineups/$(d); }
+  function playerPath(g,m,d,u) { return /databases/$(database)/documents/groups/$(g)/matches/$(m)/lineups/$(d)/players/$(u); }
+  function livePath(g,m,o) { return /databases/$(database)/documents/groups/$(g)/matches/$(m)/liveOperations/$(o); }
+  function statsPath(u) { return /databases/$(database)/documents/playerStats/$(u); }
+  function resultPath(u,id) { return /databases/$(database)/documents/playerStats/$(u)/results/$(id); }
+  function zeroProgress() { return {'rit':0,'fin':0,'pas':0,'dri':0,'def':0,'fis':0}; }
+  function initialCareer() { return {'xp':{'rit':40,'fin':40,'pas':40,'dri':40,'def':40,'fis':40},'partidas':0,'gols':0,'assistencias':0,'defesas':0,'vitorias':0,'versao':0}; }
+  function careerFields(d) { return {'xp':d.xp,'partidas':d.partidas,'gols':d.gols,'assistencias':d.assistencias,'defesas':d.defesas,'vitorias':d.vitorias,'versao':d.versao}; }
+  function currentCareer(u) { return exists(statsPath(u)) ? careerFields(get(statsPath(u)).data) : initialCareer(); }
+  function careerEnvelope(d) { return d.keys().hasOnly(['xp','partidas','gols','assistencias','defesas','vitorias','versao','ultimaAplicacao','atualizadoEm']) && d.atualizadoEm==request.time && d.versao is int && d.versao<1000000000 && d.partidas is int && d.gols is int && d.assistencias is int && d.defesas is int && d.vitorias is int && d.xp.rit is int && d.xp.fin is int && d.xp.pas is int && d.xp.dri is int && d.xp.def is int && d.xp.fis is int; }
+  function xpValue(x) { return x<60 ? 50+int(x / 4) : (x<180 ? 65+int((x-60) / 8) : (x<340 ? 80+int((x-180) / 16) : 90+int((x-340) / 32))); }
+  function statsAttributes(c) { let x=c.xp; return {'rit':xpValue(x.rit),'fin':xpValue(x.fin),'pas':xpValue(x.pas),'dri':xpValue(x.dri),'def':xpValue(x.def),'fis':xpValue(x.fis)}; }
+  function overall(a,p) {
+   let total = p=='pivo' ? a.rit*20+a.fin*30+a.pas*15+a.dri*25+a.def*5+a.fis*5 : (p=='ala' ? a.rit*25+a.fin*15+a.pas*25+a.dri*25+a.def*5+a.fis*5 : (p=='fixo' ? a.rit*10+a.fin*5+a.pas*20+a.dri*5+a.def*35+a.fis*25 : a.rit*10+a.fin*2+a.pas*15+a.dri*3+a.def*50+a.fis*20));
+   return int((total+50) / 100);
+  }
+  function abs(v) { return v<0 ? -v : v; }
+  function drawComplete(d,s) { return d.publicado && d.versaoElenco==s.versaoElenco && d.elenco.toSet()==s.linha.concat(s.goleiros).toSet() && d.preparados.toSet()==d.elenco.toSet() && d.timeA.size()>0 && d.timeB.size()>0 && abs(d.timeA.size()-d.timeB.size())<=1 && abs(d.goleirosA-d.goleirosB)<=1 && abs((d.timeA.size()-d.goleirosA)-(d.timeB.size()-d.goleirosB))<=1; }
+  function validDrawPlayer(g,m,d,u,p) {
+   let meta=get(drawPath(g,m,d)).data;
+   let person=get(/databases/$(database)/documents/groups/$(g)/members/$(u)).data;
+   let stats=currentCareer(u);
+   return admin(g) && meta.criadoPorUid==request.auth.uid && !meta.publicado && meta.elenco.hasAny([u]) && person.ativo
+    && p.keys().hasOnly(['uid','nome','posicao','atributos','forcaManual','forca','versaoCarta','time','gols','assistencias','defesas'])
+    && attributes(p.atributos) && p.forca is int && p.versaoCarta is int && (p.forcaManual==null || p.forcaManual is int) && p.gols is int && p.assistencias is int && p.defesas is int && p.uid==u && p.nome==person.nomeExibicao && p.posicao==person.posicaoNoGrupo && p.atributos==statsAttributes(stats) && p.versaoCarta==stats.versao
+    && p.forcaManual==person.get('forcaSorteio',null) && p.forca==(p.forcaManual==null ? overall(p.atributos,p.posicao) : p.forcaManual)
+    && p.time in ['A','B'] && p.gols==0 && p.assistencias==0 && p.defesas==0
+    && !meta.preparados.hasAny([u]) && getAfter(drawPath(g,m,d)).data.preparados==meta.preparados.concat([u]) && getAfter(drawPath(g,m,d)).data.ultimoUid==u;
+  }
+  function addDrawPlayer(g,m,id,a,b) {
+   let u=a.ultimoUid;
+   let p=getAfter(playerPath(g,m,id,u)).data;
+   return !b.publicado && b.criadoPorUid==request.auth.uid && admin(g) && get(matchPath(g,m)).data.status=='aberta' && get(matchPath(g,m)).data.versaoElenco==b.versaoElenco
+    && a.forcaA is int && a.forcaB is int && a.goleirosA is int && a.goleirosB is int && a.diff(b).affectedKeys().hasOnly(['preparados','timeA','timeB','forcaA','forcaB','goleirosA','goleirosB','ultimoUid'])
+    && !exists(playerPath(g,m,id,u)) && b.elenco.hasAny([u]) && !b.preparados.hasAny([u]) && a.preparados==b.preparados.concat([u])
+    && (p.time=='A' ? (a.timeA==b.timeA.concat([u]) && a.timeB==b.timeB && a.forcaA==b.forcaA+p.forca && a.forcaB==b.forcaB && a.goleirosA==b.goleirosA+(p.posicao=='goleiro'?1:0) && a.goleirosB==b.goleirosB)
+      : (a.timeB==b.timeB.concat([u]) && a.timeA==b.timeA && a.forcaB==b.forcaB+p.forca && a.forcaA==b.forcaA && a.goleirosB==b.goleirosB+(p.posicao=='goleiro'?1:0) && a.goleirosA==b.goleirosA));
+  }
+  function publishDraw(g,m,a,b) {
+   let id=a.get('sorteioAtual','');
+   let before=get(drawPath(g,m,id)).data;
+   let after=getAfter(drawPath(g,m,id)).data;
+   return admin(g) && b.status=='aberta' && a.status=='aberta' && opId(id) && b.get('sorteioAtual','')!=id && a.atualizadoEm==request.time
+    && a.diff(b).affectedKeys().hasOnly(['sorteioAtual','atualizadoEm']) && !before.publicado && drawComplete(after,b);
+  }
+  function operationShape(o,id,version) { return o.keys().hasOnly(['id','tipo','tempoMs','jogadorUid','time','golId','alvoId','anulado','assistenciaId','rodando','autorUid','versao','criadoEm']) && o.id==id && opId(id) && o.autorUid==request.auth.uid && o.versao is int && o.versao==version && o.criadoEm==request.time && o.tempoMs is int && o.tempoMs>=0 && o.tempoMs<=14400000 && o.anulado==false && o.assistenciaId==null; }
+  function controlFields(o) { return o.jogadorUid==null && o.time==null && o.golId==null && o.alvoId==null; }
+  function startLive(g,m,a,b) {
+   let j=a.jogo;
+   let o=getAfter(livePath(g,m,j.ultimaOperacao)).data;
+   return admin(g) && b.status=='aberta' && a.status=='em_andamento' && b.get('jogo',null)==null && a.atualizadoEm==request.time
+    && a.diff(b).affectedKeys().hasOnly(['status','jogo','atualizadoEm']) && drawComplete(get(drawPath(g,m,b.sorteioAtual)).data,b)
+    && j.tempoMs is int && j.versao is int && j.placarA is int && j.placarB is int && j.eventosTotal is int && j=={'mesarioUid':request.auth.uid,'iniciadaEm':request.time,'relogioEm':request.time,'rodando':true,'tempoMs':0,'versao':0,'placarA':0,'placarB':0,'eventosAtivos':[],'eventosTotal':0,'ultimaOperacao':o.id,'finalizadaEm':null,'evoluidos':{},'ultimoEvoluido':null}
+    && !exists(livePath(g,m,o.id)) && operationShape(o,o.id,0) && o.tipo=='iniciar' && o.tempoMs==0 && o.rodando==true && controlFields(o);
+  }
+  function clockBound(j,t) { return t is int && t>=j.tempoMs && t<=14400000 && j.iniciadaEm+duration.value(t,'ms')<=request.time+duration.value(5,'s'); }
+  function eventTime(j,t) { return t<=14400000 && (j.rodando ? j.relogioEm+duration.value(t,'ms')<=request.time+duration.value(j.tempoMs+5000,'ms') : t<=j.tempoMs+5000); }
+  function performanceDelta(g,m,d,u,kind,sign,team) {
+   let before=get(playerPath(g,m,d,u)).data;
+   let after=getAfter(playerPath(g,m,d,u)).data;
+   let field=kind=='gol'?'gols':(kind=='assistencia'?'assistencias':'defesas');
+   return before.uid==u && before.time==team && after.diff(before).affectedKeys().hasOnly([field]) && after[field] is int && after[field]==before[field]+sign && after[field]>=0 && after[field]<=1000;
+  }
+  function assistLink(g,m,o,reverse) {
+   let goal=get(livePath(g,m,o.golId)).data;
+   let after=getAfter(livePath(g,m,o.golId)).data;
+   return opId(o.golId) && goal.tipo=='gol' && !goal.anulado && goal.time==o.time && goal.jogadorUid!=o.jogadorUid
+    && goal.assistenciaId==(reverse?o.id:null) && after.assistenciaId==(reverse?null:o.id) && after.diff(goal).affectedKeys().hasOnly(['assistenciaId']);
+  }
+  function scoreDelta(a,b,kind,team,sign) { return a.placarA==b.placarA+(kind=='gol'&&team=='A'?sign:0) && a.placarB==b.placarB+(kind=='gol'&&team=='B'?sign:0) && a.placarA>=0 && a.placarB>=0; }
+  function recordEvent(g,m,d,a,b,o) {
+   return o.tipo in ['gol','assistencia','defesa'] && o.jogadorUid is string && o.time in ['A','B'] && o.alvoId==null && o.rodando==null
+    && (o.tipo=='assistencia' ? assistLink(g,m,o,false) : o.golId==null)
+    && performanceDelta(g,m,d,o.jogadorUid,o.tipo,1,o.time) && scoreDelta(a,b,o.tipo,o.time,1) && a.eventosAtivos==b.eventosAtivos.concat([o.id]);
+  }
+  function undoEvent(g,m,d,a,b,o) {
+   let original=get(livePath(g,m,o.alvoId)).data;
+   let after=getAfter(livePath(g,m,o.alvoId)).data;
+   return o.tipo=='anular' && o.jogadorUid==null && o.time==null && o.golId==null && o.rodando==null && b.eventosAtivos.size()>0 && o.alvoId==b.eventosAtivos[b.eventosAtivos.size()-1]
+    && original.tipo in ['gol','assistencia','defesa'] && !original.anulado && after.anulado==true && after.diff(original).affectedKeys().hasOnly(['anulado'])
+    && (original.tipo=='assistencia'?assistLink(g,m,original,true):original.assistenciaId==null)
+    && performanceDelta(g,m,d,original.jogadorUid,original.tipo,-1,original.time) && scoreDelta(a,b,original.tipo,original.time,-1) && a.eventosAtivos==b.eventosAtivos.removeAll([o.alvoId]);
+  }
+  function liveStep(g,m,a,b) {
+   let j=a.jogo;
+   let old=b.jogo;
+   let o=getAfter(livePath(g,m,j.ultimaOperacao)).data;
+   return b.status=='em_andamento' && old.mesarioUid==request.auth.uid && admin(g) && a.atualizadoEm==request.time
+    && a.diff(b).affectedKeys().hasOnly(['status','jogo','atualizadoEm']) && j.tempoMs is int && j.versao is int && j.placarA is int && j.placarB is int && j.eventosTotal is int && j.versao==old.versao+1 && j.versao<1000000000
+    && !exists(livePath(g,m,j.ultimaOperacao)) && operationShape(o,j.ultimaOperacao,j.versao)
+    && ((o.tipo in ['relogio','finalizar'] && controlFields(o) && o.rodando is bool && clockBound(old,o.tempoMs) && j.tempoMs==o.tempoMs && j.rodando==o.rodando && j.relogioEm==request.time
+       && (o.tipo=='relogio' ? (a.status=='em_andamento' && j.diff(old).affectedKeys().hasOnly(['tempoMs','rodando','relogioEm','versao','ultimaOperacao']))
+        : (a.status=='finalizada' && !j.rodando && j.finalizadaEm==request.time && j.diff(old).affectedKeys().hasOnly(['tempoMs','rodando','relogioEm','versao','ultimaOperacao','finalizadaEm']))))
+      || (a.status=='em_andamento' && j.diff(old).affectedKeys().hasOnly(['placarA','placarB','eventosAtivos','eventosTotal','versao','ultimaOperacao']) && eventTime(old,o.tempoMs) && j.eventosTotal==old.eventosTotal+1 && j.eventosTotal<=2000 && j.eventosAtivos.size()<=1000
+       && (o.tipo=='anular'?undoEvent(g,m,a.sorteioAtual,j,old,o):recordEvent(g,m,a.sorteioAtual,j,old,o))));
+  }
+  function linkedWrite(g,m) { let before=get(matchPath(g,m)).data; let after=getAfter(matchPath(g,m)).data; return before.status=='em_andamento' && after.jogo.versao==before.jogo.versao+1 && after.jogo.mesarioUid==request.auth.uid && admin(g); }
+  function linkedPlayer(g,m,d,u,a,b) { let game=getAfter(matchPath(g,m)).data; let o=getAfter(livePath(g,m,game.jogo.ultimaOperacao)).data; let actual=o.tipo=='anular'?get(livePath(g,m,o.alvoId)).data:o; return linkedWrite(g,m) && game.sorteioAtual==d && actual.jogadorUid==u && actual.tipo in ['gol','assistencia','defesa'] && a.diff(b).affectedKeys().hasOnly([actual.tipo=='gol'?'gols':(actual.tipo=='assistencia'?'assistencias':'defesas')]); }
+  function linkedEventUpdate(g,m,id,a,b) { let game=getAfter(matchPath(g,m)).data; let o=getAfter(livePath(g,m,game.jogo.ultimaOperacao)).data; return linkedWrite(g,m) && ((o.tipo=='assistencia' && o.golId==id && a.diff(b).affectedKeys().hasOnly(['assistenciaId'])) || (o.tipo=='anular' && ((o.alvoId==id && a.diff(b).affectedKeys().hasOnly(['anulado'])) || (get(livePath(g,m,o.alvoId)).data.tipo=='assistencia' && get(livePath(g,m,o.alvoId)).data.golId==id && a.diff(b).affectedKeys().hasOnly(['assistenciaId']))))); }
+  function capXp(v) { return v>4 ? 4 : v; }
+  function xpAwards(p,j) {
+   let keeper=p.posicao=='goleiro';
+   let won=p.time=='A'?j.placarA>j.placarB:j.placarB>j.placarA;
+   let clean=(p.time=='A'?j.placarB:j.placarA)==0;
+   let saves=int(p.defesas / 2);
+   return j.tempoMs<600000 ? zeroProgress() : {'rit':capXp(keeper?saves:(won?1:0)),'fin':capXp(p.gols*(keeper?1:2)),'pas':capXp(p.assistencias*(keeper?1:2)),'dri':capXp(keeper?0:p.gols),'def':capXp(saves*(keeper?2:1)+(clean?(keeper?3:1):0)+(keeper&&won?1:0)),'fis':1+(won?1:0)};
+  }
+  function limitXp(v) { return v>628 ? 628 : v; }
+  function expectedCareer(before,p,j) { let eligible=j.tempoMs>=600000; let x=xpAwards(p,j); let win=p.time=='A'?j.placarA>j.placarB:j.placarB>j.placarA; let v=before.xp; return {'xp':{'rit':limitXp(v.rit+x.rit),'fin':limitXp(v.fin+x.fin),'pas':limitXp(v.pas+x.pas),'dri':limitXp(v.dri+x.dri),'def':limitXp(v.def+x.def),'fis':limitXp(v.fis+x.fis)},'partidas':before.partidas+(eligible?1:0),'gols':before.gols+(eligible?p.gols:0),'assistencias':before.assistencias+(eligible?p.assistencias:0),'defesas':before.defesas+(eligible?p.defesas:0),'vitorias':before.vitorias+(eligible&&win?1:0),'versao':before.versao+1}; }
+  function resultActor(g,j,u) { return (self(u) && member(g)) || (j.mesarioUid==request.auth.uid && admin(g)); }
+  function appendedResult(a,b,u,id) { return a.evoluidos is map && b.evoluidos is map && !b.evoluidos.keys().hasAny([u]) && a.evoluidos.diff(b.evoluidos).affectedKeys().hasOnly([u]) && a.evoluidos.size()==b.evoluidos.size()+1 && a.evoluidos[u]==id && a.ultimoEvoluido==u; }
+  function applyCareer(u,after,before) {
+   let proof=getAfter(resultPath(u,after.ultimaAplicacao)).data;
+   let g=proof.groupId;
+   let m=proof.matchId;
+   let game=get(matchPath(g,m)).data;
+   let player=get(playerPath(g,m,game.sorteioAtual,u)).data;
+   return signed() && opId(after.ultimaAplicacao) && game.status=='finalizada' && player.uid==u && resultActor(g,game.jogo,u)
+    && !exists(resultPath(u,after.ultimaAplicacao)) && proof.uid==u && careerFields(after)==expectedCareer(before,player,game.jogo);
+  }
+  function evolutionMarker(g,m,a,b) {
+   let u=a.jogo.ultimoEvoluido;
+   let before=currentCareer(u);
+   let after=getAfter(statsPath(u)).data;
+   let proof=getAfter(resultPath(u,after.ultimaAplicacao)).data;
+   return b.status=='finalizada' && a.status=='finalizada' && resultActor(g,b.jogo,u) && a.atualizadoEm==request.time
+    && a.diff(b).affectedKeys().hasOnly(['jogo','atualizadoEm']) && a.jogo.diff(b.jogo).affectedKeys().hasOnly(['evoluidos','ultimoEvoluido'])
+    && appendedResult(a.jogo,b.jogo,u,after.ultimaAplicacao) && after.versao==before.versao+1
+    && !exists(resultPath(u,after.ultimaAplicacao)) && proof.uid==u && proof.groupId==g && proof.matchId==m;
+  }
+  function resultCreate(u,id,r) {
+   let before=currentCareer(u);
+   let after=getAfter(statsPath(u)).data;
+   let game=get(matchPath(r.groupId,r.matchId)).data;
+   let changed=getAfter(matchPath(r.groupId,r.matchId)).data;
+   return signed() && opId(id) && r.keys().hasOnly(['groupId','matchId','uid','antes','depois','aplicadaPorUid','criadoEm'])
+    && r.uid==u && r.aplicadaPorUid==request.auth.uid && r.criadoEm==request.time
+    && r.antes==before && r.depois==careerFields(after) && after.versao==before.versao+1 && after.ultimaAplicacao==id
+    && appendedResult(changed.jogo,game.jogo,u,id);
+  }
+  match /playerStats/{u} {
+   allow get: if signed();
+   allow list, delete: if false;
+   allow create: if careerEnvelope(request.resource.data) && ((self(u) && existsAfter(/databases/$(database)/documents/users/$(u)) && careerFields(request.resource.data)==initialCareer() && request.resource.data.ultimaAplicacao==null) || applyCareer(u,request.resource.data,initialCareer()));
+   allow update: if careerEnvelope(request.resource.data) && applyCareer(u,request.resource.data,careerFields(resource.data));
+   match /results/{id} {
+    allow get: if self(u) || (signed() && (resource==null || member(resource.data.groupId)));
+    allow list, update, delete: if false;
+    allow create: if resultCreate(u,id,request.resource.data);
+   }
+  }
+  match /groups/{g}/matches/{m} {
+   allow update: if signed() && ((resource.data.status=='aberta' && 'sorteioAtual' in request.resource.data && request.resource.data.sorteioAtual!=resource.data.get('sorteioAtual','') && publishDraw(g,m,request.resource.data,resource.data))
+    || (resource.data.status=='aberta' && 'jogo' in request.resource.data && startLive(g,m,request.resource.data,resource.data))
+    || (resource.data.status=='em_andamento' && liveStep(g,m,request.resource.data,resource.data))
+    || (resource.data.status=='finalizada' && evolutionMarker(g,m,request.resource.data,resource.data)));
+   match /lineups/{id} {
+    allow read: if member(g);
+    allow delete: if false;
+    allow create: if admin(g) && opId(id) && request.resource.data.keys().hasOnly(['versaoElenco','elenco','preparados','timeA','timeB','forcaA','forcaB','goleirosA','goleirosB','ultimoUid','publicado','criadoPorUid','criadoEm','publicadoEm'])
+     && request.resource.data.versaoElenco is int && request.resource.data.forcaA is int && request.resource.data.forcaB is int && request.resource.data.goleirosA is int && request.resource.data.goleirosB is int && get(matchPath(g,m)).data.status=='aberta' && request.resource.data.versaoElenco==get(matchPath(g,m)).data.versaoElenco
+     && request.resource.data.elenco==get(matchPath(g,m)).data.linha.concat(get(matchPath(g,m)).data.goleiros) && request.resource.data.elenco.size()>=2 && request.resource.data.elenco.size()<=100
+     && request.resource.data.preparados==[] && request.resource.data.timeA==[] && request.resource.data.timeB==[] && request.resource.data.forcaA==0 && request.resource.data.forcaB==0 && request.resource.data.goleirosA==0 && request.resource.data.goleirosB==0
+     && request.resource.data.ultimoUid==null && !request.resource.data.publicado && request.resource.data.criadoPorUid==request.auth.uid && request.resource.data.criadoEm==request.time && request.resource.data.publicadoEm==null;
+    allow update: if addDrawPlayer(g,m,id,request.resource.data,resource.data) || (admin(g) && resource.data.criadoPorUid==request.auth.uid && !resource.data.publicado && request.resource.data.publicado && request.resource.data.publicadoEm==request.time
+     && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['publicado','publicadoEm']) && getAfter(matchPath(g,m)).data.sorteioAtual==id && get(matchPath(g,m)).data.get('sorteioAtual','')!=id && drawComplete(request.resource.data,get(matchPath(g,m)).data));
+    match /players/{u} {
+     allow read: if member(g);
+     allow create: if validDrawPlayer(g,m,id,u,request.resource.data);
+     allow update: if linkedPlayer(g,m,id,u,request.resource.data,resource.data);
+     allow delete: if false;
+    }
+   }
+   match /liveOperations/{id} {
+    allow read: if member(g);
+    allow delete: if false;
+    allow create: if admin(g) && operationShape(request.resource.data,id,getAfter(matchPath(g,m)).data.jogo.versao) && getAfter(matchPath(g,m)).data.jogo.ultimaOperacao==id
+     && ((get(matchPath(g,m)).data.status=='aberta' && getAfter(matchPath(g,m)).data.status=='em_andamento' && request.resource.data.tipo=='iniciar') || linkedWrite(g,m));
+    allow update: if linkedEventUpdate(g,m,id,request.resource.data,resource.data);
+   }
+  }
+
   match /{path=**} { allow read,write: if false; }
  }
 }
