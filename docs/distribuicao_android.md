@@ -1,0 +1,82 @@
+# Distribuição Android do WhereIsFut
+
+## Assinatura própria
+
+O pacote Android permanece `com.whereisfut.where_is_fut`. A versão release usa uma chave RSA de 4096 bits, em keystore PKCS12, com certificado válido por 10.000 dias. A chave pertence à distribuição direta do WhereIsFut e deve ser preservada nas próximas atualizações.
+
+Execute na raiz do projeto:
+
+```powershell
+node scripts/configure-signing.mjs
+```
+
+O script cria uma senha aleatória, sem exibi-la ou passá-la na linha de comando do keytool. Os arquivos ficam fora do repositório, em `%USERPROFILE%/.android/whereisfut` no Windows ou `~/.android/whereisfut` nos demais sistemas:
+
+- `whereisfut-release.keystore`: chave privada e certificado
+- `signing.properties`: caminho, alias e senhas usados pelo Gradle
+- `whereisfut-release.pem`: somente o certificado público
+
+O diretório recebe ACL restrita ao usuário, Administradores e SYSTEM no Windows. Nos demais sistemas, o diretório usa modo 700 e os arquivos gerados usam modo 600. O Gradle lê esse arquivo privado; a variável `WHEREISFUT_SIGNING_PROPERTIES` permite escolher outro caminho fora do projeto.
+
+Executar novamente reutiliza a mesma chave. Um estado incompleto interrompe a configuração para evitar substituir uma identidade existente. Release sem configuração de assinatura falha; não há fallback para a chave de debug. Builds de desenvolvimento continuam usando sua assinatura de debug.
+
+Faça backup privado da pasta completa em armazenamento protegido. Guarde as senhas em um gerenciador de senhas e preserve o keystore. Não envie a pasta junto do APK e não a publique no GitHub. Para compilar em outra máquina, restaure a mesma chave e suas propriedades; confira se `storeFile` aponta para o caminho restaurado. Sem a chave original, um APK direto não consegue atualizar instalações assinadas por ela.
+
+## Certificados e Firebase
+
+```powershell
+npx firebase-tools login
+node scripts/configure-release-firebase.mjs
+```
+
+O script exige `config/firebase.online.json` apontando para `where-is-fut`, verifica o pacote Android, registra os hashes públicos SHA-1 e SHA-256 e configura Play Integrity para distribuição direta do APK:
+
+- versão não reconhecida pela Play Store permitida
+- licença da Play Store não exigida
+- integridade mínima do aparelho: `MEETS_DEVICE_INTEGRITY`
+
+A configuração segue a tabela oficial do Firebase para distribuição fora da Play Store. O script preserva certificados existentes e não ativa o enforcement de Authentication/Firestore. Valide a atestação em um aparelho físico certificado e confira as métricas antes de exigir App Check. Um emulador não substitui essa validação.
+
+## Gerar e instalar
+
+O Android Gradle Plugin está fixado em 9.3.2. Essa revisão corrige a falha `List.removeLast()` do Android Lint no JDK 17 presente na versão 9.3.1. As verificações de lint de release continuam habilitadas.
+
+```powershell
+flutter analyze
+flutter test --concurrency=1
+flutter build apk --release --dart-define-from-file=config/firebase.online.json
+```
+
+Arquivo: `build/app/outputs/flutter-apk/app-release.apk`. O APK universal inclui as arquiteturas suportadas pelo Flutter, incluindo ARM e ARM64, e usa o Firebase online. Transfira somente esse APK ao celular, abra-o e permita instalação pela origem escolhida quando o Android solicitar.
+
+Instalações de debug usam outro certificado. A migração exige remover a versão de debug após sincronizar os rascunhos; essa remoção apaga dados locais. Os registros já sincronizados permanecem no Firebase. Não remova uma instalação com rascunhos pendentes sem recuperá-los antes.
+
+Para próximas versões, mantenha a chave e incremente o número depois de `+` em `pubspec.yaml`. Um `versionCode` maior permite que o novo APK seja instalado como atualização da versão release anterior, preservando seus dados locais.
+
+## Conferir o arquivo
+
+Com `apksigner` e `zipalign` do Android SDK, execute:
+
+```powershell
+apksigner verify --verbose --print-certs build/app/outputs/flutter-apk/app-release.apk
+zipalign -c -P 16 4 build/app/outputs/flutter-apk/app-release.apk
+```
+
+O SHA-256 do certificado mostrado pelo apksigner deve coincidir com o informado pelo script de assinatura. Confira também o pacote, versão, ausência de `debuggable` e presença das bibliotecas ARM/ARM64 no APK. A validação de inicialização deve usar aparelho ou emulador isolado, preservando a instalação de desenvolvimento existente.
+
+Em 17/11/2026, o APK 0.1.0+1 passou na assinatura RSA 4096 com esquema v2, pacote esperado, target API 36, ausência de `debuggable` e alinhamento de 16 KiB. As bibliotecas ARM, ARM64 e x86_64 estão presentes. A inspeção do pacote não encontrou a chave, as propriedades privadas ou a senha da assinatura. Análise estática e 41 testes Flutter passaram.
+
+O APK foi instalado em um AVD API 30 separado. Login online, exibição da carta e leitura de grupo privado passaram com conta fictícia. A conta e todos os seus documentos temporários foram removidos. A atestação Play Integrity em aparelho físico continua sendo uma verificação própria antes do enforcement.
+
+## Futura publicação na Play Store
+
+A assinatura do APK direto e a chave de upload da Play Store são conceitos diferentes. Ao adotar Play App Signing, decida como preservar a mesma identidade caso precise atualizar instalações diretas pelo Google Play. O certificado da assinatura de distribuição gerida pela Play Store também precisará ser registrado no Firebase.
+
+Política de privacidade, exclusão de conta/dados, declarações da loja, testes exigidos e revisão da Google Play continuam sendo etapas próprias da publicação na loja.
+
+## Referências
+
+- [Build e release Android no Flutter](https://docs.flutter.dev/deployment/android)
+- [Assinatura de aplicativos Android](https://developer.android.com/studio/publish/app-signing)
+- [Play Integrity e distribuição externa no Firebase](https://firebase.google.com/docs/app-check/android/play-integrity-provider)
+- [Correções do Android Gradle Plugin 9.3](https://developer.android.com/build/releases/agp-9-3-0-release-notes)
