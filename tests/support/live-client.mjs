@@ -53,7 +53,7 @@ export function evolution(before,p,j){
  const result=structuredClone(before),eligible=j.tempoMs>=600000,k=p.posicao==='goleiro',won=p.time==='A'?j.placarA>j.placarB:j.placarB>j.placarA,clean=(p.time==='A'?j.placarB:j.placarA)===0;
  const xp=eligible?{rit:k?Math.floor(p.defesas/2):(won?1:0),fin:p.gols*(k?1:2),pas:p.assistencias*(k?1:2),dri:k?0:p.gols,def:Math.floor(p.defesas/2)*(k?2:1)+(clean?(k?3:1):0)+(k&&won?1:0),fis:1+(won?1:0)}:{rit:0,fin:0,pas:0,dri:0,def:0,fis:0};
  for(const key of Object.keys(xp)) result.xp[key]=Math.min(628,before.xp[key]+Math.min(4,xp[key]));
- if(eligible){result.partidas++;result.gols+=p.gols;result.assistencias+=p.assistencias;result.defesas+=p.defesas;if(won)result.vitorias++;}result.versao++;return result;
+ result.partidas++;result.gols+=p.gols;result.assistencias+=p.assistencias;result.defesas+=p.defesas;if(won)result.vitorias++;result.versao++;return result;
 }
 export async function apply(db,actor,g,m,u,mutate){
  const proofId=op();return runTransaction(db,async tx=>{const game=(await tx.get(mr(db,g,m))).data(),oldId=game.jogo.evoluidos[u];if(oldId)return(await tx.get(rr(db,u,oldId))).data();const p=(await tx.get(pr(db,g,m,game.sorteioAtual,u))).data(),before=fields((await tx.get(sr(db,u))).data()??initial()),after=evolution(before,p,game.jogo);const receipt={groupId:g,matchId:m,uid:u,antes:before,depois:after,aplicadaPorUid:actor,criadoEm:serverTimestamp()},stats={...after,ultimaAplicacao:proofId,atualizadoEm:serverTimestamp()},update={jogo:{...game.jogo,evoluidos:{...game.jogo.evoluidos,[u]:proofId},ultimoEvoluido:u},atualizadoEm:serverTimestamp()};if(mutate)mutate(stats,receipt,update);tx.set(sr(db,u),stats);tx.set(rr(db,u,proofId),receipt);tx.update(mr(db,g,m),update);return receipt;});
