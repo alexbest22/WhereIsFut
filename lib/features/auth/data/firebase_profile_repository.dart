@@ -1,3 +1,5 @@
+import '../../cards/domain/player_career.dart';
+
 import 'dart:typed_data';
 
 import '../domain/avatar.dart';
@@ -18,24 +20,32 @@ final class FirebaseProfileRepository implements ProfileRepository {
                 .get(const GetOptions(source: Source.server)))
             .data();
     if (data == null) return null;
+    final career = PlayerCareer.fromMap(
+      (await _firestore
+              .doc('playerStats/$uid')
+              .get(const GetOptions(source: Source.server)))
+          .data(),
+    );
     return UserProfile(
       uid: uid,
       name: data['nome'] as String,
       nickname: data['apelido'] as String,
       position: data['posicaoPreferida'] as String,
-      attributes: PlayerAttributes.fromMap(
-        data['atributos'] == null
-            ? null
-            : Map<String, dynamic>.from(data['atributos'] as Map),
-      ),
+      attributes: career.attributes,
     );
   }
 
   @override
+  Stream<PlayerCareer> watchCareer(String uid) => _firestore
+      .doc('playerStats/$uid')
+      .snapshots(includeMetadataChanges: true)
+      .where((s) => !s.metadata.isFromCache && !s.metadata.hasPendingWrites)
+      .map((s) => PlayerCareer.fromMap(s.data()));
+  @override
   Stream<Uint8List?> watchAvatar(String uid) => _firestore
       .doc('users/$uid/media/avatar')
       .snapshots(includeMetadataChanges: true)
-      .where((s) => !s.metadata.isFromCache)
+      .where((s) => !s.metadata.isFromCache && !s.metadata.hasPendingWrites)
       .map((snapshot) {
         final data = snapshot.data();
         if (data == null) return null;
@@ -62,6 +72,8 @@ final class FirebaseProfileRepository implements ProfileRepository {
     final ref = _firestore.doc('users/${profile.uid}');
     await _firestore.runTransaction((tx) async {
       final old = (await tx.get(ref)).data();
+      final statsRef = _firestore.doc('playerStats/${profile.uid}');
+      final career = await tx.get(statsRef);
       final ids = List<String>.from(old?['groupIds'] as List? ?? []);
       final members = <DocumentSnapshot<Map<String, dynamic>>>[];
       for (final id in ids) {
@@ -81,6 +93,13 @@ final class FirebaseProfileRepository implements ProfileRepository {
         'groupIds': ids,
         'ultimoGrupo': old?['ultimoGrupo'] ?? '',
       });
+      if (!career.exists) {
+        tx.set(statsRef, {
+          ...const PlayerCareer().toMap(),
+          'ultimaAplicacao': null,
+          'atualizadoEm': now,
+        });
+      }
       final photo = ref.collection('media').doc('avatar');
       if (removeAvatar) {
         tx.delete(photo);
