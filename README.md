@@ -80,7 +80,30 @@ O Firebase online funciona mesmo com o computador e os emuladores de backend des
 
 A versão online inicializa App Check: provedor de debug em builds de desenvolvimento e Play Integrity em builds de release. Cadastre o aplicativo e seus certificados no Firebase Console. Para testar com enforcement ativo, registre o token de debug exibido no log local; não o publique. Confira as métricas antes de exigir App Check no Firestore/Authentication.
 
-As regras de autorização funcionam independentemente do App Check. App Check ajuda a reduzir abuso e não substitui vínculo, papel, cotas e validação dos dados. A configuração de distribuição, assinatura definitiva, recuperação/verificação de e-mail, retenção e exclusão de conta continuam pendências antes de disponibilizar o app a usuários reais. O build de release ainda usa a assinatura de debug do template.
+As regras de autorização funcionam independentemente do App Check. App Check ajuda a reduzir abuso e não substitui vínculo, papel, cotas e validação dos dados. O release usa assinatura própria, guardada fora do repositório. Recuperação/verificação de e-mail, retenção, exclusão de conta e validação do App Check em aparelho físico continuam pendências para o lançamento público.
+
+## Gerar APK release assinado
+
+Na primeira configuração desta máquina:
+
+```powershell
+node scripts/configure-signing.mjs
+node scripts/configure-release-firebase.mjs
+```
+
+A chave e as senhas ficam em `%USERPROFILE%/.android/whereisfut`, com acesso restrito no Windows. O script reutiliza a chave existente. Faça backup privado da pasta completa: ela será necessária para atualizar as instalações feitas com esse APK. Em outra máquina, restaure o mesmo backup em vez de gerar outra chave. `WHEREISFUT_SIGNING_PROPERTIES` permite indicar outro arquivo privado fora do projeto.
+
+O segundo script registra os certificados públicos no Firebase e configura Play Integrity para APK externo, sem exigir instalação pela Play Store, mas exigindo integridade do aparelho. Ele não ativa o enforcement dos serviços.
+
+```powershell
+flutter build apk --release --dart-define-from-file=config/firebase.online.json
+```
+
+O arquivo gerado é `build/app/outputs/flutter-apk/app-release.apk`, com suporte às arquiteturas Android do Flutter, incluindo ARM e ARM64. Abra-o no celular para instalar. Atualizações devem conservar a assinatura e aumentar o número após `+` em `pubspec.yaml`.
+
+Uma instalação de debug tem outro certificado e não pode receber esse APK como atualização. Para migrar, sincronize os rascunhos e remova a versão de debug antes de instalar; a remoção apaga dados locais. Os dados já sincronizados no Firebase continuam vinculados à conta.
+
+Detalhes de assinatura, backup, validação e futura Play Store em [distribuição Android](docs/distribuicao_android.md).
 
 ## Sua carta e foto de perfil
 
