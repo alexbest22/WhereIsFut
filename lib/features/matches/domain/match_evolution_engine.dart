@@ -1,7 +1,7 @@
 import '../../cards/domain/player_attributes.dart';
 import '../../cards/domain/player_career.dart';
 
-/// Um resultado só produz XP a partir de dez minutos efetivamente jogados.
+/// Todo resultado conta estatísticas; XP exige dez minutos jogados.
 abstract final class MatchEvolutionEngine {
   static Map<String, int> awards({
     required String position,
@@ -60,15 +60,14 @@ abstract final class MatchEvolutionEngine {
       values[k] = old == 99 ? 99 : old + (total >= cost ? 1 : 0);
       progress[k] = values[k] == 99 ? 0 : total - (total >= cost ? cost : 0);
     }
-    final eligible = durationMs >= 600000;
     return PlayerCareer(
       attributes: PlayerAttributes.fromMap(values),
       progress: progress,
-      games: before.games + (eligible ? 1 : 0),
-      goals: before.goals + (eligible ? goals : 0),
-      assists: before.assists + (eligible ? assists : 0),
-      saves: before.saves + (eligible ? saves : 0),
-      wins: before.wins + (eligible && won ? 1 : 0),
+      games: before.games + 1,
+      goals: before.goals + goals,
+      assists: before.assists + assists,
+      saves: before.saves + saves,
+      wins: before.wins + (won ? 1 : 0),
       version: before.version + 1,
     );
   }
