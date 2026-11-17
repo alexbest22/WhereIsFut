@@ -1,3 +1,6 @@
+import 'teams_screen.dart';
+import 'live_match_screen.dart';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -242,6 +245,34 @@ class _MatchDetailsScreenState extends ConsumerState<MatchDetailsScreen> {
                 const SizedBox(height: 8),
                 Text('Fuso do grupo: ${widget.timeZone}'),
                 Text(matchStatusLabel(match.status)),
+                const SizedBox(height: 16),
+                OutlinedButton.icon(
+                  key: const Key('match-teams'),
+                  onPressed: () => Navigator.of(context).push<void>(
+                    MaterialPageRoute(
+                      builder: (_) => match.status == MatchStatus.aberta
+                          ? TeamsScreen(
+                              uid: widget.uid,
+                              groupId: widget.groupId,
+                              matchId: widget.matchId,
+                              canManage: widget.canManage,
+                            )
+                          : LiveMatchScreen(
+                              uid: widget.uid,
+                              groupId: widget.groupId,
+                              matchId: widget.matchId,
+                            ),
+                    ),
+                  ),
+                  icon: const Icon(Icons.groups_outlined),
+                  label: Text(
+                    match.status == MatchStatus.aberta
+                        ? 'Times e sorteio'
+                        : match.status == MatchStatus.finalizada
+                        ? 'Ver súmula e evolução'
+                        : 'Acompanhar partida ao vivo',
+                  ),
+                ),
                 const SizedBox(height: 16),
                 Text(
                   'Linha: ${match.confirmedPlayers}/${match.lineCapacity} • Goleiros: ${match.confirmedGoalkeepers}/${match.maxGoalkeepers}',
