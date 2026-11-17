@@ -1,3 +1,5 @@
+import '../domain/player_career.dart';
+
 import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
@@ -50,6 +52,7 @@ class _MyCardScreenState extends ConsumerState<MyCardScreen> {
   @override
   Widget build(BuildContext context) {
     final profile = ref.watch(profileProvider(widget.uid));
+    final career = ref.watch(careerProvider(widget.uid)).asData?.value;
     final avatar = ref.watch(avatarProvider(widget.uid));
     return FormPage(
       title: 'Minha carta',
@@ -62,7 +65,7 @@ class _MyCardScreenState extends ConsumerState<MyCardScreen> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   Text(
-                    '${tierLabel(person.attributes.tier(person.position))} • OVR ${person.attributes.overall(person.position)}',
+                    '${tierLabel((career?.attributes ?? person.attributes).tier(person.position))} • OVR ${(career?.attributes ?? person.attributes).overall(person.position)}',
                     textAlign: TextAlign.center,
                     style: Theme.of(context).textTheme.titleMedium,
                   ),
@@ -78,7 +81,7 @@ class _MyCardScreenState extends ConsumerState<MyCardScreen> {
                             uid: person.uid,
                             name: person.displayName,
                             position: person.position,
-                            attributes: person.attributes,
+                            attributes: career?.attributes ?? person.attributes,
                             photo: avatar.asData?.value,
                             width: math.min(264, constraints.maxWidth - 48),
                           ),
@@ -128,6 +131,47 @@ class _MyCardScreenState extends ConsumerState<MyCardScreen> {
                           ),
                     icon: const Icon(Icons.edit_outlined),
                     label: const Text('Editar foto e perfil'),
+                  ),
+                  const SizedBox(height: 24),
+                  ExpansionTile(
+                    title: const Text('Progresso dos atributos'),
+                    subtitle: const Text('O XP acumula até o próximo ponto.'),
+                    children: [
+                      for (final key in PlayerCareer.keys)
+                        Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 16,
+                            vertical: 8,
+                          ),
+                          child: Builder(
+                            builder: (context) {
+                              final value =
+                                      (career?.attributes ?? person.attributes)
+                                          .toMap()[key]!,
+                                  xp = career?.progress[key] ?? 0,
+                                  cost = PlayerCareer.cost(value);
+                              return Column(
+                                children: [
+                                  Row(
+                                    mainAxisAlignment:
+                                        MainAxisAlignment.spaceBetween,
+                                    children: [
+                                      Text(key.toUpperCase()),
+                                      Text(
+                                        value == 99 ? 'Máximo' : '$xp/$cost XP',
+                                      ),
+                                    ],
+                                  ),
+                                  const SizedBox(height: 4),
+                                  LinearProgressIndicator(
+                                    value: value == 99 ? 1 : xp / cost,
+                                  ),
+                                ],
+                              );
+                            },
+                          ),
+                        ),
+                    ],
                   ),
                   if (_error != null) InlineError(_error!),
                 ],
