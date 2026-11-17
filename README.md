@@ -4,7 +4,7 @@ Aplicativo Flutter para organizar grupos de futebol, partidas, presenças e fila
 
 ## Estado atual
 
-Base compatível com o plano **Firebase Spark**: Authentication por e-mail/senha e Firestore, sem Cloud Functions, servidor externo ou conta de faturamento. Login, perfil privado com foto, carta de jogador, grupos, proprietário, convites, partidas e presença estão implementados. O Flutter solicita transações; as Security Rules validam a identidade e cada transição no servidor.
+Base compatível com o plano **Firebase Spark**: Authentication por e-mail/senha e Firestore, sem Cloud Functions, servidor externo ou conta de faturamento. Login, perfil privado com foto, carta de jogador, grupos, proprietário, convites, partidas, presença, sorteio balanceado e súmula ao vivo estão implementados. O Flutter solicita transações; as Security Rules validam a identidade e cada transição no servidor.
 
 O ambiente padrão continua local, no projeto fictício `demo-whereisfut`. A execução online é explícita e usa `where-is-fut`. Banco online Standard `(default)` em São Paulo (`southamerica-east1`). Não há migração automática dos dados fictícios para a nuvem.
 
@@ -90,7 +90,7 @@ Para adicionar uma foto, abra **Meu perfil → Adicionar foto**, escolha câmera
 
 A foto é privada e fica em um documento separado do Firestore, como JPEG 512 × 512 sem EXIF e limitado a 64 KiB. Isso mantém o fluxo no Spark, sem Storage ou serviço externo. A compressão começa em qualidade 80 e reduz se necessário. O campo da imagem não é indexado. Cada conta guarda apenas uma foto compacta; não use esse formato para álbuns ou arquivos originais.
 
-**Compartilhar carta** gera um PNG e abre o seletor de compartilhamento do Android. O usuário escolhe o destino. Atributos e tiers não são editáveis pelo jogador. A evolução oficial depende da futura súmula; o cálculo puro está preparado, mas não publica progressão.
+**Compartilhar carta** gera um PNG e abre o seletor de compartilhamento do Android. O usuário escolhe o destino. Atributos e tiers não são editáveis pelo jogador. A evolução vem da súmula finalizada, com XP validado no servidor e processamento único por participante/partida. Consulte o progresso na tela da carta.
 
 O tema escuro e as fontes Inter/Oswald são embarcados no app. Consulte o [design system e fluxo de cartas](docs/design_system_e_sistema_de_cartas.md).
 
@@ -105,6 +105,18 @@ O tema escuro e as fontes Inter/Oswald são embarcados no app. Consulte o [desig
 Vagas de linha e goleiro não se convertem. A categoria da inscrição fica fixa até cancelar e reinscrever. A nova inscrição recebe nova ordem. Responsáveis podem usar **Promover próximo**, sempre com vaga livre e respeitando o início da fila.
 
 Limites: 1–100 vagas, até 200 inscrições ativas por partida, 50 grupos por conta e partidas nos próximos 365 dias. Confirmação exige conexão. Capacidade, papéis oficiais e estado da partida não são editáveis nesta etapa.
+
+## Sortear times e jogar
+
+Na partida, abra **Times e sorteio → Sortear times balanceados**. O responsável pode ajustar o nível usado no grupo, de 50 a 99, ou voltar a usar o Overall da carta. A busca minimiza a diferença de força total, distribui goleiros e mantém os tamanhos dos times próximos. Diferenças inevitáveis ficam visíveis.
+
+Toque em **Iniciar Fut** para fechar presença e times. Quem inicia assume a súmula: pode pausar/retomar, registrar gol/assistência/defesa e desfazer o último lance. Assistências se vinculam a gols de outro jogador do mesmo time. Os demais integrantes acompanham a partida.
+
+Lances sem conexão ficam em um rascunho privado, identificado por conta, projeto e partida. O app recupera o relógio e as alterações ao reabrir. **Encerrar Fut** exige conexão e sincronização dos lances. Uma atualização interrompida das cartas pode ser concluída sem duplicar ganhos.
+
+A evolução concede até 4 XP por atributo por partida a partir de dez minutos jogados. O custo por ponto cresce com o valor do próprio atributo: 4, 8, 16 ou 32 XP. Os tiers e pesos do Overall permanecem iguais. Detalhes na [súmula e sorteio](docs/sumula_partida.md).
+
+Os dados numéricos competitivos ficam em `playerStats/{uid}`: consulta por UID conhecido exige login, e listagem é proibida. Não contêm nome, e-mail, foto ou identificação de grupo. A origem da evolução fica em recibos privados. Perfil e foto permanecem restritos ao titular.
 
 ## Como a segurança funciona no Spark
 
@@ -127,17 +139,20 @@ npm run test:backend
 Se a suíte local já estiver aberta, reutilize-a:
 
 ```powershell
-node --test --test-concurrency=1 tests/security/spark.test.mjs
+node --test --test-concurrency=1 tests/security/spark.test.mjs tests/security/live.test.mjs
 flutter analyze
 flutter test
 flutter test integration_test/firebase_emulators_test.dart -d emulator-5554
+flutter test integration_test/live_match_test.dart -d emulator-5554
 ```
 
-Em 16/11/2026, passaram 28 testes de regras e 21 testes Flutter, com análise estática limpa. A cobertura inclui isolamento de fotos, limites, atributos forjados, concorrência de vagas/convites, FIFO e cotas.
+Em 16/11/2026, passaram 40 testes de regras e 40 testes Flutter, com análise estática limpa. A cobertura inclui isolamento de fotos, concorrência de vagas/convites, FIFO, sorteio ótimo, XP, autorização da súmula, recibos, recuperação offline e fechamento dos diálogos ao sair da sessão.
 
 A integração Android API 30 passou com cadastro e edição/remoção de foto, compressão nativa, carta e captura PNG, duas contas, grupo/convite, bloqueio antes do ingresso, promoção ao vivo e disputa pela última vaga. O teste automatizado substitui o seletor de imagens. Separadamente, galeria, recorte quadrado, salvamento, foto na carta e abertura do seletor de compartilhamento foram conferidos no aplicativo normal, com imagem fictícia e sem envio. A câmera física não foi validada neste AVD, configurado sem câmera.
 
-No Firebase online, foram verificados perfil/foto gravados atomicamente, leitura própria, bloqueio de acesso anônimo e rejeição de atributos elevados. Conta, perfil e foto temporários foram removidos; dados existentes foram preservados. O faturamento permaneceu desabilitado. Regras e índice do avatar estão publicados no projeto `where-is-fut`.
+A nova integração da súmula passou no mesmo Android com seis contas fictícias: times 3 × 3 e um goleiro por time, início, gol/assistência, defesa/anulação, pausa/retomada, lance offline, recuperação ao reabrir, sincronização única, encerramento e consulta por outro participante. O som não foi conferido auditivamente no AVD sem áudio.
+
+No Firebase online, foram verificados perfil/foto gravados atomicamente, leitura própria, bloqueio de acesso anônimo e rejeição de atributos elevados. A nova verificação confirmou sorteio, início, gol idempotente, encerramento e aplicação única dos resultados, além de negar controle pelo participante e XP forjado. Contas e documentos temporários foram removidos; dados existentes foram preservados. O faturamento permaneceu desabilitado. Regras e isenções de índice estão publicadas no projeto `where-is-fut`.
 
 O build Android atual passa, mas `flutter_image_compress_common` ainda emite aviso sobre a migração futura para Built-in Kotlin. Reavalie essa dependência antes de atualizar o Flutter para uma versão que torne essa migração obrigatória.
 
@@ -164,10 +179,10 @@ lib/core/firebase/       SDKs e contrato dos documentos Spark
 lib/features/auth/       login, perfil, foto e sessão
 lib/features/cards/      atributos, carta e compartilhamento PNG
 lib/features/groups/     grupos, integrantes e convites
-lib/features/matches/    partidas, presença e espera
+lib/features/matches/    presença, espera, sorteio, súmula e evolução
 firestore.rules          validação obrigatória no servidor
 scripts/                 configuração online e desenvolvimento local
 tests/security/         testes de operações permitidas e ataques
 ```
 
-Sorteio, súmula, ranking e sincronização offline continuam planejados.
+Ranking, substituições durante a partida e gestão de papéis continuam planejados. A súmula possui rascunho offline próprio; a lista de presença continua exigindo confirmação online.
