@@ -4,6 +4,9 @@ import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
+
+import 'support/verify_email.dart';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:where_is_fut/app.dart';
 import 'package:where_is_fut/core/config/emulator_config.dart';
@@ -139,6 +142,7 @@ void main() {
                 email: email,
                 password: 'SomenteAndroid#2026',
               )).user!;
+          await verifyEmailInEmulator(otherAuth);
           guestEmail ??= email;
           await otherProfiles.saveProfile(
             UserProfile(
