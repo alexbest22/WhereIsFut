@@ -1,12 +1,12 @@
 # Plano técnico do WhereIsFut
 
-**Revisão: 16/11/2026. Arquitetura vigente: Firebase Spark, esquema 2.**
+**Revisão: 17/11/2026. Arquitetura vigente: Firebase Spark, esquema 2.**
 
 Aplicativo Flutter para organizar grupos de futebol e futsal. Esta revisão substitui o contrato baseado em Cloud Functions. Authentication e Firestore atendem o MVP online sem Blaze. Consulte também a [arquitetura de segurança](arquitetura_de_seguranca.md) e os comandos do [README](../README.md).
 
 ## Entregas atuais e futuras
 
-Implementado: login/cadastro por e-mail, perfil privado com foto, carta pessoal, criação de grupo com proprietário, integrantes, convite de uso único, criação de partida, confirmação, espera por categoria, cancelamento, promoção FIFO, sorteio balanceado, início/pausa/finalização, súmula ao vivo, rascunho offline e evolução das cartas.
+Implementado: login/cadastro com confirmação por e-mail, perfil privado com foto, carta pessoal, criação de grupo com proprietário, integrantes, convite de uso único, criação de partida, confirmação, espera por categoria, cancelamento, promoção FIFO, sorteio balanceado, início/pausa/finalização, súmula ao vivo, rascunho offline e evolução das cartas.
 
 Planejado: gestão de papéis/remoção, edição de capacidade, ranking, notificações, exclusão/exportação e sincronização offline de outros módulos. Essas operações continuam bloqueadas nas regras. Não existe backend agendado no Spark.
 
@@ -22,6 +22,14 @@ O cliente propõe transações. As Security Rules são a autoridade que decide s
 | Online, explícito | `where-is-fut` | Firebase Spark; Firestore Standard em `southamerica-east1` |
 
 O build online recebe as opções por `config/firebase.online.json`. A configuração incompleta falha antes da inicialização. Persistência em disco do Firestore desativada; consultas sensíveis usam `Source.server` e streams descartam snapshots de cache. Providers e rotas privadas são isolados por UID e descartados no logout.
+
+## Cadastro e confirmação de e-mail
+
+A conta nasce no Authentication, ainda sem acesso ao Firestore. A tela de confirmação envia o link em português, permite reenvio após 60 segundos e consulta o estado ao retornar ao app ou tocar em **Já confirmei meu e-mail**. Falhas de envio mantêm a conta e permitem tentar novamente.
+
+A sessão só libera perfil, carta e grupos quando o usuário e o token atualizado indicam confirmação. A consulta executa `reload()` e renova o ID token antes de prosseguir. As regras exigem `email_verified == true` em todas as operações de negócio. Nenhum campo editável do perfil concede essa permissão.
+
+Contas existentes sem confirmação devem confirmar antes de continuar; dados anteriores são preservados. Instalações antigas devem atualizar o app. O link usa o tratamento hospedado pelo Firebase Authentication, sem Cloud Functions. O emulador fornece links fictícios; apenas o seed local pré-confirma contas demonstrativas.
 
 ## Modelo de dados
 
@@ -128,7 +136,7 @@ O seed recria somente os registros fictícios conhecidos. Dados locais criados m
 
 ## Verificações
 
-41 testes de regras cobrem operações legítimas e ataques: vagas e convites concorrentes, FIFO, cotas, avatar, snapshots, mesário, lances, limite temporal, XP derivado e recibos privados/idempotentes. 41 testes Flutter verificam sessão, formulários, streams, fuso, foto, sorteio comparado à busca exaustiva, 100 jogadores, curva de XP, relógio, recuperação offline e encerramento dos diálogos privados ao sair.
+43 testes de regras cobrem operações legítimas e ataques: vagas e convites concorrentes, FIFO, cotas, avatar, snapshots, mesário, lances, limite temporal, XP derivado e recibos privados/idempotentes. 44 testes Flutter verificam sessão, formulários, streams, fuso, foto, sorteio comparado à busca exaustiva, 100 jogadores, curva de XP, relógio, recuperação offline e encerramento dos diálogos privados ao sair.
 
 O teste Android usa dois SDKs Authentication/Firestore como dois aparelhos, percorre o fluxo pela interface e disputa a última vaga. O fluxo passou no Android 11/API 30, com isolamento entre contas, promoção observada ao vivo e disputa concorrente pela última vaga, além de cadastro com foto, substituição/remoção, compressão nativa e captura PNG. O seletor é substituído no teste automatizado. A galeria e o recorte nativos, o salvamento e o seletor de compartilhamento também foram conferidos no aplicativo normal com imagem fictícia, sem envio externo. A câmera física não foi validada no AVD sem câmera.
 
