@@ -1,0 +1,166 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:where_is_fut/core/theme/app_theme.dart';
+import 'package:where_is_fut/features/matches/domain/live_match_models.dart';
+import 'package:where_is_fut/features/matches/presentation/teams_screen.dart';
+import 'package:where_is_fut/features/matches/presentation/live_match_screen.dart';
+import 'package:where_is_fut/features/matches/presentation/live_match_effects.dart';
+import 'package:where_is_fut/features/matches/presentation/live_providers.dart';
+
+import '../support/fake_live_match_repository.dart';
+
+class Effects implements LiveMatchEffects {
+  @override
+  Future<void> awake(bool enabled) async {}
+  @override
+  Future<void> alarm() async {}
+  @override
+  Future<void> close() async {}
+}
+
+Future<void> tap(WidgetTester t, String key) async {
+  final f = find.byKey(Key(key));
+  if (f.evaluate().isEmpty) {
+    await t.scrollUntilVisible(
+      f,
+      200,
+      scrollable: find.byType(Scrollable).last,
+    );
+  } else {
+    await t.ensureVisible(f);
+  }
+  await t.tap(f);
+  await t.pumpAndSettle();
+}
+
+void main() {
+  testWidgets('fechar diálogo privado quando a sessão sair', (t) async {
+    final repo = FakeLiveMatches(() => DateTime.utc(2026, 11, 16));
+    final signedIn = ValueNotifier(true);
+    addTearDown(repo.close);
+    addTearDown(signedIn.dispose);
+    await t.pumpWidget(
+      ProviderScope(
+        overrides: [
+          liveRepositoryProvider('owner').overrideWithValue(repo),
+          liveStoreProvider(('owner', 'g', 'm'))
+              .overrideWithValue(MemoryLiveStore()),
+          liveEffectsProvider.overrideWithValue(Effects()),
+        ],
+        child: MaterialApp(
+          theme: AppTheme.dark,
+          home: ValueListenableBuilder<bool>(
+            valueListenable: signedIn,
+            builder: (_, active, _) => active
+                ? Navigator(
+                    onGenerateRoute: (_) => MaterialPageRoute<void>(
+                      builder: (_) => const LiveMatchScreen(
+                        uid: 'owner',
+                        groupId: 'g',
+                        matchId: 'm',
+                      ),
+                    ),
+                  )
+                : const Text('Sessão encerrada'),
+          ),
+        ),
+      ),
+    );
+    await t.pumpAndSettle();
+    await tap(t, 'live-finish');
+    expect(find.text('Encerrar Fut?'), findsOneWidget);
+    signedIn.value = false;
+    await t.pumpAndSettle();
+    expect(find.text('Sessão encerrada'), findsOneWidget);
+    expect(find.text('Encerrar Fut?'), findsNothing);
+    expect(t.takeException(), isNull);
+    await t.pumpWidget(const SizedBox.shrink());
+  });
+  testWidgets(
+    'iniciar pela tela de times registrar gol e encerrar com resumo',
+    (t) async {
+      final now = DateTime.utc(2026, 11, 16), repo = FakeLiveMatches(() => now);
+      repo.state = const LiveMatchState(
+        status: 'aberta',
+        drawId: 'draw',
+        rosterVersion: 4,
+      );
+      addTearDown(repo.close);
+      await t.pumpWidget(
+        ProviderScope(
+          overrides: [
+            liveRepositoryProvider('owner').overrideWithValue(repo),
+            liveStoreProvider(('owner', 'g', 'm'))
+                .overrideWithValue(MemoryLiveStore()),
+            liveEffectsProvider.overrideWithValue(Effects()),
+          ],
+          child: MaterialApp(
+            theme: AppTheme.dark,
+            home: const TeamsScreen(
+              uid: 'owner',
+              groupId: 'g',
+              matchId: 'm',
+              canManage: true,
+            ),
+          ),
+        ),
+      );
+      await t.pumpAndSettle();
+      expect(find.byKey(const Key('teams-difference')), findsOneWidget);
+      await tap(t, 'teams-start');
+      await tap(t, 'live-start-confirm');
+      await t.pumpAndSettle();
+      expect(find.text('Partida ao vivo'), findsOneWidget);
+      await tap(t, 'live-goal-owner');
+      await t.pumpAndSettle();
+      expect(t.widget<Text>(find.byKey(const Key('live-score-a'))).data, '1');
+      await tap(t, 'live-finish');
+      await tap(t, 'live-finish-confirm');
+      await t.pumpAndSettle();
+      expect(find.text('Súmula e evolução'), findsOneWidget);
+      await t.drag(find.byType(ListView).first, const Offset(0, 2000));
+      await t.pumpAndSettle();
+      await t.ensureVisible(find.byKey(const Key('live-evolution-count')));
+      expect(find.text('4 de 4 cartas atualizadas'), findsOneWidget);
+      expect(t.takeException(), isNull);
+      await t.pumpWidget(const SizedBox.shrink());
+    },
+  );
+  testWidgets(
+    'permitir acompanhar sem habilitar controles para outro integrante',
+    (t) async {
+      final repo = FakeLiveMatches(() => DateTime.utc(2026, 11, 16));
+      addTearDown(repo.close);
+      await t.pumpWidget(
+        ProviderScope(
+          overrides: [
+            liveRepositoryProvider('viewer').overrideWithValue(repo),
+            liveStoreProvider(('viewer', 'g', 'm'))
+                .overrideWithValue(MemoryLiveStore()),
+            liveEffectsProvider.overrideWithValue(Effects()),
+          ],
+          child: MaterialApp(
+            theme: AppTheme.dark,
+            home: const LiveMatchScreen(
+              uid: 'viewer',
+              groupId: 'g',
+              matchId: 'm',
+            ),
+          ),
+        ),
+      );
+      await t.pumpAndSettle();
+      expect(find.byKey(const Key('live-pause')), findsNothing);
+      await t.ensureVisible(find.byKey(const Key('live-goal-owner')));
+      expect(
+        t
+            .widget<TextButton>(find.byKey(const Key('live-goal-owner')))
+            .onPressed,
+        isNull,
+      );
+      expect(find.byKey(const Key('live-finish')), findsNothing);
+      await t.pumpWidget(const SizedBox.shrink());
+    },
+  );
+}
