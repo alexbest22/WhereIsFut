@@ -1,3 +1,5 @@
+import '../../cards/domain/player_career.dart';
+
 import 'dart:typed_data';
 
 import '../../cards/domain/player_attributes.dart';
@@ -15,11 +17,19 @@ final class UserProfile {
   final String nickname;
   final String position;
   final PlayerAttributes attributes;
+  UserProfile withAttributes(PlayerAttributes value) => UserProfile(
+    uid: uid,
+    name: name,
+    nickname: nickname,
+    position: position,
+    attributes: value,
+  );
   String get displayName => nickname.isEmpty ? name : nickname;
 }
 
 abstract interface class ProfileRepository {
   Future<UserProfile?> getProfile(String uid);
+  Stream<PlayerCareer> watchCareer(String uid);
   Future<void> saveProfile(
     UserProfile profile, {
     Uint8List? avatarBytes,
