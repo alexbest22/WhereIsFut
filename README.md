@@ -4,7 +4,7 @@ Aplicativo Flutter para organizar grupos de futebol, partidas, presenças e fila
 
 ## Estado atual
 
-Base compatível com o plano **Firebase Spark**: Authentication por e-mail/senha e Firestore, sem Cloud Functions, servidor externo ou conta de faturamento. Login, perfil privado com foto, carta de jogador, grupos, proprietário, convites, partidas, presença, sorteio balanceado e súmula ao vivo estão implementados. O Flutter solicita transações; as Security Rules validam a identidade e cada transição no servidor.
+Base compatível com o plano **Firebase Spark**: Authentication por e-mail/senha e Firestore, sem Cloud Functions, servidor externo ou conta de faturamento. Login com confirmação de e-mail, perfil privado com foto, carta de jogador, grupos, proprietário, convites, partidas, presença, sorteio balanceado e súmula ao vivo estão implementados. O Flutter solicita transações; as Security Rules validam a identidade e cada transição no servidor.
 
 O ambiente padrão continua local, no projeto fictício `demo-whereisfut`. A execução online é explícita e usa `where-is-fut`. Banco online Standard `(default)` em São Paulo (`southamerica-east1`). Não há migração automática dos dados fictícios para a nuvem.
 
@@ -80,7 +80,7 @@ O Firebase online funciona mesmo com o computador e os emuladores de backend des
 
 A versão online inicializa App Check: provedor de debug em builds de desenvolvimento e Play Integrity em builds de release. Cadastre o aplicativo e seus certificados no Firebase Console. Para testar com enforcement ativo, registre o token de debug exibido no log local; não o publique. Confira as métricas antes de exigir App Check no Firestore/Authentication.
 
-As regras de autorização funcionam independentemente do App Check. App Check ajuda a reduzir abuso e não substitui vínculo, papel, cotas e validação dos dados. O release usa assinatura própria, guardada fora do repositório. Recuperação/verificação de e-mail, retenção, exclusão de conta e validação do App Check em aparelho físico continuam pendências para o lançamento público.
+As regras de autorização funcionam independentemente do App Check. App Check ajuda a reduzir abuso e não substitui vínculo, papel, cotas e validação dos dados. O release usa assinatura própria, guardada fora do repositório. Recuperação de senha, retenção, exclusão de conta e validação do App Check em aparelho físico continuam pendências para o lançamento público.
 
 ## Gerar APK release assinado
 
@@ -104,6 +104,16 @@ O arquivo gerado é `build/app/outputs/flutter-apk/app-release.apk`, com suporte
 Uma instalação de debug tem outro certificado e não pode receber esse APK como atualização. Para migrar, sincronize os rascunhos e remova a versão de debug antes de instalar; a remoção apaga dados locais. Os dados já sincronizados no Firebase continuam vinculados à conta.
 
 Detalhes de assinatura, backup, validação e futura Play Store em [distribuição Android](docs/distribuicao_android.md).
+
+## Confirmação de e-mail
+
+Após criar a conta, o aplicativo envia um link de confirmação pelo Firebase Authentication, em português. Abra a mensagem, toque no link e volte ao app. Toque em **Já confirmei meu e-mail** se a tela não avançar ao retornar. O reenvio fica disponível após 60 segundos; falhas de envio são exibidas e não desfazem a conta criada.
+
+O perfil e a carta são criados depois da confirmação. Contas anteriores com e-mail ainda não confirmado também passam por essa tela, preservando os dados existentes. As regras do Firestore exigem a informação `email_verified` do token, inclusive para acessar o próprio perfil: esconder a tela no cliente não libera dados. O app renova o token antes de prosseguir. Instalações antigas precisam atualizar o aplicativo para completar esse fluxo.
+
+No ambiente local, o emulador não envia e-mail real: abra o link de confirmação exibido no terminal do Authentication Emulator. As contas do seed já têm confirmação fictícia. Os testes de integração consomem códigos apenas do projeto demo.
+
+O envio usa o Firebase Authentication no Spark, sem Functions ou Storage. O modelo da mensagem pode ser personalizado em **Authentication → Modelos → Verificação de endereço de e-mail** no Firebase Console. O tratamento do link usa a página hospedada do Firebase.
 
 ## Sua carta e foto de perfil
 
@@ -169,7 +179,7 @@ flutter test integration_test/firebase_emulators_test.dart -d emulator-5554
 flutter test integration_test/live_match_test.dart -d emulator-5554
 ```
 
-Em 16/11/2026, passaram 41 testes de regras e 41 testes Flutter, com análise estática limpa. A cobertura inclui isolamento de fotos, concorrência de vagas/convites, FIFO, sorteio ótimo, XP, autorização da súmula, recibos, recuperação offline e fechamento dos diálogos ao sair da sessão.
+A validação de confirmação de e-mail acrescenta bloqueios para tokens sem confirmação e testes de envio, reenvio, retorno ao aplicativo e troca de conta. A cobertura inclui isolamento de fotos, concorrência de vagas/convites, FIFO, sorteio ótimo, XP, autorização da súmula, recibos, recuperação offline e fechamento dos diálogos ao sair da sessão.
 
 A integração Android API 30 passou com cadastro e edição/remoção de foto, compressão nativa, carta e captura PNG, duas contas, grupo/convite, bloqueio antes do ingresso, promoção ao vivo e disputa pela última vaga. O teste automatizado substitui o seletor de imagens. Separadamente, galeria, recorte quadrado, salvamento, foto na carta e abertura do seletor de compartilhamento foram conferidos no aplicativo normal, com imagem fictícia e sem envio. A câmera física não foi validada neste AVD, configurado sem câmera.
 
