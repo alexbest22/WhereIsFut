@@ -20,7 +20,11 @@ final class FakeAuthRepository implements AuthRepository {
     required String email,
     required String password,
   }) async {
-    final user = SessionUser(uid: 'demo-jogador', email: email);
+    final user = SessionUser(
+      uid: 'demo-jogador',
+      email: email,
+      emailVerified: true,
+    );
     _user = user;
     _controller.add(user);
     return user;
@@ -37,6 +41,12 @@ final class FakeAuthRepository implements AuthRepository {
     _user = null;
     _controller.add(null);
   }
+
+  @override
+  Future<void> sendEmailVerification(String uid) async {}
+
+  @override
+  Future<SessionUser> reloadVerification(String uid) async => _user!;
 
   Future<void> close() => _controller.close();
 }
