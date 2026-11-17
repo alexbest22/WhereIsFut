@@ -118,7 +118,7 @@ A carreira competitiva guarda XP, totais, versão e um identificador opaco, com 
 
 Cada aplicação atualiza carreira, recibo e marcador da partida na mesma transação. As regras derivam o XP esperado da súmula congelada e impedem duplicação. O mesário processa todos os participantes, com retomada após falha; o próprio participante também pode aplicar um resultado pendente. Não há processamento autônomo no Spark.
 
-Atributos permanecem entre 50 e 99. Ganho máximo de 4 XP por atributo/partida; custo por ponto de 4/8/16/32 conforme a faixa do atributo. Jogos abaixo de dez minutos não concedem XP. Tabela e limites na [especificação da súmula](sumula_partida.md).
+Todo encerramento soma partidas, gols, assistências, defesas e vitórias dos participantes, independentemente da duração, com aplicação única. Atributos permanecem entre 50 e 99. Ganho máximo de 4 XP por atributo/partida; custo por ponto de 4/8/16/32 conforme a faixa do atributo. Jogos abaixo de dez minutos contam estatísticas, mas não concedem XP. Tabela e limites na [especificação da súmula](sumula_partida.md).
 
 ## Migração
 
@@ -128,7 +128,7 @@ O seed recria somente os registros fictícios conhecidos. Dados locais criados m
 
 ## Verificações
 
-40 testes de regras cobrem operações legítimas e ataques: vagas e convites concorrentes, FIFO, cotas, avatar, snapshots, mesário, lances, limite temporal, XP derivado e recibos privados/idempotentes. 40 testes Flutter verificam sessão, formulários, streams, fuso, foto, sorteio comparado à busca exaustiva, 100 jogadores, curva de XP, relógio, recuperação offline e encerramento dos diálogos privados ao sair.
+41 testes de regras cobrem operações legítimas e ataques: vagas e convites concorrentes, FIFO, cotas, avatar, snapshots, mesário, lances, limite temporal, XP derivado e recibos privados/idempotentes. 41 testes Flutter verificam sessão, formulários, streams, fuso, foto, sorteio comparado à busca exaustiva, 100 jogadores, curva de XP, relógio, recuperação offline e encerramento dos diálogos privados ao sair.
 
 O teste Android usa dois SDKs Authentication/Firestore como dois aparelhos, percorre o fluxo pela interface e disputa a última vaga. O fluxo passou no Android 11/API 30, com isolamento entre contas, promoção observada ao vivo e disputa concorrente pela última vaga, além de cadastro com foto, substituição/remoção, compressão nativa e captura PNG. O seletor é substituído no teste automatizado. A galeria e o recorte nativos, o salvamento e o seletor de compartilhamento também foram conferidos no aplicativo normal com imagem fictícia, sem envio externo. A câmera física não foi validada no AVD sem câmera.
 
