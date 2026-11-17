@@ -76,7 +76,21 @@ test('validar relógio no servidor e congelar a súmula após encerramento',asyn
  await operate(s.d,s.owner,s.g,s.m,action('finalizar',s.owner,0,{rodando:false}));
  await assertFails(operate(s.d,s.owner,s.g,s.m,action('gol',s.owner,0,{jogadorUid:p.uid,time:p.time})));
  await assertFails(updateDoc(mr(s.d,s.g,s.m),{status:'aberta'}));
- await apply(s.d,s.owner,s.g,s.m,p.uid);const stats=(await getDoc(sr(s.d,p.uid))).data();assert.deepEqual(stats.xp,initial().xp);assert.equal(stats.partidas,0);assert.equal(typeof stats.ultimaAplicacao,'string');assert.equal(JSON.stringify(stats).includes(s.g),false);
+ await apply(s.d,s.owner,s.g,s.m,p.uid);const stats=(await getDoc(sr(s.d,p.uid))).data();assert.deepEqual(stats.xp,initial().xp);assert.equal(stats.partidas,1);assert.equal(stats.vitorias,0);assert.equal(typeof stats.ultimaAplicacao,'string');assert.equal(JSON.stringify(stats).includes(s.g),false);
+});
+test('contabilizar partida curta gols assistências defesas e vitória uma única vez',async()=>{
+ const s=await playing(),[scorer,assistor,keeper]=s.draw.players.filter(p=>p.time==='A');
+ const goal=action('gol',s.owner,0,{jogadorUid:scorer.uid,time:'A'});
+ await operate(s.d,s.owner,s.g,s.m,goal);await operate(s.d,s.owner,s.g,s.m,goal);
+ await operate(s.d,s.owner,s.g,s.m,action('assistencia',s.owner,0,{jogadorUid:assistor.uid,time:'A',golId:goal.id}));
+ await operate(s.d,s.owner,s.g,s.m,action('defesa',s.owner,0,{jogadorUid:keeper.uid,time:'A'}));
+ await operate(s.d,s.owner,s.g,s.m,action('finalizar',s.owner,0,{rodando:false}));
+ for(const mutate of [(stats,receipt)=>{stats.partidas=0;receipt.depois.partidas=0;},(stats,receipt)=>{stats.gols++;receipt.depois.gols++;}])await assertFails(apply(s.d,s.owner,s.g,s.m,scorer.uid,mutate));
+ for(const p of s.draw.players){
+  await apply(s.d,s.owner,s.g,s.m,p.uid);const stats=(await getDoc(sr(s.d,p.uid))).data();
+  assert.equal(stats.partidas,1);assert.equal(stats.gols,p.uid===scorer.uid?1:0);assert.equal(stats.assistencias,p.uid===assistor.uid?1:0);assert.equal(stats.defesas,p.uid===keeper.uid?1:0);assert.equal(stats.vitorias,p.time==='A'?1:0);assert.equal(stats.versao,1);assert.deepEqual(stats.xp,initial().xp);
+  await apply(db(p.uid),p.uid,s.g,s.m,p.uid);await apply(s.d,s.owner,s.g,s.m,p.uid);assert.deepEqual((await getDoc(sr(s.d,p.uid))).data(),stats);
+ }
 });
 test('bloquear XP direto recibo falso e evolução com valores adulterados',async()=>{
  const s=await playing(),p=s.draw.players[0];await longGame(s);await operate(s.d,s.owner,s.g,s.m,action('finalizar',s.owner,600000,{rodando:false}));
