@@ -87,7 +87,7 @@ O sorteio registra por jogador a posição canônica, a força e os atributos de
 
 Início grava mesário e horário do servidor, fecha a presença e fixa os times. Somente esse mesário, enquanto responsável ativo, pode registrar eventos e controlar o relógio. Os lances são operações com ID estável, versão e timestamps; partida, contadores e operação precisam mudar juntos. Assistências se vinculam a gols de outro jogador do time. Anulação é restrita ao último lance ativo e preserva o histórico.
 
-A duração declarada é limitada pelo tempo desde o início no servidor. Partidas menores que dez minutos não concedem XP. A finalização congela os lances. Cada resultado atualiza carreira, recibo e marcador na partida atomicamente; o servidor confere os ganhos da tabela, o teto de XP, os tipos numéricos e o processamento único por UID/partida.
+A duração declarada é limitada pelo tempo desde o início no servidor. Toda partida encerrada contabiliza partidas, gols, assistências, defesas e vitórias, sem duração mínima. Partidas menores que dez minutos não concedem XP aos atributos. A finalização congela os lances. Cada resultado atualiza carreira, recibo e marcador na partida atomicamente; o servidor confere os totais da súmula, os ganhos da tabela, o teto de XP, os tipos numéricos e o processamento único por UID/partida.
 
 `playerStats/{uid}` permite GET autenticado por UID conhecido, sem listagem. Contém somente XP, totais competitivos, versão, timestamp e ID opaco; não expõe nome, e-mail, avatar ou grupo. Os detalhes de origem ficam em recibos privados para o titular ou integrantes do grupo. Os atributos não são duplicados como valores oficiais editáveis.
 
@@ -113,7 +113,7 @@ Limites por frequência, quotas de cadastro e proteção contra abuso devem ser 
 
 ## Verificações e pendências
 
-40 testes de regras cobrem acesso anônimo/externo, vínculo inativo, perfil privado, proprietário atômico, falsificação de papel/nota/posição, convites concorrentes, vagas, FIFO, cotas e avatar. A disputa pela última vaga ocorre em três rodadas. A súmula acrescenta snapshots de até 100 jogadores, exclusividade do mesário, assistências, anulação, limite temporal, XP calculado, recibos privados e aplicação única sob concorrência. 40 testes Flutter cobrem os fluxos anteriores, sorteio ótimo, curva de XP, rascunho isolado, recuperação offline, resposta perdida e diálogos encerrados com a sessão.
+41 testes de regras cobrem acesso anônimo/externo, vínculo inativo, perfil privado, proprietário atômico, falsificação de papel/nota/posição, convites concorrentes, vagas, FIFO, cotas e avatar. A disputa pela última vaga ocorre em três rodadas. A súmula acrescenta snapshots de até 100 jogadores, exclusividade do mesário, assistências, anulação, limite temporal, XP calculado, recibos privados e aplicação única sob concorrência. 41 testes Flutter cobrem os fluxos anteriores, sorteio ótimo, curva de XP, rascunho isolado, recuperação offline, resposta perdida e diálogos encerrados com a sessão.
 
 A integração Android passou no API 30. Usa dois SDKs como aparelhos distintos, tanto para promoção observada ao vivo quanto para concorrência real no cliente Flutter. Verifica ainda a negação dos streams antes do ingresso por convite, cadastro com foto, substituição/remoção, compressão nativa e captura PNG da carta. O seletor de imagens é substituído no teste automatizado. Galeria, recorte nativo, salvamento e abertura do seletor de compartilhamento passaram na conferência manual, com imagem fictícia e sem envio. A câmera física não foi validada no AVD sem câmera.
 
