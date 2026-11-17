@@ -1,3 +1,5 @@
+import '../../cards/domain/player_career.dart';
+
 import 'dart:typed_data';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -28,4 +30,8 @@ final profileProvider = FutureProvider.autoDispose.family<UserProfile?, String>(
 
 final avatarProvider = StreamProvider.autoDispose.family<Uint8List?, String>(
   (ref, uid) => ref.watch(profileRepositoryProvider).watchAvatar(uid),
+);
+
+final careerProvider = StreamProvider.autoDispose.family<PlayerCareer, String>(
+  (ref, uid) => ref.watch(profileRepositoryProvider).watchCareer(uid),
 );
