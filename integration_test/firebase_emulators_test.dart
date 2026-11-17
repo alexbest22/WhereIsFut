@@ -95,7 +95,7 @@ Future<void> register(WidgetTester tester, String email, String name) async {
     isNull,
   );
   await tap(tester, 'verify-check');
-  expect(find.byKey(const Key('verify-notice')), findsOneWidget);
+  await waitFor(tester, find.byKey(const Key('verify-notice')));
   final container = ProviderScope.containerOf(
     tester.element(find.byType(WhereIsFutApp)),
   );
