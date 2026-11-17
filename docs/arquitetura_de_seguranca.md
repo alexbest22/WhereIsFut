@@ -101,11 +101,11 @@ O SDK Auth mantém a sessão; o app não armazena senhas/tokens manualmente. Per
 
 Logout/troca de UID descarta navegação privada, convites e providers associados. O teste Android tenta ler os mesmos dados por outra conta antes de entrar no grupo.
 
-O manifesto principal tem permissão de internet para a versão online. A exceção de HTTP local permanece somente no debug. Builds públicos precisam de assinatura definitiva; o template ainda usa chave de debug no release.
+O manifesto principal tem permissão de internet para a versão online. A exceção de HTTP local permanece somente no debug. O release exige assinatura própria e não usa a chave de debug como fallback. Keystore PKCS12 e propriedades com senhas ficam fora do repositório, no diretório privado `.android/whereisfut` do usuário, com ACL restrita no Windows. A chave existente é reutilizada; sua perda impede atualizar instalações diretas assinadas com ela. Detalhes em [distribuição Android](distribuicao_android.md).
 
 ## App Check, abuso e cotas
 
-A versão online inicializa App Check com debug em desenvolvimento e Play Integrity em release. Registro do aplicativo/certificados, tokens de debug, métricas e enforcement precisam ser configurados no console antes da distribuição. Tokens de debug não devem ser publicados.
+A versão online inicializa App Check com debug em desenvolvimento e Play Integrity em release. Os certificados públicos SHA-1/SHA-256 do release são registrados no aplicativo Firebase. Para distribuição direta do APK, a configuração permite versão não reconhecida pela Play Store, não exige licença da loja e exige `MEETS_DEVICE_INTEGRITY`, conforme a orientação oficial para esse canal. O script não altera enforcement dos serviços. Validar atestação em aparelho físico e conferir métricas antes de ativá-lo; o emulador não comprova integridade de um celular real. Tokens de debug não devem ser publicados.
 
 App Check não substitui autorização. Regras fortes também não garantem disponibilidade contra consumo abusivo das cotas: leitura por integrante, consultas e manutenção de fila consomem operações. O Spark interrompe operações ao atingir limites aplicáveis; não há cobrança excedente automática sem mudança de plano. Monitorar uso e limitar a distribuição inicial.
 
@@ -121,7 +121,7 @@ A verificação online no Spark confirmou perfil/foto atômicos e seus bloqueios
 
 No Android API 30, o novo fluxo verificou seis participantes, bloqueio de cancelamento após o início, autoria dos lances, rascunho offline recuperado ao reabrir, sincronização única e recibos aplicados aos seis participantes no encerramento.
 
-Antes de usuários reais: configurar enforcement de App Check após métricas, assinatura, verificação/recuperação de e-mail, exclusão/exportação, retenção de recibos/dados pessoais, observabilidade e resposta a abuso. Ranking, substituições e offline dos demais módulos exigem novo desenho e provas das regras antes de liberar escritas.
+Antes do lançamento público: validar App Check em aparelho físico e configurar enforcement após métricas, verificação/recuperação de e-mail, exclusão/exportação, retenção de recibos/dados pessoais, observabilidade e resposta a abuso. A assinatura própria já está configurada; o backup privado precisa ser mantido pelo responsável. Ranking, substituições e offline dos demais módulos exigem novo desenho e provas das regras antes de liberar escritas.
 
 ## Referências
 
