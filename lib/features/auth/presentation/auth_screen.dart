@@ -76,7 +76,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
             const SizedBox(height: 8),
             Text(
               _register
-                  ? 'Depois, complete seu perfil para encontrar sua turma.'
+                  ? 'Confirme seu e-mail pelo link que enviaremos. Depois, complete seu perfil.'
                   : 'Entre para organizar suas peladas.',
             ),
             const SizedBox(height: 28),
