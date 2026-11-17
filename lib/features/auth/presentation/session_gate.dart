@@ -7,13 +7,16 @@ import '../../groups/presentation/groups_screen.dart';
 import 'auth_providers.dart';
 import 'auth_screen.dart';
 import 'profile_screen.dart';
+import 'verify_email_screen.dart';
 
 class SessionGate extends ConsumerWidget {
   const SessionGate({super.key});
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     ref.listen(sessionProvider, (previous, next) {
-      if (previous?.asData?.value?.uid != next.asData?.value?.uid) {
+      if (previous?.asData?.value?.uid != next.asData?.value?.uid ||
+          previous?.asData?.value?.emailVerified !=
+              next.asData?.value?.emailVerified) {
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (!context.mounted) return;
           final messenger = ScaffoldMessenger.maybeOf(context);
@@ -27,6 +30,8 @@ class SessionGate extends ConsumerWidget {
         .when(
           data: (user) => user == null
               ? const AuthScreen()
+              : !user.emailVerified
+              ? VerifyEmailScreen(key: ValueKey(user.uid), user: user)
               : _ProfileGate(key: ValueKey(user.uid), uid: user.uid),
           loading: () => const FormPage(
             title: 'WhereIsFut',
