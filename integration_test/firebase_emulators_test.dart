@@ -104,7 +104,13 @@ Future<void> register(WidgetTester tester, String email, String name) async {
     services.firestore
         .doc('users/${services.auth.currentUser!.uid}')
         .get(const GetOptions(source: Source.server)),
-    throwsA(isA<FirebaseException>()),
+    throwsA(
+      isA<FirebaseException>().having(
+        (error) => error.code,
+        'code',
+        'permission-denied',
+      ),
+    ),
   );
   await verifyEmailInEmulator(services.auth, send: false, refresh: false);
   await tap(tester, 'verify-check');
