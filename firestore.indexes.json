@@ -5,6 +5,26 @@
       "collectionGroup": "media",
       "fieldPath": "jpeg",
       "indexes": []
+    },
+    {
+      "collectionGroup": "matches",
+      "fieldPath": "jogo",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "playerStats",
+      "fieldPath": "xp",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "results",
+      "fieldPath": "antes",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "results",
+      "fieldPath": "depois",
+      "indexes": []
     }
   ]
 }
