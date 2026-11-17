@@ -95,6 +95,14 @@ O rascunho é um arquivo privado por projeto/UID/grupo/partida, com gravações 
 
 A aplicação das cartas é retomável por participante. Uma interrupção não duplica recibos anteriores, mas exige um cliente conectado para concluir os demais. Regras verificam a consistência do relato autorizado; não comprovam a ocorrência física dos lances. Detalhes na [súmula](sumula_partida.md).
 
+## Confirmação de e-mail
+
+Toda leitura/escrita de negócio exige identidade autenticada e `request.auth.token.email_verified == true`. A função compartilhada de autorização nega tanto o valor falso quanto a ausência da claim. A criação/leitura do perfil, avatar e carreira também ficam bloqueadas antes da confirmação. Nome, vínculo e atributos editáveis não podem substituir a claim assinada pelo Authentication.
+
+O app envia o link pelo SDK do Firebase, em português, e limita reenvios na tela a um por minuto. Esse intervalo melhora a experiência; as cotas do Authentication continuam sendo a proteção do serviço contra abuso. Falhas são exibidas sem declarar envio bem-sucedido. Ao retornar ou conferir manualmente, o app recarrega o usuário e força a renovação do token antes de abrir os dados privados. Operações assíncronas conferem o UID e descartam respostas após saída/troca de conta.
+
+Contas anteriores sem confirmação também passam pelo bloqueio. Não se marca automaticamente nenhum e-mail real como confirmado e não se remove dado existente. A mudança requer atualização de aplicativos antigos. O seed pré-confirma somente identidades fictícias no projeto demo; testes de regras cobrem tokens falsos e sem claim mesmo com UID e vínculo legítimos.
+
 ## Sessão, cache e transporte
 
 O SDK Auth mantém a sessão; o app não armazena senhas/tokens manualmente. Persistência em disco do Firestore desativada. Consultas privadas usam servidor; streams incluem alterações de metadados e filtram eventos de cache para impedir a exibição de dados da conta anterior antes da autorização.
@@ -113,7 +121,7 @@ Limites por frequência, quotas de cadastro e proteção contra abuso devem ser 
 
 ## Verificações e pendências
 
-41 testes de regras cobrem acesso anônimo/externo, vínculo inativo, perfil privado, proprietário atômico, falsificação de papel/nota/posição, convites concorrentes, vagas, FIFO, cotas e avatar. A disputa pela última vaga ocorre em três rodadas. A súmula acrescenta snapshots de até 100 jogadores, exclusividade do mesário, assistências, anulação, limite temporal, XP calculado, recibos privados e aplicação única sob concorrência. 41 testes Flutter cobrem os fluxos anteriores, sorteio ótimo, curva de XP, rascunho isolado, recuperação offline, resposta perdida e diálogos encerrados com a sessão.
+43 testes de regras cobrem acesso anônimo/externo, vínculo inativo, perfil privado, proprietário atômico, falsificação de papel/nota/posição, convites concorrentes, vagas, FIFO, cotas e avatar. A disputa pela última vaga ocorre em três rodadas. A súmula acrescenta snapshots de até 100 jogadores, exclusividade do mesário, assistências, anulação, limite temporal, XP calculado, recibos privados e aplicação única sob concorrência. 44 testes Flutter cobrem os fluxos anteriores, sorteio ótimo, curva de XP, rascunho isolado, recuperação offline, resposta perdida e diálogos encerrados com a sessão.
 
 A integração Android passou no API 30. Usa dois SDKs como aparelhos distintos, tanto para promoção observada ao vivo quanto para concorrência real no cliente Flutter. Verifica ainda a negação dos streams antes do ingresso por convite, cadastro com foto, substituição/remoção, compressão nativa e captura PNG da carta. O seletor de imagens é substituído no teste automatizado. Galeria, recorte nativo, salvamento e abertura do seletor de compartilhamento passaram na conferência manual, com imagem fictícia e sem envio. A câmera física não foi validada no AVD sem câmera.
 
@@ -121,10 +129,13 @@ A verificação online no Spark confirmou perfil/foto atômicos e seus bloqueios
 
 No Android API 30, o novo fluxo verificou seis participantes, bloqueio de cancelamento após o início, autoria dos lances, rascunho offline recuperado ao reabrir, sincronização única e recibos aplicados aos seis participantes no encerramento.
 
-Antes do lançamento público: validar App Check em aparelho físico e configurar enforcement após métricas, verificação/recuperação de e-mail, exclusão/exportação, retenção de recibos/dados pessoais, observabilidade e resposta a abuso. A assinatura própria já está configurada; o backup privado precisa ser mantido pelo responsável. Ranking, substituições e offline dos demais módulos exigem novo desenho e provas das regras antes de liberar escritas.
+Antes do lançamento público: validar App Check em aparelho físico e configurar enforcement após métricas, recuperação de senha, exclusão/exportação, retenção de recibos/dados pessoais, observabilidade e resposta a abuso. A assinatura própria já está configurada; o backup privado precisa ser mantido pelo responsável. Ranking, substituições e offline dos demais módulos exigem novo desenho e provas das regras antes de liberar escritas.
 
 ## Referências
 
+- [Gerenciar usuários e verificar e-mail no Flutter](https://firebase.google.com/docs/auth/flutter/manage-users).
+- [Authentication e claims nas regras](https://firebase.google.com/docs/rules/rules-and-auth).
+- [Authentication Emulator e links fictícios](https://firebase.google.com/docs/emulator-suite/connect_auth).
 - [Condições e limites das Security Rules](https://firebase.google.com/docs/firestore/security/rules-conditions).
 - [Transações e operações atômicas](https://firebase.google.com/docs/firestore/manage-data/transactions).
 - [Planos do Firebase](https://firebase.google.com/pricing).
