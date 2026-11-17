@@ -5,10 +5,27 @@ import {initializeTestEnvironment,assertSucceeds,assertFails} from '@firebase/ru
 import {doc,getDoc,getDocs,collection,setDoc,updateDoc,writeBatch,serverTimestamp,Timestamp,Bytes,deleteDoc} from 'firebase/firestore';
 import {profile,group,invite,join,match,change,delta,op,member,matchData} from '../support/spark-client.mjs';
 let env;
-const db=uid=>uid?env.authenticatedContext(uid).firestore():env.unauthenticatedContext().firestore();
+const db=uid=>uid?env.authenticatedContext(uid,{email_verified:true}).firestore():env.unauthenticatedContext().firestore();
 const ref=(d,g,m)=>doc(d,'groups/'+g+'/matches/'+m);
-before(async()=>{env=await initializeTestEnvironment({projectId:'demo-whereisfut',firestore:{host:'127.0.0.1',port:8080,rules:readFileSync('firestore.rules','utf8')}});});
+const endpoint=(process.env.FIRESTORE_EMULATOR_HOST||'127.0.0.1:8080').split(':'),projectId=process.env.FIREBASE_EMULATOR_PROJECT_ID||'demo-whereisfut';
+if(endpoint.length!==2||endpoint[0]!=='127.0.0.1'||!Number.isInteger(Number(endpoint[1]))||Number(endpoint[1])<1||Number(endpoint[1])>65535||!projectId.startsWith('demo-'))throw Error('Use somente emuladores locais em projeto demo.');
+before(async()=>{env=await initializeTestEnvironment({projectId,firestore:{host:endpoint[0],port:Number(endpoint[1]),rules:readFileSync('firestore.rules','utf8')}});});
 after(async()=>env?.cleanup());
+test('bloquear conta sem e-mail confirmado mesmo com perfil e vínculo existentes',async()=>{
+ const u='verificacao-'+op();await profile(db(u),u);const g=await group(db(u),u),h=await invite(db(u),u,g);
+ for(const claims of [{},{email_verified:false}]){
+  const pending=env.authenticatedContext(u,claims).firestore();
+  await assertFails(getDoc(doc(pending,'users/'+u)));
+  await assertFails(getDoc(doc(pending,'groups/'+g)));
+  await assertFails(getDoc(doc(pending,'groups/'+g+'/members/'+u)));
+  await assertFails(getDoc(doc(pending,'invites/'+h)));
+  await assertFails(getDoc(doc(pending,'playerStats/'+u)));
+  await assertFails(updateDoc(doc(pending,'users/'+u),{nome:'Não confirmado',atualizadoEm:serverTimestamp()}));
+  const fresh='novo-'+op();await assertFails(profile(env.authenticatedContext(fresh,claims).firestore(),fresh));
+ }
+ await assertSucceeds(getDoc(doc(db(u),'users/'+u)));
+ await assertSucceeds(getDoc(doc(db(u),'groups/'+g)));
+});
 async function scenario(total=1,keepers=0) {
  const owner='dono-'+op(),a='linha-'+op(),b='linha-'+op(),c='linha-'+op(),k='goleiro-'+op(),k2='goleiro-'+op();
  for(const u of [owner,a,b,c,k,k2]) await profile(db(u),u,[k,k2].includes(u)?'goleiro':'ala');
