@@ -3,12 +3,22 @@ import {initializeTestEnvironment,assertSucceeds,assertFails} from '@firebase/ru
 import {doc,getDoc,getDocs,collection,writeBatch,updateDoc,setDoc,serverTimestamp,Timestamp} from 'firebase/firestore';
 import {profile,group,invite,join,match,change,op} from '../support/spark-client.mjs';
 import {prepare,start,operate,action,mr,dr,pr,lr,sr,rr,initial,apply} from '../support/live-client.mjs';
-let env;const db=u=>u?env.authenticatedContext(u).firestore():env.unauthenticatedContext().firestore();
-before(async()=>{env=await initializeTestEnvironment({projectId:'demo-whereisfut',firestore:{host:'127.0.0.1',port:8080,rules:readFileSync('firestore.rules','utf8')}});});after(async()=>env?.cleanup());
+let env;const db=u=>u?env.authenticatedContext(u,{email_verified:true}).firestore():env.unauthenticatedContext().firestore();
+const endpoint=(process.env.FIRESTORE_EMULATOR_HOST||'127.0.0.1:8080').split(':'),projectId=process.env.FIREBASE_EMULATOR_PROJECT_ID||'demo-whereisfut';
+if(endpoint.length!==2||endpoint[0]!=='127.0.0.1'||!Number.isInteger(Number(endpoint[1]))||Number(endpoint[1])<1||Number(endpoint[1])>65535||!projectId.startsWith('demo-'))throw Error('Use somente emuladores locais em projeto demo.');
+before(async()=>{env=await initializeTestEnvironment({projectId,firestore:{host:endpoint[0],port:Number(endpoint[1]),rules:readFileSync('firestore.rules','utf8')}});});after(async()=>env?.cleanup());
 async function scenario(){const owner='sumula-'+op(),ids=[owner,...Array.from({length:5},()=> 'atleta-'+op())];for(let i=0;i<ids.length;i++)await profile(db(ids[i]),ids[i],i>=4?'goleiro':'ala');const g=await group(db(owner),owner);for(const u of ids.slice(1))await join(db(u),u,await invite(db(owner),owner,g));const m=await match(db(owner),owner,g,6,2);for(const u of ids)await change(db(u),u,g,m);return{owner,ids,g,m,d:db(owner)};}
 async function ready(){const s=await scenario();s.draw=await prepare(s.d,s.owner,s.g,s.m);return s;}
 async function playing(){const s=await ready();await start(s.d,s.owner,s.g,s.m);return s;}
 async function longGame(s){await env.withSecurityRulesDisabled(async c=>updateDoc(mr(c.firestore(),s.g,s.m),{'jogo.iniciadaEm':Timestamp.fromMillis(Date.now()-1200000)}));await operate(s.d,s.owner,s.g,s.m,action('relogio',s.owner,600000,{rodando:true}));}
+
+test('negar acesso e lances do próprio mesário com e-mail não confirmado',async()=>{
+ const s=await playing(),pending=env.authenticatedContext(s.owner,{email_verified:false}).firestore(),p=s.draw.players[0];
+ await assertFails(getDoc(mr(pending,s.g,s.m)));
+ await assertFails(getDoc(pr(pending,s.g,s.m,s.draw.id,p.uid)));
+ await assertFails(operate(pending,s.owner,s.g,s.m,action('gol',s.owner,0,{jogadorUid:p.uid,time:p.time})));
+ assert.equal((await getDoc(mr(s.d,s.g,s.m))).data().jogo.placarA,0);
+});
 
 test('sortear iniciar registrar gol assistência defesa desfazer e evoluir uma vez',async()=>{
  const s=await playing(),[a,b,c]=s.draw.players.filter(p=>p.time==='A'),scorer=a.uid,assistor=b.uid;
