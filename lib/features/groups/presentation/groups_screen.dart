@@ -80,7 +80,11 @@ class _GroupsScreenState extends ConsumerState<GroupsScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final profile = ref.watch(profileProvider(uid)).asData?.value;
+    final savedProfile = ref.watch(profileProvider(uid)).asData?.value;
+    final career = ref.watch(careerProvider(uid)).asData?.value;
+    final profile = career == null
+        ? savedProfile
+        : savedProfile?.withAttributes(career.attributes);
     final groups = ref.watch(myGroupsProvider(uid));
     return Scaffold(
       appBar: AppBar(
