@@ -19,19 +19,22 @@ Não há Admin SDK nem credencial privilegiada no app, e não há serviço próp
 
 | Recurso | Leitura | Escrita |
 | --- | --- | --- |
-| Perfil privado/carta | Apenas titular, GET | Titular; atributos iniciais protegidos e vínculos validados |
+| Perfil privado | Apenas titular, GET | Titular; atributos iniciais protegidos e vínculos validados |
 | Foto privada | Apenas titular, GET; listagem proibida | Titular, JPEG limitado a 64 KiB; substituição/exclusão permitidas |
 | Grupo | Integrante ativo | Criação atômica com proprietário; edição/exclusão bloqueadas |
-| Vínculo | Próprio GET ou integrantes ativos do grupo | Criação vinculada ao grupo/convite; titular só sincroniza nome/foto com perfil |
+| Vínculo | Próprio GET ou integrantes ativos do grupo | Criação vinculada ao grupo/convite; titular sincroniza nome/foto; responsável calibra `forcaSorteio` |
 | Estado privado de convite | Responsáveis ativos | Troca validada com revogação do anterior |
 | Convite por hash | GET autenticado por capacidade conhecida; listagem proibida | Emissão/revogação por responsável ou consumo atômico com novo vínculo |
-| Partida/elenco | Integrantes ativos | Criação por responsável; somente transições de presença previstas |
+| Partida/elenco | Integrantes ativos | Criação por responsável; presença validada, publicação de sorteio e ciclo de vida/súmula próprios |
 | Recibo de presença | Próprio autor com vínculo ativo; listagem proibida | Criação junto da transição; atualização/exclusão proibidas |
 | Recibo de criação | Titular | Criação junto do grupo/partida; imutável |
-| Estatísticas futuras | Integrantes ativos | Bloqueada |
+| XP e totais competitivos | GET autenticado por UID conhecido; listagem proibida | Inicialização própria em 60 ou aplicação validada de súmula |
+| Recibo de evolução | Titular ou integrantes do grupo envolvido | Criação recíproca com carreira/marcador; imutável |
+| Sorteio e snapshots | Integrantes ativos | Preparação por responsável, com valores canônicos e versão do elenco |
+| Operações da súmula | Integrantes ativos | Mesário responsável ativo; autoria, placar, contadores e anulações validados |
 | Demais caminhos | Bloqueada | Bloqueada |
 
-Conhecer o ID de um grupo não concede acesso. `groupIds` no perfil é descoberta, não autoridade. O vínculo canônico deve existir e estar ativo. Papéis, notas e posição oficial não podem ser alterados nesta etapa, nem pelo proprietário. Gestão futura exige regras específicas.
+Conhecer o ID de um grupo não concede acesso. `groupIds` no perfil é descoberta, não autoridade. O vínculo canônico deve existir e estar ativo. Papéis, `notaHabilidade` legada e posição oficial não podem ser alterados nesta etapa, nem pelo proprietário. O campo separado `forcaSorteio` pode ser calibrado pelo responsável entre 50 e 99, sem alterar atributos da carta. Gestão futura exige regras específicas.
 
 ## Proteção das vagas e da fila
 
@@ -43,7 +46,7 @@ O elenco fica no mesmo documento da partida: quatro listas ordenadas e um mapa U
 - Cancelamento remove apenas o autor e promove exatamente a cabeça ativa da mesma categoria, atomicamente. O cliente não pode omitir a promoção ou escolher outra pessoa.
 - Promoção administrativa exige papel, vaga livre e cabeça ativa. O avanço de manutenção segue os mesmos critérios e pode ser solicitado por um integrante ativo.
 - Limpeza remove exatamente uma inscrição comprovadamente inativa/ausente. Não permite apagar alguém ativo.
-- A partida deve continuar aberta. Estado, capacidade, data e demais metadados ficam imutáveis.
+- Uma operação de presença exige partida aberta e não altera estado, capacidade ou data. Início/finalização possuem regras específicas.
 - Contadores precisam ser inteiros e iguais ao tamanho das listas; cotas nunca podem ser excedidas. O máximo é 100 vagas e 200 inscrições ativas.
 
 A limpeza de vários inativos acontece em commits separados. Se interrompida, pode deixar vagas livres temporárias, mas preserva capacidade e ordem. Sem um cliente conectado, não há manutenção autônoma. A remoção de integrantes ainda não tem interface.
@@ -68,7 +71,7 @@ O horário de criação vem do servidor. Validade de 24 horas verificada contra 
 
 ## Fotos e cartas no Spark
 
-A carta usa o UID do perfil e não expõe outro perfil privado. Os seis atributos devem começar em 60 e permanecem iguais durante edições; as regras impedem gravar atributos elevados, Overall/tier arbitrários ou progressão. Perfis anteriores sem atributos mantêm leitura compatível. Súmula/ranking continuam sem autorização de escrita.
+A carta usa o UID do perfil e não expõe outro perfil privado. Os seis atributos devem começar em 60 e permanecem iguais durante edições; as regras impedem alterar atributos legados ou gravar Overall/tier arbitrários. A carta atual deriva seus valores do XP competitivo, com transições de evolução validadas. Perfis anteriores mantêm leitura compatível; ranking continua sem autorização de escrita.
 
 `users/{uid}/media/avatar` permite somente ao titular ler, gravar e excluir. A foto não é pública nem compartilhada automaticamente com integrantes de grupo. Os campos são limitados a Blob JPEG, MIME, largura/altura e timestamp de servidor; até 65.536 bytes. As regras conferem o prefixo JPEG e as dimensões declaradas; não decodificam pixels. O cliente inspeciona dimensões codificadas antes da renderização e usa silhueta se inválidas. O campo binário tem isenção de indexação.
 
@@ -77,6 +80,20 @@ Perfil e foto são gravados no mesmo commit. Recorte e reencodificação 512 × 
 O contexto de recuperação do seletor guarda UID/projeto em arquivo privado. Uma imagem recuperada só é oferecida à mesma conta/ambiente para revisão e nunca é enviada automaticamente. Ao trocar/remover uma foto, a interface descarta resultados de validação anteriores; logout descarta as rotas e os providers associados ao UID, além dos avisos da sessão anterior.
 
 Compartilhar PNG é uma ação explícita: abre o seletor nativo e não envia mensagens automaticamente. Somente nome de exibição, posição, atributos e imagem da carta entram no arquivo. Cópias exportadas podem permanecer no cache do sistema ou fora do app após excluir a foto privada.
+
+## Sorteio, súmula e XP
+
+O sorteio registra por jogador a posição canônica, a força e os atributos derivados do XP vigente. Cada inclusão tem reciprocidade com a preparação; publicar exige o conjunto exato da versão do elenco e quantidades equilibradas de jogadores/goleiros. A otimização da força total é calculada no cliente. As regras validam origem, integridade e cobertura dos snapshots, sem alegar executar a busca combinatória.
+
+Início grava mesário e horário do servidor, fecha a presença e fixa os times. Somente esse mesário, enquanto responsável ativo, pode registrar eventos e controlar o relógio. Os lances são operações com ID estável, versão e timestamps; partida, contadores e operação precisam mudar juntos. Assistências se vinculam a gols de outro jogador do time. Anulação é restrita ao último lance ativo e preserva o histórico.
+
+A duração declarada é limitada pelo tempo desde o início no servidor. Partidas menores que dez minutos não concedem XP. A finalização congela os lances. Cada resultado atualiza carreira, recibo e marcador na partida atomicamente; o servidor confere os ganhos da tabela, o teto de XP, os tipos numéricos e o processamento único por UID/partida.
+
+`playerStats/{uid}` permite GET autenticado por UID conhecido, sem listagem. Contém somente XP, totais competitivos, versão, timestamp e ID opaco; não expõe nome, e-mail, avatar ou grupo. Os detalhes de origem ficam em recibos privados para o titular ou integrantes do grupo. Os atributos não são duplicados como valores oficiais editáveis.
+
+O rascunho é um arquivo privado por projeto/UID/grupo/partida, com gravações serializadas, contexto validado e limite de 2 MiB. Logout descarta o controlador e interrompe novos envios; operações conferem o UID autenticado. O backup Android foi desabilitado. Lances pendentes são preservados após falha; descartá-los exige confirmação na interface.
+
+A aplicação das cartas é retomável por participante. Uma interrupção não duplica recibos anteriores, mas exige um cliente conectado para concluir os demais. Regras verificam a consistência do relato autorizado; não comprovam a ocorrência física dos lances. Detalhes na [súmula](sumula_partida.md).
 
 ## Sessão, cache e transporte
 
@@ -96,13 +113,15 @@ Limites por frequência, quotas de cadastro e proteção contra abuso devem ser 
 
 ## Verificações e pendências
 
-28 testes de regras cobrem acesso anônimo/externo, vínculo inativo, perfil privado, proprietário atômico, falsificação de papel/nota/posição, convites de uso único e concorrentes, validade, capacidade, ordem, FIFO, reciprocidade dos recibos, partidas fechadas e limites de 50 grupos/200 inscrições. A disputa simultânea pela última vaga ocorre em três rodadas. 21 testes Flutter cobrem sessão, formulários, streams, fuso, repetição após falha, tiers e edição/recuperação de foto. Os testes de regras também cobrem isolamento e limites do avatar e atributos forjados.
+40 testes de regras cobrem acesso anônimo/externo, vínculo inativo, perfil privado, proprietário atômico, falsificação de papel/nota/posição, convites concorrentes, vagas, FIFO, cotas e avatar. A disputa pela última vaga ocorre em três rodadas. A súmula acrescenta snapshots de até 100 jogadores, exclusividade do mesário, assistências, anulação, limite temporal, XP calculado, recibos privados e aplicação única sob concorrência. 40 testes Flutter cobrem os fluxos anteriores, sorteio ótimo, curva de XP, rascunho isolado, recuperação offline, resposta perdida e diálogos encerrados com a sessão.
 
 A integração Android passou no API 30. Usa dois SDKs como aparelhos distintos, tanto para promoção observada ao vivo quanto para concorrência real no cliente Flutter. Verifica ainda a negação dos streams antes do ingresso por convite, cadastro com foto, substituição/remoção, compressão nativa e captura PNG da carta. O seletor de imagens é substituído no teste automatizado. Galeria, recorte nativo, salvamento e abertura do seletor de compartilhamento passaram na conferência manual, com imagem fictícia e sem envio. A câmera física não foi validada no AVD sem câmera.
 
-A verificação online no Spark confirmou gravação atômica de perfil/foto, leitura própria, negação de leitura anônima e bloqueio de atributos elevados. A conta temporária e seus documentos foram removidos; nenhum dado existente foi alterado. O faturamento estava desabilitado.
+A verificação online no Spark confirmou perfil/foto atômicos e seus bloqueios. Também confirmou sorteio, início, gol sem duplicação, encerramento e aplicação única dos resultados; controle por participante e XP forjado foram negados. As contas temporárias e seus documentos foram removidos; nenhum dado existente foi alterado. O faturamento estava desabilitado.
 
-Antes de usuários reais: configurar enforcement de App Check após métricas, assinatura, verificação/recuperação de e-mail, exclusão/exportação, retenção de recibos/dados pessoais, observabilidade e resposta a abuso. Sorteio, súmula, ranking e offline exigem novo desenho e provas das regras antes de liberar escritas.
+No Android API 30, o novo fluxo verificou seis participantes, bloqueio de cancelamento após o início, autoria dos lances, rascunho offline recuperado ao reabrir, sincronização única e recibos aplicados aos seis participantes no encerramento.
+
+Antes de usuários reais: configurar enforcement de App Check após métricas, assinatura, verificação/recuperação de e-mail, exclusão/exportação, retenção de recibos/dados pessoais, observabilidade e resposta a abuso. Ranking, substituições e offline dos demais módulos exigem novo desenho e provas das regras antes de liberar escritas.
 
 ## Referências
 
