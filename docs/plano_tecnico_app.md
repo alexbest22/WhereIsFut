@@ -6,9 +6,9 @@ Aplicativo Flutter para organizar grupos de futebol e futsal. Esta revisão subs
 
 ## Entregas atuais e futuras
 
-Implementado: login/cadastro por e-mail, perfil privado com foto, carta pessoal, criação de grupo com proprietário, integrantes, convite de uso único, criação de partida, confirmação, espera por categoria, cancelamento e promoção FIFO.
+Implementado: login/cadastro por e-mail, perfil privado com foto, carta pessoal, criação de grupo com proprietário, integrantes, convite de uso único, criação de partida, confirmação, espera por categoria, cancelamento, promoção FIFO, sorteio balanceado, início/pausa/finalização, súmula ao vivo, rascunho offline e evolução das cartas.
 
-Planejado: gestão de papéis/remoção, edição de capacidade, início/finalização, sorteio de equipes, súmula, ranking, notificações, exclusão/exportação e sincronização offline. Essas operações continuam bloqueadas nas regras. Não existe backend agendado no Spark.
+Planejado: gestão de papéis/remoção, edição de capacidade, ranking, notificações, exclusão/exportação e sincronização offline de outros módulos. Essas operações continuam bloqueadas nas regras. Não existe backend agendado no Spark.
 
 ## Camadas e ambientes
 
@@ -26,7 +26,7 @@ O build online recebe as opções por `config/firebase.online.json`. A configura
 ## Modelo de dados
 
 ```text
-users/{uid}                         perfil privado, atributos, groupIds e ultimoGrupo
+users/{uid}                         perfil privado, atributos legados e grupos
   media/avatar                      JPEG privado 512 × 512, até 64 KiB
   operations/{id}                   recibos imutáveis de criação
 groups/{groupId}                   configuração imutável, ownerUid, schemaVersion:2
@@ -34,10 +34,15 @@ groups/{groupId}                   configuração imutável, ownerUid, schemaVer
   private/inviteState               hash do convite atual, restrito aos responsáveis
   matches/{matchId}                  configuração e estado completo do elenco
     operations/{uid_operationId}    recibos imutáveis de presença
+playerStats/{uid}                  XP e totais competitivos sem identidade/grupo
+  results/{proofId}                 recibos privados de evolução
+.../matches/{matchId}/lineups/{id}   preparação e publicação do sorteio
+  players/{uid}                     snapshot de jogadores e contadores
+.../matches/{matchId}/liveOperations/{id}  histórico da súmula
 invites/{hash}                    capacidade imprevisível de ingresso
 ```
 
-Não há mais subcoleção ativa `attendance` nem índice `users/{uid}/groups`. Estatísticas futuras continuam sem permissão de escrita.
+Não há mais subcoleção ativa `attendance` nem índice `users/{uid}/groups`. As estatísticas competitivas só mudam pela aplicação validada de uma súmula finalizada.
 
 ### Perfil e grupos
 
@@ -53,11 +58,11 @@ Fusos aceitos nesta etapa: America/Bahia, America/Sao_Paulo, America/Manaus, Ame
 
 ### Carta e foto do perfil
 
-Cada UID possui uma carta derivada do perfil. Os seis atributos começam em 60 e são imutáveis para o titular nas regras atuais; o Overall é ponderado pela posição preferida e o tier é derivado (Bronze 50–64, Prata 65–79, Gold 80–89 e Especial 90–99). Perfis antigos recebem os valores iniciais como fallback e os persistem ao salvar. Não se alteram notas ou posições oficiais do grupo.
+Cada UID possui uma carta com nome/foto do perfil privado e atributos derivados do XP canônico de `playerStats`. Os seis atributos começam em 60 e não são editáveis pelo titular; o Overall é ponderado pela posição preferida e o tier é derivado (Bronze 50–64, Prata 65–79, Gold 80–89 e Especial 90–99). Perfis antigos recebem os valores iniciais como fallback e os persistem ao salvar. Não se alteram notas ou posições oficiais do grupo.
 
 A foto compacta fica em `users/{uid}/media/avatar`, separada do perfil e sem indexação binária. Somente o titular lê e escreve. O fluxo câmera/galeria → recorte 1:1 → JPEG 512 × 512 sem EXIF limita a 64 KiB e mantém o Spark. Foto e edição de perfil são atômicas. A prévia não é enviada antes de salvar, e uma recuperação Android verifica UID/projeto antes de permitir revisão.
 
-A carta pode ser exportada para PNG por escolha explícita do usuário. O cálculo puro de progressão existe, mas sua persistência segue bloqueada até haver súmula e finalização validadas. Detalhes no [design system](design_system_e_sistema_de_cartas.md).
+A carta pode ser exportada para PNG por escolha explícita do usuário. A progressão usa a súmula finalizada, com recibo único por jogador/partida e custos crescentes de XP por atributo. Detalhes no [design system](design_system_e_sistema_de_cartas.md).
 
 ### Convites
 
@@ -101,6 +106,20 @@ Transações do SDK são usadas para a disputa por uma única vaga. Se a valida�
 
 Confirmação é online e não usa atualização otimista. Sem conexão, não se exibe uma intenção pendente como vaga confirmada.
 
+## Sorteio, partida ao vivo e evolução
+
+O responsável publica times com força total equilibrada, usando Overall ou ajuste de nível do grupo. O algoritmo encontra o mínimo global da diferença de força total sob limites de tamanho e goleiros; posições e atributos servem ao desempate. A preparação valida snapshots individualmente, e a publicação exige cobertura completa da versão do elenco.
+
+Iniciar fecha os times e a presença e grava mesário/horário no servidor. Gol, assistência, defesa e anulação mantêm placar, contadores e histórico coerentes. Assistência exige gol válido de outro jogador do time. Finalizar congela a súmula; depois disso não se alteram lances.
+
+O cronômetro usa tempo monotônico no aparelho do mesário, com reconstrução UTC ao reabrir. O rascunho próprio da súmula é persistido em arquivo privado por projeto/UID/grupo/partida. Firestore continua sem persistência geral; encerramento e aplicação oficial exigem conexão.
+
+A carreira competitiva guarda XP, totais, versão e um identificador opaco, com GET autenticado por UID conhecido e sem listagem. Não guarda nome, foto ou grupo. A origem e o antes/depois ficam em recibos consultáveis pelo titular ou pelo grupo envolvido. Perfil e avatar mantêm acesso privado.
+
+Cada aplicação atualiza carreira, recibo e marcador da partida na mesma transação. As regras derivam o XP esperado da súmula congelada e impedem duplicação. O mesário processa todos os participantes, com retomada após falha; o próprio participante também pode aplicar um resultado pendente. Não há processamento autônomo no Spark.
+
+Atributos permanecem entre 50 e 99. Ganho máximo de 4 XP por atributo/partida; custo por ponto de 4/8/16/32 conforme a faixa do atributo. Jogos abaixo de dez minutos não concedem XP. Tabela e limites na [especificação da súmula](sumula_partida.md).
+
 ## Migração
 
 O esquema 2 quebra o formato das presenças da base anterior. As Functions e seus testes foram removidos, e o deploy contém somente regras/índices Firestore. O projeto online recém-criado começa vazio.
@@ -109,18 +128,20 @@ O seed recria somente os registros fictícios conhecidos. Dados locais criados m
 
 ## Verificações
 
-28 testes de regras cobrem operações legítimas e ataques, incluindo três rodadas de disputa pela última vaga, concorrência no convite, adulteração de autor/ordem/capacidade/recibo, fila, inativos, cotas e 50 vínculos. 21 testes Flutter verificam sessão, formulários, atualizações por stream, retries, fuso, tiers e o fluxo de foto. As regras também verificam atributos iniciais/imutáveis, isolamento e tamanho/formato do avatar.
+40 testes de regras cobrem operações legítimas e ataques: vagas e convites concorrentes, FIFO, cotas, avatar, snapshots, mesário, lances, limite temporal, XP derivado e recibos privados/idempotentes. 40 testes Flutter verificam sessão, formulários, streams, fuso, foto, sorteio comparado à busca exaustiva, 100 jogadores, curva de XP, relógio, recuperação offline e encerramento dos diálogos privados ao sair.
 
 O teste Android usa dois SDKs Authentication/Firestore como dois aparelhos, percorre o fluxo pela interface e disputa a última vaga. O fluxo passou no Android 11/API 30, com isolamento entre contas, promoção observada ao vivo e disputa concorrente pela última vaga, além de cadastro com foto, substituição/remoção, compressão nativa e captura PNG. O seletor é substituído no teste automatizado. A galeria e o recorte nativos, o salvamento e o seletor de compartilhamento também foram conferidos no aplicativo normal com imagem fictícia, sem envio externo. A câmera física não foi validada no AVD sem câmera.
 
-No projeto online `where-is-fut`, perfil e foto foram gravados atomicamente em uma conta temporária. Leitura própria passou; acesso anônimo e elevação de atributos foram negados. Os dados e a conta de teste foram removidos. O faturamento continuou desabilitado, com regras e índice publicados.
+No projeto online `where-is-fut`, passaram perfil/foto atômicos, sorteio, início, gol idempotente, encerramento e aplicação única dos resultados. Acesso privado indevido, controle por participante e elevação direta de XP foram negados. Contas e documentos temporários foram removidos. O faturamento continuou desabilitado, com regras e isenções de índice publicadas.
+
+A integração da súmula também passou no Android API 30 com seis contas fictícias, sorteio 3 × 3, lances, pausa/retomada, recuperação do rascunho offline, sincronização única, encerramento e consulta por outro participante.
 
 ## Próximas etapas
 
 1. Validar o piloto online e configurar App Check, assinatura e observabilidade de cotas.
 2. Projetar gestão de integrantes sem quebrar as invariantes de filas.
-3. Implementar e testar prévia/publicação de equipes com versão de elenco.
-4. Definir súmula, reconciliação offline e ranking antes de escolher suas transações/regras. Não transferir algoritmos arbitrários ao cliente sem validação equivalente.
+3. Evoluir gestão de períodos e substituições preservando os snapshots da súmula.
+4. Definir ranking e reconciliação offline para os demais módulos antes de escolher suas transações/regras. Não transferir algoritmos arbitrários ao cliente sem validação equivalente.
 
 ## Referências
 
