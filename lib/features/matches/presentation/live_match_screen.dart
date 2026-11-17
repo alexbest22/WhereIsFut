@@ -126,7 +126,7 @@ class _LiveMatchScreenState extends ConsumerState<LiveMatchScreen>
         builder: (ctx) => AlertDialog(
           title: const Text('Encerrar Fut?'),
           content: Text(
-            'Placar: ${c.score('A')} × ${c.score('B')}. Os lances serão sincronizados e a súmula ficará fechada. Partidas com menos de 10 minutos ficam no histórico sem evolução.',
+            'Placar: ${c.score('A')} × ${c.score('B')}. Os lances serão sincronizados e as estatísticas de todos os participantes serão contabilizadas. A súmula ficará fechada. Com menos de 10 minutos, os atributos não recebem XP.',
           ),
           actions: [
             TextButton(
@@ -370,7 +370,7 @@ class _LiveMatchScreenState extends ConsumerState<LiveMatchScreen>
         ),
         if (c.state!.elapsedMs < 600000)
           const Text(
-            'Menos de 10 minutos: súmula registrada sem concessão de XP.',
+            'As estatísticas contam em qualquer duração. Menos de 10 minutos não concede XP aos atributos.',
           ),
         if (c.canApplyAll && c.state!.applied.length < c.players.length)
           FilledButton(
