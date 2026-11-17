@@ -22,6 +22,9 @@ import 'package:where_is_fut/features/matches/domain/match_repository.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
+
+import 'support/verify_email.dart';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:where_is_fut/app.dart';
 import 'package:where_is_fut/core/config/emulator_config.dart';
@@ -51,6 +54,7 @@ Future<void> settle(WidgetTester tester) => tester.pumpAndSettle(
 Future<void> tap(WidgetTester tester, String key) async {
   final finder = find.byKey(Key(key));
   await tester.ensureVisible(finder);
+  await tester.pump();
   await tester.tap(finder);
   await settle(tester);
 }
@@ -82,6 +86,28 @@ Future<void> register(WidgetTester tester, String email, String name) async {
     'SomenteAndroid#2026',
   );
   await tap(tester, 'auth-submit');
+  await waitFor(tester, find.byKey(const Key('verify-check')));
+  await waitFor(tester, find.textContaining('Enviamos um link'));
+  expect(
+    tester
+        .widget<OutlinedButton>(find.byKey(const Key('verify-resend')))
+        .onPressed,
+    isNull,
+  );
+  await tap(tester, 'verify-check');
+  expect(find.byKey(const Key('verify-notice')), findsOneWidget);
+  final container = ProviderScope.containerOf(
+    tester.element(find.byType(WhereIsFutApp)),
+  );
+  final services = container.read(firebaseServicesProvider);
+  await expectLater(
+    services.firestore
+        .doc('users/${services.auth.currentUser!.uid}')
+        .get(const GetOptions(source: Source.server)),
+    throwsA(isA<FirebaseException>()),
+  );
+  await verifyEmailInEmulator(services.auth, send: false, refresh: false);
+  await tap(tester, 'verify-check');
   await waitFor(tester, find.byKey(const Key('profile-name')));
   expect(find.text('Complete seu perfil'), findsOneWidget);
   await tester.enterText(find.byKey(const Key('profile-name')), name);
