@@ -1,5 +1,6 @@
 import '../../auth/data/avatar_picker.dart';
 import '../../cards/presentation/my_card_screen.dart';
+import '../../statistics/presentation/statistics_screen.dart';
 import '../../../core/widgets/player_card_widget.dart';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -178,6 +179,15 @@ class _GroupsScreenState extends ConsumerState<GroupsScreen> {
                   ),
                 ),
               const SizedBox(height: 24),
+              OutlinedButton.icon(
+                key: const Key('statistics-open'),
+                onPressed: () => Navigator.of(context).push<void>(
+                  MaterialPageRoute(builder: (_) => StatisticsScreen(uid: uid)),
+                ),
+                icon: const Icon(Icons.bar_chart),
+                label: const Text('Estatísticas e histórico'),
+              ),
+              const SizedBox(height: 16),
               FilledButton.icon(
                 key: const Key('groups-create'),
                 onPressed: () =>
