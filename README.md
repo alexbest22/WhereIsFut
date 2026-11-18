@@ -186,7 +186,7 @@ npm run test:backend
 Se a suíte local já estiver aberta, reutilize-a:
 
 ```powershell
-node --test --test-concurrency=1 tests/security/spark.test.mjs tests/security/live.test.mjs
+node --test --test-concurrency=1 tests/security/spark.test.mjs tests/security/live.test.mjs tests/security/statistics.test.mjs
 flutter analyze
 flutter test
 flutter test integration_test/firebase_emulators_test.dart -d emulator-5554
@@ -194,6 +194,10 @@ flutter test integration_test/live_match_test.dart -d emulator-5554
 ```
 
 A validação de confirmação de e-mail acrescenta bloqueios para tokens sem confirmação e testes de envio, reenvio, retorno ao aplicativo e troca de conta. A cobertura inclui isolamento de fotos, concorrência de vagas/convites, FIFO, sorteio ótimo, XP, autorização da súmula, recibos, recuperação offline e fechamento dos diálogos ao sair da sessão.
+
+Na implementação inicial do painel de estatísticas e histórico, passaram 56 testes Flutter e 47 testes de regras nos emuladores locais. A nova cobertura verifica desempenho e XP por partida, paginação com datas empatadas, restrição da listagem ao titular, falhas de carregamento e troca de conta durante consulta pendente. A cobertura offline permanece nas suítes existentes.
+
+A conferência visual posterior passou no aplicativo normal em Android API 30, com Firebase local: estado vazio, totais, histórico em páginas de 20 + 3 registros, falha de conexão e recuperação, atualização manual, súmula, acesso pela carta, texto ampliado e troca de conta. A pluralização do histórico foi corrigida e conferida em tela; a análise estática e os 12 testes do módulo passaram novamente. Evidências e limites estão no [relatório do painel](docs/teste_painel_estatisticas.md). Os arquivos existentes de `integration_test` não foram reexecutados nessa conferência.
 
 A integração Android API 30 passou com cadastro e edição/remoção de foto, compressão nativa, carta e captura PNG, duas contas, grupo/convite, bloqueio antes do ingresso, promoção ao vivo e disputa pela última vaga. O teste automatizado substitui o seletor de imagens. Separadamente, galeria, recorte quadrado, salvamento, foto na carta e abertura do seletor de compartilhamento foram conferidos no aplicativo normal, com imagem fictícia e sem envio. A câmera física não foi validada neste AVD, configurado sem câmera.
 
