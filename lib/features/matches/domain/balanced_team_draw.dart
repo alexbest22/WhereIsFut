@@ -3,15 +3,70 @@ import 'dart:typed_data';
 
 import 'live_match_models.dart';
 
-/// Encontra o ótimo global da diferença de força total, respeitando tamanhos
+/// Encontra o ótimo global da diferença de força total para 2 equipes e
+/// distribuição balanceada multi-equipes (2 a 10 times), respeitando tamanhos
 /// e quantidade de goleiros. Empates usam posição, atributos e uma semente.
 abstract final class BalancedTeamDraw {
-  static List<TeamPlayer> split(List<TeamPlayer> input, {required int seed}) {
+  static const List<String> teamLabels = [
+    'A',
+    'B',
+    'C',
+    'D',
+    'E',
+    'F',
+    'G',
+    'H',
+    'I',
+    'J',
+  ];
+
+  static int resolveTeamCount(
+    int playerCount, {
+    int teamCount = 2,
+    int? playersPerTeam,
+  }) {
+    if (playersPerTeam != null) {
+      if (playersPerTeam < 1 || playersPerTeam > 50) {
+        throw ArgumentError('Escolha entre 1 e 50 jogadores por time.');
+      }
+      final maxTeams = min(teamLabels.length, max(2, playerCount));
+      return ((playerCount + playersPerTeam - 1) ~/ playersPerTeam).clamp(
+        2,
+        maxTeams,
+      );
+    }
+    if (teamCount < 2 || teamCount > teamLabels.length) {
+      throw ArgumentError(
+        'Escolha entre 2 e ${teamLabels.length} equipes para o sorteio.',
+      );
+    }
+    return teamCount;
+  }
+
+  static List<TeamPlayer> split(
+    List<TeamPlayer> input, {
+    required int seed,
+    int teamCount = 2,
+    int? playersPerTeam,
+  }) {
+    final effectiveTeams = resolveTeamCount(
+      input.length,
+      teamCount: teamCount,
+      playersPerTeam: playersPerTeam,
+    );
     if (input.length < 2 ||
         input.length > 100 ||
+        input.length < effectiveTeams ||
         input.map((p) => p.uid).toSet().length != input.length ||
         input.any((p) => p.strength < 50 || p.strength > 99)) {
-      throw ArgumentError('Confirme entre 2 e 100 jogadores distintos.');
+      throw ArgumentError(
+        effectiveTeams > 2
+            ? 'Confirme pelo menos $effectiveTeams jogadores distintos (até 100).'
+            : 'Confirme entre 2 e 100 jogadores distintos.',
+      );
+    }
+    if (effectiveTeams > 2) {
+      return _splitMulti(input, seed: seed, teamCount: effectiveTeams);
     }
     final random = Random(seed),
         players = List<TeamPlayer>.of(input)
@@ -99,15 +154,154 @@ abstract final class BalancedTeamDraw {
     if (random.nextBool()) {
       best = best!.map((p) => p.assigned(p.team == 'A' ? 'B' : 'A')).toList();
     }
-    best!.sort((a, b) {
-      final team = a.team.compareTo(b.team);
-      if (team != 0) return team;
-      final role = ['goleiro', 'fixo', 'ala', 'pivo']
-          .indexOf(a.position)
-          .compareTo(['goleiro', 'fixo', 'ala', 'pivo'].indexOf(b.position));
-      return role != 0 ? role : b.strength.compareTo(a.strength);
-    });
+    best!.sort(_compareAssigned);
     return List.unmodifiable(best);
+  }
+
+  static List<TeamPlayer> _splitMulti(
+    List<TeamPlayer> input, {
+    required int seed,
+    required int teamCount,
+  }) {
+    final random = Random(seed);
+    final players = List<TeamPlayer>.of(input)
+      ..sort((a, b) => a.uid.compareTo(b.uid));
+    players.shuffle(random);
+
+    final keepers = players.where((p) => p.keeper).toList()
+      ..sort((a, b) => b.strength.compareTo(a.strength));
+    final line = players.where((p) => !p.keeper).toList()
+      ..sort((a, b) => b.strength.compareTo(a.strength));
+
+    final gBase = keepers.length ~/ teamCount,
+        gRem = keepers.length % teamCount,
+        lBase = line.length ~/ teamCount,
+        lRem = line.length % teamCount;
+
+    final keeperCap = List<int>.generate(
+      teamCount,
+      (t) => gBase + (t < gRem ? 1 : 0),
+    );
+    final lineCap = List<int>.generate(
+      teamCount,
+      (t) => lBase + (t >= teamCount - lRem ? 1 : 0),
+    );
+
+    final teamKeepers = List<int>.filled(teamCount, 0);
+    final teamLine = List<int>.filled(teamCount, 0);
+    final teamStrength = List<int>.filled(teamCount, 0);
+    final labels = teamLabels.sublist(0, teamCount);
+    final assigned = <TeamPlayer>[];
+
+    for (final k in keepers) {
+      var bestTeam = -1;
+      for (var t = 0; t < teamCount; t++) {
+        if (teamKeepers[t] >= keeperCap[t]) continue;
+        if (bestTeam == -1 ||
+            teamStrength[t] < teamStrength[bestTeam] ||
+            (teamStrength[t] == teamStrength[bestTeam] &&
+                teamKeepers[t] < teamKeepers[bestTeam])) {
+          bestTeam = t;
+        }
+      }
+      teamKeepers[bestTeam]++;
+      teamStrength[bestTeam] += k.strength;
+      assigned.add(k.assigned(labels[bestTeam]));
+    }
+
+    for (final l in line) {
+      var bestTeam = -1;
+      for (var t = 0; t < teamCount; t++) {
+        if (teamLine[t] >= lineCap[t]) continue;
+        final sizeT = teamKeepers[t] + teamLine[t];
+        final sizeBest =
+            bestTeam == -1 ? 0 : teamKeepers[bestTeam] + teamLine[bestTeam];
+        if (bestTeam == -1 ||
+            teamStrength[t] < teamStrength[bestTeam] ||
+            (teamStrength[t] == teamStrength[bestTeam] && sizeT < sizeBest)) {
+          bestTeam = t;
+        }
+      }
+      teamLine[bestTeam]++;
+      teamStrength[bestTeam] += l.strength;
+      assigned.add(l.assigned(labels[bestTeam]));
+    }
+
+    var best = assigned;
+    var bestScore = _scoreMulti(best, labels);
+
+    for (var pass = 0; pass < 80; pass++) {
+      List<TeamPlayer>? improved;
+      var score = bestScore;
+
+      // 1-for-1 swaps between players of the same category (keeper vs line)
+      for (var i = 0; i < best.length; i++) {
+        for (var j = i + 1; j < best.length; j++) {
+          final a = best[i], b = best[j];
+          if (a.team == b.team || a.keeper != b.keeper) continue;
+          final proposal = List<TeamPlayer>.of(best);
+          proposal[i] = a.assigned(b.team);
+          proposal[j] = b.assigned(a.team);
+          final value = _scoreMulti(proposal, labels);
+          if (_less(value, score)) {
+            improved = proposal;
+            score = value;
+          }
+        }
+      }
+
+      // Single-player transfers between teams with 1-player capacity difference
+      if (improved == null) {
+        final counts = {
+          for (final id in labels)
+            id: (
+              total: best.where((p) => p.team == id).length,
+              keepers: best.where((p) => p.team == id && p.keeper).length,
+              line: best.where((p) => p.team == id && !p.keeper).length,
+            ),
+        };
+        for (var i = 0; i < best.length; i++) {
+          final p = best[i];
+          final from = counts[p.team]!;
+          for (final targetTeam in labels) {
+            if (targetTeam == p.team) continue;
+            final to = counts[targetTeam]!;
+            final canMove = p.keeper
+                ? (from.keepers > to.keepers && from.total > to.total)
+                : (from.line > to.line && from.total > to.total);
+            if (!canMove) continue;
+            final proposal = List<TeamPlayer>.of(best);
+            proposal[i] = p.assigned(targetTeam);
+            final value = _scoreMulti(proposal, labels);
+            if (_less(value, score)) {
+              improved = proposal;
+              score = value;
+            }
+          }
+        }
+      }
+
+      if (improved == null) break;
+      best = improved;
+      bestScore = score;
+    }
+
+    final shuffledLabels = List<String>.of(labels)..shuffle(random);
+    final labelMap = {
+      for (var i = 0; i < labels.length; i++) labels[i]: shuffledLabels[i],
+    };
+    best = best.map((p) => p.assigned(labelMap[p.team]!)).toList()
+      ..sort(_compareAssigned);
+    return List.unmodifiable(best);
+  }
+
+  static int _compareAssigned(TeamPlayer a, TeamPlayer b) {
+    final team = a.team.compareTo(b.team);
+    if (team != 0) return team;
+    final role = ['goleiro', 'fixo', 'ala', 'pivo']
+        .indexOf(a.position)
+        .compareTo(['goleiro', 'fixo', 'ala', 'pivo'].indexOf(b.position));
+    return role != 0 ? role : b.strength.compareTo(a.strength);
   }
 
   static bool _less(List<int> a, List<int> b) {
@@ -115,6 +309,43 @@ abstract final class BalancedTeamDraw {
       if (a[i] != b[i]) return a[i] < b[i];
     }
     return false;
+  }
+
+  static List<int> _scoreMulti(List<TeamPlayer> players, List<String> labels) {
+    final byTeam = {
+      for (final id in labels)
+        id: players.where((p) => p.team == id).toList(growable: false),
+    };
+    final strengths = [
+      for (final id in labels)
+        byTeam[id]!.fold<int>(0, (s, p) => s + p.strength),
+    ];
+    final maxS = strengths.reduce(max), minS = strengths.reduce(min);
+    final spread = maxS - minS;
+    var pairDiffSum = 0;
+    for (var i = 0; i < strengths.length; i++) {
+      for (var j = i + 1; j < strengths.length; j++) {
+        final d = (strengths[i] - strengths[j]).abs();
+        pairDiffSum += d * d;
+      }
+    }
+    var positions = 0;
+    for (final pos in ['fixo', 'ala', 'pivo']) {
+      final counts = [
+        for (final id in labels)
+          byTeam[id]!.where((p) => p.position == pos).length,
+      ];
+      positions += counts.reduce(max) - counts.reduce(min);
+    }
+    var attrs = 0;
+    for (final key in ['rit', 'fin', 'pas', 'dri', 'def', 'fis']) {
+      final sums = [
+        for (final id in labels)
+          byTeam[id]!.fold<int>(0, (s, p) => s + p.attributes.toMap()[key]!),
+      ];
+      attrs += sums.reduce(max) - sums.reduce(min);
+    }
+    return [spread, pairDiffSum, positions, attrs];
   }
 
   static List<int> _score(List<TeamPlayer> players) {
