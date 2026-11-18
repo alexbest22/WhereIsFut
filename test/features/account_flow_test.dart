@@ -1,3 +1,6 @@
+import 'dart:async';
+
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:where_is_fut/features/groups/domain/group_repository.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -61,6 +64,77 @@ void main() {
     );
     expect(find.byKey(const Key('auth-submit')), findsOneWidget);
   });
+  testWidgets(
+    'enviar link de redefinição de senha para o e-mail informado e tratar falhas',
+    (tester) async {
+      final auth = FakeAuth();
+      addTearDown(auth.close);
+      final profiles = FakeProfiles();
+      final groups = FakeGroups(auth);
+      await mount(tester, auth, profiles, groups);
+
+      await tapKey(tester, 'auth-forgot-password');
+      expect(auth.passwordResetSends, 0);
+      expect(find.text('Informe um e-mail válido.'), findsOneWidget);
+      expect(find.text('Informe sua senha.'), findsNothing);
+
+      auth.passwordResetGate = Completer<void>();
+      await tester.enterText(
+        find.byKey(const Key('auth-email')),
+        '  pessoa@whereisfut.test  ',
+      );
+      final resetButton = find.byKey(const Key('auth-forgot-password'));
+      await tester.ensureVisible(resetButton);
+      await tester.pumpAndSettle();
+      await tester.tap(resetButton);
+      await tester.pump();
+      expect(
+        tester.widget<TextButton>(resetButton).onPressed,
+        isNull,
+      );
+      auth.passwordResetGate!.complete();
+      auth.passwordResetGate = null;
+      await tester.pumpAndSettle();
+
+      expect(auth.passwordResetSends, 1);
+      expect(auth.lastPasswordResetEmail, 'pessoa@whereisfut.test');
+      expect(find.byKey(const Key('auth-notice')), findsOneWidget);
+      expect(
+        find.text(
+          'Enviamos um link para redefinir a senha em pessoa@whereisfut.test. Confira também a pasta de spam.',
+        ),
+        findsOneWidget,
+      );
+
+      auth.passwordResetError = FirebaseAuthException(code: 'user-not-found');
+      await tapKey(tester, 'auth-forgot-password');
+      expect(auth.passwordResetSends, 2);
+      expect(find.byKey(const Key('auth-notice')), findsNothing);
+      expect(
+        find.text('Não encontramos uma conta registrada com este e-mail.'),
+        findsOneWidget,
+      );
+
+      auth.passwordResetError = FirebaseAuthException(
+        code: 'network-request-failed',
+      );
+      await tapKey(tester, 'auth-forgot-password');
+      expect(auth.passwordResetSends, 3);
+      expect(
+        find.text('Não foi possível conectar. Tente novamente.'),
+        findsOneWidget,
+      );
+
+      auth.passwordResetError = null;
+      await tapKey(tester, 'auth-forgot-password');
+      expect(auth.passwordResetSends, 4);
+      expect(find.byKey(const Key('auth-notice')), findsOneWidget);
+
+      await tapKey(tester, 'auth-toggle');
+      expect(find.byKey(const Key('auth-forgot-password')), findsNothing);
+      expect(find.byKey(const Key('auth-notice')), findsNothing);
+    },
+  );
   testWidgets(
     'cadastrar, completar perfil e criar grupo com convite pela interface',
     (tester) async {
