@@ -96,11 +96,25 @@ final class TeamDraw {
     required this.rosterVersion,
     required this.players,
     required this.published,
+    this.teamCount = 2,
+    this.playersPerTeam,
   });
   final String id;
   final int rosterVersion;
   final List<TeamPlayer> players;
   final bool published;
+  final int teamCount;
+  final int? playersPerTeam;
+  List<String> get teamIds {
+    final ids = players
+        .map((p) => p.team)
+        .where((t) => t.isNotEmpty)
+        .toSet()
+        .toList()
+      ..sort();
+    return ids.isEmpty ? const ['A', 'B'] : ids;
+  }
+
   List<TeamPlayer> team(String id) =>
       players.where((p) => p.team == id).toList();
   double average(String id) {
@@ -112,10 +126,30 @@ final class TeamDraw {
 
   int totalStrength(String id) =>
       team(id).fold<int>(0, (sum, p) => sum + p.strength);
-  double get difference =>
-      (totalStrength('A') - totalStrength('B')).abs().toDouble();
-  double get normalizedDifference =>
-      difference / (players.length >= 2 ? players.length ~/ 2 : 1);
+  double get difference {
+    final ids = teamIds;
+    if (ids.length <= 2) {
+      return (totalStrength('A') - totalStrength('B')).abs().toDouble();
+    }
+    final strengths = ids.map(totalStrength).toList();
+    var minS = strengths.first, maxS = strengths.first;
+    for (final s in strengths) {
+      if (s < minS) minS = s;
+      if (s > maxS) maxS = s;
+    }
+    return (maxS - minS).toDouble();
+  }
+
+  double get normalizedDifference {
+    final ids = teamIds;
+    final perTeam = players.length >= ids.length && ids.isNotEmpty
+        ? players.length ~/ ids.length
+        : 1;
+    return difference / (perTeam > 0 ? perTeam : 1);
+  }
+
+  bool get hasUnevenTeams =>
+      teamIds.map((id) => team(id).length).toSet().length > 1;
 }
 
 final class LiveAction {
@@ -211,6 +245,8 @@ abstract interface class LiveMatchRepository {
     String groupId,
     String matchId, {
     required String operationId,
+    int teamCount = 2,
+    int? playersPerTeam,
   });
   Future<void> setStrength(String groupId, String uid, int? strength);
   Stream<List<LiveAction>> watchEvents(String groupId, String matchId);
