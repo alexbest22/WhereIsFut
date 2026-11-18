@@ -1,4 +1,4 @@
-﻿import {doc,getDoc,writeBatch,runTransaction,serverTimestamp} from 'firebase/firestore';
+import {doc,getDoc,writeBatch,runTransaction,serverTimestamp} from 'firebase/firestore';
 import {op} from './spark-client.mjs';
 export const initial=()=>({xp:{rit:40,fin:40,pas:40,dri:40,def:40,fis:40},partidas:0,gols:0,assistencias:0,defesas:0,vitorias:0,versao:0});
 export const mr=(db,g,m)=>doc(db,'groups/'+g+'/matches/'+m);
@@ -12,16 +12,16 @@ const fields=s=>Object.fromEntries(Object.keys(initial()).map(k=>[k,s[k]]));
 const overall=(a,p)=>{const w=p==='pivo'?[20,30,15,25,5,5]:p==='ala'?[25,15,25,25,5,5]:p==='fixo'?[10,5,20,5,35,25]:[10,2,15,3,50,20];return Math.round(['rit','fin','pas','dri','def','fis'].reduce((s,k,i)=>s+a[k]*w[i],0)/100);};
 const value=x=>x<60?50+Math.floor(x/4):x<180?65+Math.floor((x-60)/8):x<340?80+Math.floor((x-180)/16):90+Math.floor((x-340)/32);
 const attributes=c=>Object.fromEntries(Object.entries(c.xp).map(([k,x])=>[k,value(x)]));
-export async function prepare(db,uid,g,m,teams,mutate,id=op()){
+export async function prepare(db,uid,g,m,teams,mutate,id=op(),options={}){
  const game=(await getDoc(mr(db,g,m))).data(),roster=[...game.linha,...game.goleiros];
- const meta={versaoElenco:game.versaoElenco,elenco:roster,preparados:[],timeA:[],timeB:[],forcaA:0,forcaB:0,goleirosA:0,goleirosB:0,ultimoUid:null,publicado:false,criadoPorUid:uid,criadoEm:serverTimestamp(),publicadoEm:null};
+ const meta={versaoElenco:game.versaoElenco,elenco:roster,preparados:[],timeA:[],timeB:[],forcaA:0,forcaB:0,goleirosA:0,goleirosB:0,ultimoUid:null,publicado:false,criadoPorUid:uid,criadoEm:serverTimestamp(),publicadoEm:null,...(options.quantidadeEquipes?{quantidadeEquipes:options.quantidadeEquipes}:{}),...(options.jogadoresPorTime?{jogadoresPorTime:options.jogadoresPorTime}:{})};
  await writeBatch(db).set(dr(db,g,m,id),meta).commit();
  const players=[];
  for(let i=0;i<roster.length;i++){
   const u=roster[i],member=(await getDoc(doc(db,'groups/'+g+'/members/'+u))).data(),stats=(await getDoc(sr(db,u))).data()??initial();
   const p={uid:u,nome:member.nomeExibicao,posicao:member.posicaoNoGrupo,atributos:attributes(stats),forcaManual:member.forcaSorteio??null,forca:member.forcaSorteio??overall(attributes(stats),member.posicaoNoGrupo),versaoCarta:stats.versao,time:teams?.[u]??(i%2?'B':'A'),gols:0,assistencias:0,defesas:0};
   if(mutate)mutate(p,i);
-  const t=p.time;meta.preparados.push(u);meta[t==='A'?'timeA':'timeB'].push(u);meta[t==='A'?'forcaA':'forcaB']+=p.forca;meta[t==='A'?'goleirosA':'goleirosB']+=p.posicao==='goleiro'?1:0;meta.ultimoUid=u;
+  const t=p.time;meta.preparados.push(u);if(t==='A'||t==='B'){meta[t==='A'?'timeA':'timeB'].push(u);meta[t==='A'?'forcaA':'forcaB']+=p.forca;meta[t==='A'?'goleirosA':'goleirosB']+=p.posicao==='goleiro'?1:0;}meta.ultimoUid=u;
   const b=writeBatch(db);b.set(pr(db,g,m,id,u),p);b.update(dr(db,g,m,id),{preparados:[...meta.preparados],timeA:[...meta.timeA],timeB:[...meta.timeB],forcaA:meta.forcaA,forcaB:meta.forcaB,goleirosA:meta.goleirosA,goleirosB:meta.goleirosB,ultimoUid:u});await b.commit();players.push(p);
  }
  const b=writeBatch(db);b.update(dr(db,g,m,id),{publicado:true,publicadoEm:serverTimestamp()});b.update(mr(db,g,m),{sorteioAtual:id,atualizadoEm:serverTimestamp()});await b.commit();return {id,players};
@@ -40,7 +40,7 @@ export async function operate(db,uid,g,m,o,mutate){
   const event=['gol','assistencia','defesa'].includes(effective.tipo),undo=o.tipo==='anular';
   if(event){playerRef=pr(db,g,m,game.sorteioAtual,effective.jogadorUid);player=(await tx.get(playerRef)).data();if(effective.tipo==='assistencia'){goalRef=lr(db,g,m,effective.golId);goal=(await tx.get(goalRef)).data();}}
   const updates=[];
-  if(event){const sign=undo?-1:1,field=effective.tipo==='gol'?'gols':effective.tipo==='assistencia'?'assistencias':'defesas';updates.push([playerRef,{[field]:player[field]+sign}]);if(effective.tipo==='gol')j[effective.time==='A'?'placarA':'placarB']+=sign;if(goal)updates.push([goalRef,{assistenciaId:undo?null:o.id}]);if(undo){updates.push([target,{anulado:true}]);j.eventosAtivos=j.eventosAtivos.filter(x=>x!==o.alvoId);}else j.eventosAtivos.push(o.id);j.eventosTotal++;}
+  if(event){const sign=undo?-1:1,field=effective.tipo==='gol'?'gols':effective.tipo==='assistencia'?'assistencias':'defesas';updates.push([playerRef,{[field]:player[field]+sign}]);if(effective.tipo==='gol'&&(effective.time==='A'||effective.time==='B'))j[effective.time==='A'?'placarA':'placarB']+=sign;if(goal)updates.push([goalRef,{assistenciaId:undo?null:o.id}]);if(undo){updates.push([target,{anulado:true}]);j.eventosAtivos=j.eventosAtivos.filter(x=>x!==o.alvoId);}else j.eventosAtivos.push(o.id);j.eventosTotal++;}
   if(['relogio','finalizar'].includes(o.tipo)){j.tempoMs=o.tempoMs;j.rodando=o.rodando;j.relogioEm=serverTimestamp();}
   if(o.tipo==='finalizar')j.finalizadaEm=serverTimestamp();j.versao++;j.ultimaOperacao=o.id;
   const receipt={...o,versao:j.versao,criadoEm:serverTimestamp()};
@@ -50,7 +50,7 @@ export async function operate(db,uid,g,m,o,mutate){
 }
 export const cost=v=>v<65?4:v<80?8:v<90?16:32;
 export function evolution(before,p,j){
- const result=structuredClone(before),eligible=j.tempoMs>=600000,k=p.posicao==='goleiro',won=p.time==='A'?j.placarA>j.placarB:j.placarB>j.placarA,clean=(p.time==='A'?j.placarB:j.placarA)===0;
+ const result=structuredClone(before),eligible=j.tempoMs>=600000,k=p.posicao==='goleiro',won=p.time==='A'?j.placarA>j.placarB:(p.time==='B'?j.placarB>j.placarA:false),clean=(p.time==='A'?j.placarB:(p.time==='B'?j.placarA:0))===0;
  const xp=eligible?{rit:k?Math.floor(p.defesas/2):(won?1:0),fin:p.gols*(k?1:2),pas:p.assistencias*(k?1:2),dri:k?0:p.gols,def:Math.floor(p.defesas/2)*(k?2:1)+(clean?(k?3:1):0)+(k&&won?1:0),fis:1+(won?1:0)}:{rit:0,fin:0,pas:0,dri:0,def:0,fis:0};
  for(const key of Object.keys(xp)) result.xp[key]=Math.min(628,before.xp[key]+Math.min(4,xp[key]));
  result.partidas++;result.gols+=p.gols;result.assistencias+=p.assistencias;result.defesas+=p.defesas;if(won)result.vitorias++;result.versao++;return result;
