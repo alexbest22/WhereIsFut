@@ -10,6 +10,7 @@ import '../../../core/presentation/form_page.dart';
 import '../../../core/widgets/player_card_widget.dart';
 import '../../auth/presentation/auth_providers.dart';
 import '../../auth/presentation/profile_screen.dart';
+import '../../statistics/presentation/statistics_screen.dart';
 import '../data/card_exporter.dart';
 import '../domain/player_attributes.dart';
 
@@ -133,6 +134,17 @@ class _MyCardScreenState extends ConsumerState<MyCardScreen> {
                     label: const Text('Editar foto e perfil'),
                   ),
                   const SizedBox(height: 24),
+                  OutlinedButton.icon(
+                    key: const Key('card-statistics'),
+                    onPressed: () => Navigator.of(context).push<void>(
+                      MaterialPageRoute(
+                        builder: (_) => StatisticsScreen(uid: widget.uid),
+                      ),
+                    ),
+                    icon: const Icon(Icons.bar_chart),
+                    label: const Text('Estatísticas e histórico'),
+                  ),
+                  const SizedBox(height: 12),
                   ExpansionTile(
                     title: const Text('Progresso dos atributos'),
                     subtitle: const Text('O XP acumula até o próximo ponto.'),
