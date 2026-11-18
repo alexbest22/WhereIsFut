@@ -24,6 +24,8 @@ class TeamsScreen extends ConsumerStatefulWidget {
 
 class _TeamsScreenState extends ConsumerState<TeamsScreen> {
   bool _busy = false, _ratingsChanged = false;
+  int _teamCount = 2;
+  int? _playersPerTeam;
   String? _error, _drawOperation, _startOperation;
   LiveMatchKey get _key => (widget.uid, widget.groupId, widget.matchId);
   Future<void> _draw() async {
@@ -39,12 +41,14 @@ class _TeamsScreenState extends ConsumerState<TeamsScreen> {
             widget.groupId,
             widget.matchId,
             operationId: _drawOperation!,
+            teamCount: _teamCount,
+            playersPerTeam: _playersPerTeam,
           );
       _drawOperation = null;
       _ratingsChanged = false;
       ref.invalidate(teamDrawProvider(_key));
     } catch (e) {
-      if (e is StateError) _drawOperation = null;
+      if (e is StateError || e is ArgumentError) _drawOperation = null;
       if (mounted) _error = errorMessage(e);
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -243,7 +247,79 @@ class _TeamsScreenState extends ConsumerState<TeamsScreen> {
                 'O sorteio minimiza a diferença de força total, distribui goleiros e considera posições. Jogadores novos começam com carta 60; o responsável pode calibrar o nível usado no grupo.',
               ),
               const SizedBox(height: 16),
-              if (widget.canManage && open)
+              if (widget.canManage && open) ...[
+                Card(
+                  child: Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Text(
+                          'Quantidade de equipes',
+                          style: Theme.of(context).textTheme.titleMedium,
+                        ),
+                        const SizedBox(height: 8),
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 8,
+                          children: [
+                            for (final count in [2, 3, 4, 5, 6])
+                              ChoiceChip(
+                                key: Key('teams-count-$count'),
+                                label: Text('$count equipes'),
+                                selected:
+                                    _playersPerTeam == null &&
+                                    _teamCount == count,
+                                onSelected: _busy
+                                    ? null
+                                    : (_) => setState(() {
+                                        _teamCount = count;
+                                        _playersPerTeam = null;
+                                        _drawOperation = null;
+                                      }),
+                              ),
+                          ],
+                        ),
+                        const SizedBox(height: 16),
+                        Text(
+                          'Jogadores por time',
+                          style: Theme.of(context).textTheme.titleMedium,
+                        ),
+                        const SizedBox(height: 8),
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 8,
+                          children: [
+                            ChoiceChip(
+                              key: const Key('teams-size-auto'),
+                              label: const Text('Automático'),
+                              selected: _playersPerTeam == null,
+                              onSelected: _busy
+                                  ? null
+                                  : (_) => setState(() {
+                                      _playersPerTeam = null;
+                                      _drawOperation = null;
+                                    }),
+                            ),
+                            for (final size in [2, 3, 4, 5, 6, 7, 8])
+                              ChoiceChip(
+                                key: Key('teams-size-$size'),
+                                label: Text('$size por time'),
+                                selected: _playersPerTeam == size,
+                                onSelected: _busy
+                                    ? null
+                                    : (_) => setState(() {
+                                        _playersPerTeam = size;
+                                        _drawOperation = null;
+                                      }),
+                              ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 12),
                 FilledButton.icon(
                   key: const Key('teams-draw'),
                   onPressed: _busy ? null : _draw,
@@ -252,6 +328,7 @@ class _TeamsScreenState extends ConsumerState<TeamsScreen> {
                     _busy ? 'Preparando times...' : 'Sortear times balanceados',
                   ),
                 ),
+              ],
               if (_error != null) InlineError(_error!),
               ref
                   .watch(teamDrawProvider(_key))
@@ -280,6 +357,12 @@ class _TeamsScreenState extends ConsumerState<TeamsScreen> {
                               'As presenças ou os níveis mudaram. Sorteie novamente antes de iniciar.',
                             ),
                           Text(
+                            'Formato: ${draw.teamIds.length} equipes${draw.playersPerTeam != null ? ' · até ${draw.playersPerTeam} jogadores por time' : ''}',
+                            key: const Key('teams-format-summary'),
+                            style: Theme.of(context).textTheme.bodyMedium,
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
                             'Diferença de força total: ${draw.difference.toStringAsFixed(0)}',
                             key: const Key('teams-difference'),
                             style: Theme.of(context).textTheme.titleMedium,
@@ -291,12 +374,14 @@ class _TeamsScreenState extends ConsumerState<TeamsScreen> {
                                 'Esta é a menor diferença possível com estas notas e goleiros. Confira os níveis ou reúna mais jogadores para melhorar o equilíbrio.',
                               ),
                             ),
-                          if (draw.team('A').length != draw.team('B').length)
-                            const Text(
-                              'Há um número ímpar de jogadores: um time ficará com uma pessoa a mais.',
+                          if (draw.hasUnevenTeams)
+                            Text(
+                              draw.teamIds.length == 2
+                                  ? 'Há um número ímpar de jogadores: um time ficará com uma pessoa a mais.'
+                                  : 'Total não divisível igualmente: a diferença máxima entre equipes é de 1 jogador.',
                             ),
-                          _team(draw, 'A', widget.canManage && open),
-                          _team(draw, 'B', widget.canManage && open),
+                          for (final id in draw.teamIds)
+                            _team(draw, id, widget.canManage && open),
                           const SizedBox(height: 16),
                           if (open && widget.canManage)
                             FilledButton.icon(
