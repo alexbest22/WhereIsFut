@@ -436,6 +436,22 @@ void main() {
         await tap(tester, 'auth-logout');
         expect(find.text(group.name), findsNothing);
         expect(find.byKey(const Key('auth-submit')), findsOneWidget);
+        await tester.enterText(find.byKey(const Key('auth-email')), ownerEmail);
+        await tap(tester, 'auth-forgot-password');
+        await waitFor(tester, find.byKey(const Key('auth-notice')));
+        await resetPasswordInEmulator(
+          services.auth,
+          email: ownerEmail,
+          newPassword: 'NovaSenhaAndroid#2026',
+        );
+        await tester.enterText(
+          find.byKey(const Key('auth-password')),
+          'NovaSenhaAndroid#2026',
+        );
+        await tap(tester, 'auth-submit');
+        await waitFor(tester, find.byKey(const Key('auth-logout')));
+        await tap(tester, 'auth-logout');
+        expect(find.byKey(const Key('auth-submit')), findsOneWidget);
         // Artefatos visuais usam somente uma silhueta fictícia e dados de teste.
         final demoPhoto = await NativeAvatarPicker.normalize(
           await avatarFixture(),
