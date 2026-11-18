@@ -94,6 +94,14 @@ SHA-256 do arquivo:
 8CE45DF884EB04469837240229A8C70FB23399B2C73F5E0BD012547D226C4265
 ```
 
+O APK **0.1.4+5**, gerado em **18/11/2026**, adiciona a divisão do sorteio em múltiplas equipes (**2 a 6 equipes** na interface e até **10 equipes: Time A a Time J** no motor e nas Security Rules), a seleção de **jogadores por time** (**Automático** ou **2 a 8 jogadores por time**) e o suporte a múltiplos times na súmula ao vivo. Passou na auditoria de assinatura RSA 4096/v2, alinhamento de 16 KiB, pacote `com.whereisfut.where_is_fut`, target 36, arquiteturas ARM/ARM64/x86_64 e ausência de `debuggable` ou segredos, além da conferência visual em tela no AVD API 30. Tamanho: **58.663.357 bytes**.
+
+SHA-256 do arquivo:
+
+```text
+503957227670F61CC9A61625F2E862FC3CC9E5DD103A4BC3E74E658FA6686118
+```
+
 ## Publicar no GitHub Releases
 
 Cada nova alteração validada deve atualizar a versão em `pubspec.yaml`, recompilar o APK release assinado e publicar (ou atualizar) uma release em `https://github.com/alexbest22/WhereIsFut/releases` para download direto do aplicativo, descrevendo em português tudo o que foi adicionado naquela versão:
