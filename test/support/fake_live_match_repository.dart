@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:where_is_fut/features/cards/domain/player_career.dart';
 import 'package:where_is_fut/features/matches/data/live_match_store.dart';
+import 'package:where_is_fut/features/matches/domain/balanced_team_draw.dart';
 import 'package:where_is_fut/features/matches/domain/live_match_models.dart';
 import 'package:where_is_fut/features/matches/domain/match_evolution_engine.dart';
 
@@ -243,15 +244,44 @@ class FakeLiveMatches implements LiveMatchRepository {
     return results[uid];
   }
 
+  int lastTeamCount = 2;
+  int? lastPlayersPerTeam;
+
   @override
-  Future<TeamDraw?> draw(String g, String m) async =>
-      TeamDraw(id: 'draw', rosterVersion: 4, players: roster, published: true);
+  Future<TeamDraw?> draw(String g, String m) async => TeamDraw(
+    id: 'draw',
+    rosterVersion: state.rosterVersion,
+    players: roster,
+    published: true,
+    teamCount: lastTeamCount,
+    playersPerTeam: lastPlayersPerTeam,
+  );
   @override
   Future<TeamDraw> prepareTeams(
     String g,
     String m, {
     required String operationId,
-  }) async => (await draw(g, m))!;
+    int teamCount = 2,
+    int? playersPerTeam,
+  }) async {
+    final effective = BalancedTeamDraw.resolveTeamCount(
+      roster.length,
+      teamCount: teamCount,
+      playersPerTeam: playersPerTeam,
+    );
+    final split = BalancedTeamDraw.split(
+      roster,
+      seed: 7,
+      teamCount: effective,
+      playersPerTeam: playersPerTeam,
+    );
+    roster
+      ..clear()
+      ..addAll(split);
+    lastTeamCount = effective;
+    lastPlayersPerTeam = playersPerTeam;
+    return (await draw(g, m))!;
+  }
   @override
   Future<void> setStrength(String g, String uid, int? strength) async {}
   @override
