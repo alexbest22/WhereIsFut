@@ -19,6 +19,8 @@ A implementação começa pela etapa 1. Cada etapa deve entregar interface, regr
 * **Compatibilidade:** recibos existentes não distinguem empate de derrota nem guardam a data da partida; exibir “Participação” quando não houver vitória e identificar a data como registro do resultado. O histórico continua disponível ao titular mesmo após perder acesso ao grupo; a súmula mantém suas regras de acesso.
 * **Estados de interface:** carregamento, ausência de partidas, erro com nova tentativa, atualização manual e carregamento de mais registros sem perder os anteriores.
 
+**Validação:** 56 testes Flutter e 47 testes de regras passaram na implementação inicial, incluindo 12 novos testes de domínio/interface e 4 de autorização, paginação e idempotência do histórico. Os testes existentes de rascunho e recuperação offline permanecem na suíte. A conferência visual posterior passou no app normal em Android API 30 com Firebase local: estado vazio, totais, paginação de 20 + 3 resultados, falha de conexão/recuperação, súmula, texto ampliado e troca de conta. Após corrigir a pluralização do histórico, a análise estática e os 12 testes do módulo passaram novamente. Consulte o [relatório de teste em tela](teste_painel_estatisticas.md). Os arquivos existentes de `integration_test` não foram reexecutados nessa conferência.
+
 **Próxima etapa:** ranking por grupo e gestão de integrantes, mantendo o desempenho restrito ao grupo e a proteção do proprietário.
 
 ---
