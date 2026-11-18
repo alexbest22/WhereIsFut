@@ -1,3 +1,4 @@
+import 'package:where_is_fut/features/cards/domain/player_attributes.dart';
 import 'package:where_is_fut/features/cards/domain/player_career.dart';
 
 import 'dart:typed_data';
@@ -6,6 +7,7 @@ import 'dart:async';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:where_is_fut/features/auth/domain/auth_repository.dart';
 import 'package:where_is_fut/features/auth/domain/profile_repository.dart';
+import 'package:where_is_fut/features/groups/domain/group_ranking.dart';
 import 'package:where_is_fut/features/groups/domain/group_repository.dart';
 
 class FakeAuth implements AuthRepository {
@@ -141,7 +143,14 @@ class FakeGroups implements GroupRepository {
   final FakeAuth auth;
   final records = <String, PeladaGroup>{};
   final owners = <String, String>{};
+  final membersByGroup = <String, List<GroupMember>>{};
+  final matchesByGroup = <String, List<GroupMatchRecord>>{};
+  final attributesByUid = <String, PlayerAttributes>{};
+  Object? rankingError;
+  Object? managementError;
   int creates = 0;
+  int roleUpdates = 0;
+  int removals = 0;
   @override
   Future<List<PeladaGroup>> listMyGroups() async => records.values
       .where((group) => owners[group.id] == auth.user?.uid)
@@ -170,14 +179,16 @@ class FakeGroups implements GroupRepository {
   }
 
   @override
-  Future<List<GroupMember>> listMembers(String groupId) async => [
-    const GroupMember(
-      uid: 'conta-principal',
-      name: 'Pessoa Demo',
-      position: 'ala',
-      role: GroupRole.proprietario,
-    ),
-  ];
+  Future<List<GroupMember>> listMembers(String groupId) async =>
+      membersByGroup[groupId] ??
+      const [
+        GroupMember(
+          uid: 'conta-principal',
+          name: 'Pessoa Demo',
+          position: 'ala',
+          role: GroupRole.proprietario,
+        ),
+      ];
   @override
   Stream<List<GroupMember>> watchMembers(String groupId) async* {
     yield await listMembers(groupId);
@@ -190,4 +201,54 @@ class FakeGroups implements GroupRepository {
   Future<void> revokeInvite(String groupId, String code) async {}
   @override
   Future<PeladaGroup> joinByInvite(String code) async => records.values.first;
+
+  @override
+  Future<void> updateMemberRole(
+    String groupId,
+    String memberUid,
+    GroupRole role,
+  ) async {
+    if (managementError != null) throw managementError!;
+    if (role == GroupRole.proprietario) {
+      throw StateError('O proprietário do grupo não pode ser alterado.');
+    }
+    final list = [...await listMembers(groupId)];
+    final index = list.indexWhere((m) => m.uid == memberUid);
+    if (index == -1) throw StateError('Integrante não encontrado.');
+    if (list[index].role == GroupRole.proprietario) {
+      throw StateError('O proprietário do grupo não pode ser alterado.');
+    }
+    roleUpdates++;
+    list[index] = GroupMember(
+      uid: list[index].uid,
+      name: list[index].name,
+      position: list[index].position,
+      role: role,
+    );
+    membersByGroup[groupId] = list;
+  }
+
+  @override
+  Future<void> removeMember(String groupId, String memberUid) async {
+    if (managementError != null) throw managementError!;
+    final list = [...await listMembers(groupId)];
+    final index = list.indexWhere((m) => m.uid == memberUid);
+    if (index == -1) return;
+    if (list[index].role == GroupRole.proprietario) {
+      throw StateError('O proprietário não pode ser removido do grupo.');
+    }
+    removals++;
+    list.removeAt(index);
+    membersByGroup[groupId] = list;
+  }
+
+  @override
+  Future<GroupRanking> getGroupRanking(String groupId) async {
+    if (rankingError != null) throw rankingError!;
+    return GroupRanking.calculate(
+      members: await listMembers(groupId),
+      attributesByUid: attributesByUid,
+      matches: matchesByGroup[groupId] ?? const [],
+    );
+  }
 }
