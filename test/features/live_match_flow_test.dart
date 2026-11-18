@@ -190,4 +190,78 @@ void main() {
       await t.pumpWidget(const SizedBox.shrink());
     },
   );
+  testWidgets(
+    'selecionar quantidade de equipes e jogadores por time no sorteio e exibir na súmula',
+    (t) async {
+      final now = DateTime.utc(2026, 11, 16), repo = FakeLiveMatches(() => now);
+      repo.roster
+        ..clear()
+        ..addAll(const [
+          TeamPlayer(uid: 'owner', name: 'Dono', position: 'ala', team: 'A'),
+          TeamPlayer(uid: 'p2', name: 'Atleta 2', position: 'fixo', team: 'A'),
+          TeamPlayer(uid: 'p3', name: 'Atleta 3', position: 'pivo', team: 'B'),
+          TeamPlayer(uid: 'p4', name: 'Atleta 4', position: 'ala', team: 'B'),
+          TeamPlayer(uid: 'p5', name: 'Atleta 5', position: 'fixo', team: 'A'),
+          TeamPlayer(
+            uid: 'p6',
+            name: 'Goleiro 6',
+            position: 'goleiro',
+            team: 'B',
+          ),
+        ]);
+      repo.state = const LiveMatchState(
+        status: 'aberta',
+        drawId: 'draw',
+        rosterVersion: 6,
+      );
+      addTearDown(repo.close);
+      final controller = LiveMatchController(
+        repository: repo,
+        store: MemoryLiveStore(),
+        uid: 'owner',
+        groupId: 'g',
+        matchId: 'm',
+        now: () => now,
+        monotonicMs: () => 0,
+      );
+      addTearDown(controller.dispose);
+      await controller.initialize();
+      await t.pumpWidget(
+        ProviderScope(
+          overrides: [
+            liveRepositoryProvider('owner').overrideWithValue(repo),
+            liveControllerProvider(('owner', 'g', 'm'))
+                .overrideWithValue(controller),
+            liveStoreProvider(('owner', 'g', 'm'))
+                .overrideWithValue(MemoryLiveStore()),
+            liveEffectsProvider.overrideWithValue(Effects()),
+          ],
+          child: MaterialApp(
+            theme: AppTheme.dark,
+            home: const TeamsScreen(
+              uid: 'owner',
+              groupId: 'g',
+              matchId: 'm',
+              canManage: true,
+            ),
+          ),
+        ),
+      );
+      await t.pumpAndSettle();
+      await tap(t, 'teams-size-2');
+      await tap(t, 'teams-draw');
+      expect(repo.lastTeamCount, 3);
+      expect(repo.lastPlayersPerTeam, 2);
+      expect(
+        find.text('Formato: 3 equipes · até 2 jogadores por time'),
+        findsOneWidget,
+      );
+      expect(find.text('TIME C'), findsOneWidget);
+      await tap(t, 'teams-start');
+      await tap(t, 'live-start-confirm');
+      await t.pumpAndSettle();
+      expect(find.byKey(const Key('live-score-C')), findsOneWidget);
+      await t.pumpWidget(const SizedBox.shrink());
+    },
+  );
 }
