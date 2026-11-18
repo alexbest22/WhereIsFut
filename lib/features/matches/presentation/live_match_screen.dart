@@ -252,6 +252,23 @@ class _LiveMatchScreenState extends ConsumerState<LiveMatchScreen>
                 ),
               ],
             ),
+            if (c.teamIds.length > 2) ...[
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 8,
+                runSpacing: 4,
+                alignment: WrapAlignment.center,
+                children: [
+                  for (final team in c.teamIds.where(
+                    (t) => t != 'A' && t != 'B',
+                  ))
+                    Chip(
+                      key: Key('live-score-$team'),
+                      label: Text('TIME $team: ${c.score(team)}'),
+                    ),
+                ],
+              ),
+            ],
             Text(
               matchClockLabel(c.clock.elapsedMs),
               key: const Key('live-clock'),
@@ -557,7 +574,7 @@ class _LiveMatchScreenState extends ConsumerState<LiveMatchScreen>
                                 'Limite de quatro horas atingido. Confira e encerre a súmula.',
                               ),
                             if (finished) _summary(c),
-                            for (final team in ['A', 'B']) ...[
+                            for (final team in c.teamIds) ...[
                               const SizedBox(height: 16),
                               Text(
                                 'TIME $team',
