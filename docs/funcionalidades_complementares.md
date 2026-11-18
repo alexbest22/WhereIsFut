@@ -21,7 +21,18 @@ A implementação começa pela etapa 1. Cada etapa deve entregar interface, regr
 
 **Validação:** 56 testes Flutter e 47 testes de regras passaram na implementação inicial, incluindo 12 novos testes de domínio/interface e 4 de autorização, paginação e idempotência do histórico. Os testes existentes de rascunho e recuperação offline permanecem na suíte. A conferência visual posterior passou no app normal em Android API 30 com Firebase local: estado vazio, totais, paginação de 20 + 3 resultados, falha de conexão/recuperação, súmula, texto ampliado e troca de conta. Após corrigir a pluralização do histórico, a análise estática e os 12 testes do módulo passaram novamente. Consulte o [relatório de teste em tela](teste_painel_estatisticas.md). Os arquivos existentes de `integration_test` não foram reexecutados nessa conferência.
 
-**Próxima etapa:** ranking por grupo e gestão de integrantes, mantendo o desempenho restrito ao grupo e a proteção do proprietário.
+**Próxima etapa:** rateio da quadra e convites por link/código.
+
+### Etapa 2 — Ranking por grupo e gestão de integrantes
+
+**Estado:** implementada, validada localmente e em tela, e publicada no projeto online `where-is-fut` (APK **0.1.3+4**). Disponível em **Detalhes do grupo → Ranking e pódio do grupo** e no menu de gestão dos integrantes ativos.
+
+* **Quadros de liderança por grupo:** abas **Maior Overall**, **Artilheiro**, **Garçom** e **Paredão**, apresentando o Top 3 em cartas estilo EA FC e o desempenho individual restrito exclusivamente às partidas encerradas do grupo e aos integrantes ativos.
+* **Gestão de papéis e remoção:** o proprietário (`ownerUid` / `proprietario`) pode promover jogadores ativos a administradores, rebaixar administradores a jogadores e remover integrantes não proprietários; administradores podem remover apenas jogadores comuns.
+* **Proteção do proprietário e fila de partidas:** as Security Rules impedem alterar o papel ou desativar o proprietário, impedem reativar vínculos inativos por `update` e garantem que a remoção limpe inscrições ativas (`limparInativo`) e promova a fila de espera (`avancarFila`) nas partidas abertas do grupo.
+* **Estados de interface:** abas interativas, estados vazios quando não há partidas encerradas ou destaques na categoria, atualização manual, tratamento de erro sem conexão com recuperação e compatibilidade com texto ampliado (`1.3x`).
+
+**Validação:** 62 testes Flutter e 49 testes de regras/emuladores passaram, incluindo testes unitários de cálculo de ranking/desempate, testes de widget das abas e permissões de gestão e teste de segurança para promoção, rebaixamento, proteção do proprietário e limpeza de fila após remoção. A conferência visual em tela passou no app normal em Android API 30 (`WhereIsFut_Leve_API_30`, 540 × 960) com 0 crashes ou overflows no `adb logcat`.
 
 ---
 
@@ -119,7 +130,7 @@ Cobertura existente: `test/features/live_match_store_test.dart`, `test/features/
 | Ordem | Módulo | Entrega / Critério de conclusão |
 | :--- | :--- | :--- |
 | **1** | Painel de estatísticas e histórico | Implementado e validado localmente: totais pessoais, histórico paginado, autorização e testes. |
-| **2** | Ranking por grupo e gestão de integrantes | Classificar desempenho restrito ao grupo, pódio de cartas e ações de gestão com permissões validadas no servidor; preservar o proprietário. |
+| **2** | Ranking por grupo e gestão de integrantes | Implementado e validado: quadros Top 3 por grupo, pódio de cartas, gestão de papéis/remoção nas Security Rules preservando o proprietário e limpeza de fila. |
 | **3** | Rateio e convites por link | Rateio por perfil, recálculo e pagamentos/Pix; entrada pelo link com autenticação e proteção de convites. |
 | **4** | Votação de craque (MVP) | Janela de 2 horas, participantes elegíveis, proibição de voto próprio e recompensa aplicada uma única vez. |
 | **5** | Rodízio e temporadas | Fila de times, critérios de empate, substituições, fechamento de temporada e Hall da Fama. |
