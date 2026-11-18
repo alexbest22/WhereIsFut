@@ -5,6 +5,8 @@ service cloud.firestore {
   function self(uid) { return signed() && request.auth.uid == uid; }
   function member(g) { return signed() && get(/databases/$(database)/documents/groups/$(g)/members/$(request.auth.uid)).data.ativo == true; }
   function admin(g) { return member(g) && get(/databases/$(database)/documents/groups/$(g)/members/$(request.auth.uid)).data.papel in ['proprietario','administrador']; }
+  function owner(g) { return member(g) && get(/databases/$(database)/documents/groups/$(g)).data.ownerUid == request.auth.uid && get(/databases/$(database)/documents/groups/$(g)/members/$(request.auth.uid)).data.papel == 'proprietario'; }
+  function isGroupOwner(g,u,d) { return d.papel == 'proprietario' || get(/databases/$(database)/documents/groups/$(g)).data.ownerUid == u; }
   function position(p) { return p in ['goleiro','fixo','ala','pivo']; }
   function short(s,n) { return s is string && s.size() <= n; }
   function opId(s) { return s is string && s.matches('[a-zA-Z0-9_-]{32}'); }
@@ -98,9 +100,16 @@ service cloud.firestore {
      && ((request.resource.data.papel=='proprietario' && request.resource.data.inviteHash==null
        && !exists(/databases/$(database)/documents/groups/$(g)) && getAfter(/databases/$(database)/documents/groups/$(g)).data.ownerUid==uid)
       || (request.resource.data.papel=='jogador' && validInvite(request.resource.data.inviteHash,g,uid)));
-    allow update: if self(uid) && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['nomeExibicao','fotoUrl'])
-     && request.resource.data.nomeExibicao==profileName(uid) && request.resource.data.fotoUrl==''
-     || (admin(g) && resource.data.ativo && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['forcaSorteio']) && (request.resource.data.forcaSorteio==null || (request.resource.data.forcaSorteio is int && request.resource.data.forcaSorteio>=50 && request.resource.data.forcaSorteio<=99)));
+    allow update: if (self(uid) && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['nomeExibicao','fotoUrl'])
+     && request.resource.data.nomeExibicao==profileName(uid) && request.resource.data.fotoUrl=='')
+     || (admin(g) && resource.data.ativo && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['forcaSorteio']) && (request.resource.data.forcaSorteio==null || (request.resource.data.forcaSorteio is int && request.resource.data.forcaSorteio>=50 && request.resource.data.forcaSorteio<=99)))
+     || (owner(g) && uid!=request.auth.uid && resource.data.ativo==true && !isGroupOwner(g,uid,resource.data)
+      && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['papel'])
+      && request.resource.data.papel in ['administrador','jogador'] && request.resource.data.papel!=resource.data.papel)
+     || (uid!=request.auth.uid && resource.data.ativo==true && !isGroupOwner(g,uid,resource.data)
+      && (owner(g) || (admin(g) && resource.data.papel=='jogador'))
+      && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['ativo'])
+      && request.resource.data.ativo==false);
    }
    match /private/{id} {
     allow read: if admin(g);
