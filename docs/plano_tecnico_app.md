@@ -31,6 +31,8 @@ A sessão só libera perfil, carta e grupos quando o usuário e o token atualiza
 
 Contas existentes sem confirmação devem confirmar antes de continuar; dados anteriores são preservados. Instalações antigas devem atualizar o app. O link usa o tratamento hospedado pelo Firebase Authentication, sem Cloud Functions. O emulador fornece links fictícios; apenas o seed local pré-confirma contas demonstrativas.
 
+A confirmação foi publicada em `where-is-fut` em **17/11/2026**, junto à integração do código na `main`. O APK **0.1.1+2** mantém o pacote e a chave anteriores. Aplicativos antigos devem ser atualizados para oferecer o fluxo de confirmação antes das operações protegidas. As contas permanentes de teste e seus perfis são preservados; não há migração nem exclusão automática de usuários. Evidências na [validação da confirmação](teste_confirmacao_email.md).
+
 ## Modelo de dados
 
 ```text
