@@ -1,0 +1,127 @@
+# Especificação de Funcionalidades Complementares e Evolução do Produto
+
+Este documento reúne os módulos complementares necessários para tornar o **Aplicativo Organizador de Rachas e Peladas** completo sob a ótica operacional, financeira, social e de resiliência técnica, fechando todo o ciclo de vida de um grupo esportivo.
+
+## Sequência de execução aprovada
+
+**Painel de estatísticas e histórico → ranking por grupo e gestão de integrantes → rateio e convites por link → MVP → rodízio e temporadas.**
+
+A implementação começa pela etapa 1. Cada etapa deve entregar interface, regras de acesso e validações antes de avançar à seguinte. A resiliência offline já existente sai do backlog de implementação e permanece como cobertura obrigatória de regressão.
+
+### Etapa 1 — Painel de estatísticas e histórico
+
+**Estado:** implementada e validada localmente. Disponível em **Meus grupos → Estatísticas e histórico** e em **Minha carta**. Regras atualizadas prontas para publicação; sem deploy nesta etapa.
+
+* **Painel pessoal:** partidas, vitórias, gols, assistências, defesas e percentual de vitórias, considerando todos os grupos e somente resultados já aplicados à carta.
+* **Histórico pessoal paginado:** resultados mais recentes primeiro, em páginas de até 20 registros; exibir desempenho individual, vitória quando registrada, XP efetivamente acrescentado e acesso à súmula.
+* **Fonte existente:** totais em `playerStats/{uid}` e recibos imutáveis em `playerStats/{uid}/results/{id}`, sem duplicar contadores ou aplicar resultados durante a consulta.
+* **Privacidade:** somente o titular pode listar os próprios recibos, com limite por consulta. Preservar a autorização existente para leitura individual e acesso à súmula por integrantes ativos do grupo.
+* **Compatibilidade:** recibos existentes não distinguem empate de derrota nem guardam a data da partida; exibir “Participação” quando não houver vitória e identificar a data como registro do resultado. O histórico continua disponível ao titular mesmo após perder acesso ao grupo; a súmula mantém suas regras de acesso.
+* **Estados de interface:** carregamento, ausência de partidas, erro com nova tentativa, atualização manual e carregamento de mais registros sem perder os anteriores.
+
+**Próxima etapa:** ranking por grupo e gestão de integrantes, mantendo o desempenho restrito ao grupo e a proteção do proprietário.
+
+---
+
+## 1. Gestão Financeira e Rateio da Quadra
+
+Módulo voltado para eliminar planilhas manuais e cobranças informais no WhatsApp antes ou depois da partida.
+
+### Regras de Negócio
+* **Cálculo Dinâmico por Perfil:** O organizador informa o valor total da locação (ex: `R$ 180,00`) e define regras de isenção (ex: goleiros isentos, mensalistas com valor fixo e avulsos dividindo o restante).
+* **Recálculo Automático:** Caso um jogador avulso entre da lista de espera ou desista antes do fechamento, o valor individual é recalculado automaticamente.
+* **Status de Pagamento na Lista:** Exibição visual ao lado de cada jogador (`Pago`, `Pendente`, `Isento`).
+* **Integração Pix Rápida:** Botão **"Copiar Chave Pix"** (cadastrada no grupo pelo administrador) e opção de compartilhar cobrança formatada no WhatsApp com a lista de pendentes.
+
+### Estrutura de Dados (`matches/{matchId}/finance`)
+```json
+{
+  "valorTotalQuadra": 180.00,
+  "chavePix": "organizador@email.com",
+  "isentarGoleiros": true,
+  "valorPorAvulso": 15.00,
+  "pagamentos": {
+    "uid_1": "pago",
+    "uid_2": "pendente",
+    "uid_3": "isento"
+  }
+}
+```
+
+---
+
+## 2. Regras de Rotação de Times ("Quem Ganha Fica")
+
+Em peladas com 3 ou mais equipes (15 a 24 jogadores), o racha funciona em formato de mini-partidas (ex: 7 a 10 minutos ou 2 gols) com fila de espera de equipes.
+
+### Regras de Negócio
+* **Fila de Próximos (`teamQueue`):** Gerenciamento automático da ordem das equipes (`[Time A, Time B, Time C, Time D]`).
+* **Critério de Vitória:** Ao encerrar o tempo de uma queda, o time vencedor permanece na quadra, o perdedor vai para o final da fila e o próximo time da fila assume a vaga.
+* **Critério de Empate:** Configurável pelo administrador (`saem_ambos`, `fica_quem_estava_menos_tempo` ou `disputa_penaltis`).
+* **Gestão de Substituições / Goleiro Fixo:** Permite mover um jogador de time ou registrar saída antecipada durante o evento sem perder os gols, assistências e defesas já contabilizados na súmula geral do dia.
+
+---
+
+## 3. Votação Pós-Jogo: Craque da Partida (MVP) e Reputação
+
+Sistema social para engajar os jogadores após o apito final e alimentar diretamente os atributos das cartas estilo EA FC.
+
+### 3.1. Votação de Craque da Partida (MVP)
+* **Janela de Votação:** Abre automaticamente ao encerrar o racha e permanece ativa por **2 horas**.
+* **Regra de Integridade:** Apenas jogadores confirmados que participaram da partida podem votar, sendo proibido votar em si mesmo (`voterUid != targetUid`).
+* **Recompensa na Carta:** O jogador mais votado recebe o selo de MVP no histórico e um bônus de **`+2 DRI`** e **`+1 RIT`** na sua carta.
+
+### 3.2. Sistema Anti-Furo ("Cartão Amarelo")
+* **Cancelamento Tardio:** Jogadores que cancelam presença com menos de 2 horas de antecedência ou faltam sem avisar podem ser marcados como *"Furo"* pelo administrador.
+* **Penalidade:** Redução de **`-1 RIT`** (assiduidade) na carta e perda de prioridade na lista de presença da semana seguinte.
+
+---
+
+## 4. Onboarding e Convites via Código / Deep Link
+
+Facilita a entrada de novos amigos no grupo sem atrito de cadastro ou busca manual.
+
+* **Código de Convite Único:** Cada grupo possui um código curto alfanumérico (ex: `FUT-8492`) gerado na criação.
+* **Deep Link (`go_router` + `share_plus`):** Compartilhamento de link direto (`https://rachaapp.page.link/convite?code=FUT-8492`) que abre o aplicativo diretamente na tela de entrada do grupo, solicitando apenas a posição preferida para gerar a carta inicial (Overall base 60).
+
+---
+
+## 5. Rankings, Hall da Fama e Temporadas
+
+Camada de gamificação de longo prazo para manter a competitividade saudável do grupo.
+
+* **Quadros de Liderança (Abas no Grupo):**
+  * **Artilheiro:** Top 3 maiores marcadores de gols.
+  * **Garçom:** Top 3 líderes em assistências.
+  * **Paredão:** Top 3 goleiros com mais defesas e *clean sheets*.
+  * **Maior Overall:** Pódio exibindo as 3 cartas de maior nível do grupo em destaque.
+* **Fechamento de Temporada (Mensal / Semestral):** Permite ao administrador encerrar uma temporada, salvando os campeões no **Hall da Fama** do grupo e reiniciando as estatísticas acumuladas para um novo ciclo.
+
+---
+
+## 6. Resiliência Offline durante a Partida — Cobertura de Testes
+
+Quadras cobertas e ginásios frequentemente possuem sinal instável de internet móvel. A súmula já possui rascunho local privado e sincronização idempotente. Este módulo não integra mais o backlog de implementação; as verificações abaixo devem permanecer nas suítes de regressão.
+
+* **Persistência e recuperação:** registrar gol, assistência e defesa sem conexão; reabrir a súmula e recuperar lances e cronômetro do rascunho local.
+* **Sincronização segura:** reconectar e sincronizar os lances uma única vez, preservando anulações e evitando contagem duplicada de desempenho ou evolução.
+* **Isolamento:** impedir reaproveitamento de rascunhos entre contas, projetos ou partidas.
+* **Encerramento:** exigir conexão e sincronização dos lances antes de finalizar; testar retomada após interrupções.
+
+Cobertura existente: `test/features/live_match_store_test.dart`, `test/features/live_match_controller_test.dart` e `integration_test/live_match_test.dart`.
+
+---
+
+## 7. Backlog de Implementação na Ordem de Execução
+
+| Ordem | Módulo | Entrega / Critério de conclusão |
+| :--- | :--- | :--- |
+| **1** | Painel de estatísticas e histórico | Implementado e validado localmente: totais pessoais, histórico paginado, autorização e testes. |
+| **2** | Ranking por grupo e gestão de integrantes | Classificar desempenho restrito ao grupo, pódio de cartas e ações de gestão com permissões validadas no servidor; preservar o proprietário. |
+| **3** | Rateio e convites por link | Rateio por perfil, recálculo e pagamentos/Pix; entrada pelo link com autenticação e proteção de convites. |
+| **4** | Votação de craque (MVP) | Janela de 2 horas, participantes elegíveis, proibição de voto próprio e recompensa aplicada uma única vez. |
+| **5** | Rodízio e temporadas | Fila de times, critérios de empate, substituições, fechamento de temporada e Hall da Fama. |
+
+**Offline:** fora deste backlog; manter os cenários da seção 6 na cobertura de testes ao evoluir os módulos.
+
+As seções de regras de negócio descrevem a visão de produto. Nas etapas futuras, compatibilizar as propostas com o esquema Spark e a segurança já existentes: convites atuais usam token aleatório de uso único com validade de 24 horas, e a evolução das cartas é validada por recibos. O exemplo de deep link deve ser substituído por um domínio e uma estratégia de links suportados pelo aplicativo antes da etapa 3.
