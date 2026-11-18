@@ -263,3 +263,31 @@ test('enviar link de redefinição de senha para o e-mail registrado e atualizar
   await deleteApp(app);
  }
 });
+test('gerir papéis e remover integrantes preservando o proprietário e a fila da partida',async()=>{
+ const s=await scenario(1,0);
+ const ownerDb=db(s.owner),adminDb=db(s.a),playerDb=db(s.b);
+ const ownerMember=doc(ownerDb,'groups/'+s.g+'/members/'+s.owner);
+ const mA=doc(ownerDb,'groups/'+s.g+'/members/'+s.a);
+ const mB=doc(ownerDb,'groups/'+s.g+'/members/'+s.b);
+ const mC=doc(ownerDb,'groups/'+s.g+'/members/'+s.c);
+ await assertFails(updateDoc(ownerMember,{papel:'administrador'}));
+ await assertFails(updateDoc(ownerMember,{ativo:false}));
+ await assertFails(updateDoc(mA,{papel:'proprietario'}));
+ await assertFails(updateDoc(doc(playerDb,'groups/'+s.g+'/members/'+s.a),{papel:'administrador'}));
+ await assertFails(updateDoc(doc(playerDb,'groups/'+s.g+'/members/'+s.c),{ativo:false}));
+ await assertSucceeds(updateDoc(mA,{papel:'administrador'}));
+ await assertFails(updateDoc(doc(adminDb,'groups/'+s.g+'/members/'+s.owner),{ativo:false}));
+ await assertFails(updateDoc(doc(adminDb,'groups/'+s.g+'/members/'+s.b),{papel:'administrador'}));
+ await change(db(s.b),s.b,s.g,s.m);
+ await change(db(s.c),s.c,s.g,s.m);
+ await assertSucceeds(updateDoc(doc(adminDb,'groups/'+s.g+'/members/'+s.b),{ativo:false}));
+ await assertFails(updateDoc(mB,{ativo:true}));
+ await assertFails(getDoc(doc(db(s.b),'groups/'+s.g)));
+ await change(ownerDb,s.owner,s.g,s.m,'limparInativo',op(),'linha',s.b);
+ await change(ownerDb,s.owner,s.g,s.m,'avancarFila',op(),'linha');
+ const matchState=(await getDoc(ref(ownerDb,s.g,s.m))).data();
+ assert.deepEqual(matchState.linha,[s.c]);
+ assert.deepEqual(matchState.esperaLinha,[]);
+ await assertSucceeds(updateDoc(mA,{papel:'jogador'}));
+ await assertSucceeds(updateDoc(mA,{ativo:false}));
+});
