@@ -2,6 +2,8 @@ import {before,after,test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {initializeTestEnvironment,assertSucceeds,assertFails} from '@firebase/rules-unit-testing';
+import {initializeApp,deleteApp} from 'firebase/app';
+import {getAuth,connectAuthEmulator,createUserWithEmailAndPassword,sendPasswordResetEmail,confirmPasswordReset,signInWithEmailAndPassword} from 'firebase/auth';
 import {doc,getDoc,getDocs,collection,setDoc,updateDoc,writeBatch,serverTimestamp,Timestamp,Bytes,deleteDoc} from 'firebase/firestore';
 import {profile,group,invite,join,match,change,delta,op,member,matchData} from '../support/spark-client.mjs';
 let env;
@@ -239,4 +241,25 @@ test('perfil e foto serem atômicos e rejeitar avatar sem cadastro',async()=>{
  await profile(d,u);const bad=writeBatch(d);bad.update(doc(d,'users/'+u),{apelido:'Não gravar',atualizadoEm:serverTimestamp()});bad.set(photoDoc(d,u),{...photoData(),mime:'image/png'});await assertFails(bad.commit());
  assert.equal((await getDoc(doc(d,'users/'+u))).data().apelido,'');
  const ok=writeBatch(d);ok.update(doc(d,'users/'+u),{apelido:'Com foto',atualizadoEm:serverTimestamp()});ok.set(photoDoc(d,u),photoData());await assertSucceeds(ok.commit());
+});
+test('enviar link de redefinição de senha para o e-mail registrado e atualizar credencial',async()=>{
+ const authHost=process.env.FIREBASE_AUTH_EMULATOR_HOST||'127.0.0.1:9099';
+ const app=initializeApp({projectId,apiKey:'demo-api-key'},'reset-'+op());
+ try{
+  const auth=getAuth(app);connectAuthEmulator(auth,`http://${authHost}`,{disableWarnings:true});
+  const email=`recuperar.${op().toLowerCase()}@whereisfut.test`;
+  await createUserWithEmailAndPassword(auth,email,'SenhaAntiga#2026');
+  await sendPasswordResetEmail(auth,email);
+  const res=await fetch(`http://${authHost}/emulator/v1/projects/${projectId}/oobCodes`);
+  assert.equal(res.status,200);
+  const {oobCodes}=await res.json();
+  const reset=oobCodes.findLast(c=>c.email===email&&c.requestType==='PASSWORD_RESET');
+  assert.ok(reset?.oobCode);
+  await confirmPasswordReset(auth,reset.oobCode,'SenhaNova#2026');
+  await assert.rejects(signInWithEmailAndPassword(auth,email,'SenhaAntiga#2026'));
+  const credential=await signInWithEmailAndPassword(auth,email,'SenhaNova#2026');
+  assert.equal(credential.user.email,email);
+ }finally{
+  await deleteApp(app);
+ }
 });
