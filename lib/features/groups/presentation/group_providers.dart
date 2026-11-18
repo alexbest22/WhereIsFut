@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/firebase/firebase_providers.dart';
 import '../data/firebase_group_repository.dart';
+import '../domain/group_ranking.dart';
 import '../domain/group_repository.dart';
 
 final groupRepositoryProvider = Provider<GroupRepository>((ref) {
@@ -21,4 +22,9 @@ final groupDetailsProvider = FutureProvider.autoDispose
 final groupMembersProvider = StreamProvider.autoDispose
     .family<List<GroupMember>, (String, String)>((ref, key) {
       return ref.watch(groupRepositoryProvider).watchMembers(key.$2);
+    });
+
+final groupRankingProvider = FutureProvider.autoDispose
+    .family<GroupRanking, (String, String)>((ref, key) {
+      return ref.watch(groupRepositoryProvider).getGroupRanking(key.$2);
     });
