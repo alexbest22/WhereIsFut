@@ -68,6 +68,16 @@ Em 17/11/2026, o APK 0.1.0+1 passou na assinatura RSA 4096 com esquema v2, pacot
 
 O APK foi instalado em um AVD API 30 separado. Login online, exibição da carta e leitura de grupo privado passaram com conta fictícia. A conta e todos os seus documentos temporários foram removidos. A atestação Play Integrity em aparelho físico continua sendo uma verificação própria antes do enforcement.
 
+O APK **0.1.1+2**, gerado em **17/11/2026**, acrescenta a confirmação de e-mail e reutiliza a mesma assinatura. Passou nas verificações de assinatura v2/RSA 4096, alinhamento de 16 KiB, pacote, target 36 e bibliotecas ARM/ARM64/x86_64. A auditoria não encontrou arquivos privados, senhas da assinatura, flags de debug ou permissão de HTTP local no release. Tamanho: **57.892.881 bytes**.
+
+SHA-256 do arquivo:
+
+```text
+B76F18932E3B157183ED52235CFA4E3769525A055765E07FA244945942973D6A
+```
+
+O release foi instalado em AVD exclusivo e confirmou o bloqueio online antes da verificação, o link no navegador, o retorno automático, a criação do perfil, a carta Bronze e o logout. As contas e documentos temporários foram removidos; os dois usuários permanentes e seus perfis foram preservados. Consulte os resultados e limites no [relatório da confirmação](teste_confirmacao_email.md). A integração Android e a conferência do aplicativo normal com Firebase local também passaram; a atestação em aparelho físico permanece uma validação separada.
+
 ## Futura publicação na Play Store
 
 A assinatura do APK direto e a chave de upload da Play Store são conceitos diferentes. Ao adotar Play App Signing, decida como preservar a mesma identidade caso precise atualizar instalações diretas pelo Google Play. O certificado da assinatura de distribuição gerida pela Play Store também precisará ser registrado no Firebase.
