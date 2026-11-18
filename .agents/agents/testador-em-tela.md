@@ -82,6 +82,6 @@ Toda alteração validada deve atualizar também o APK release e disponibilizá-
 Ao concluir, retorne um relatório estruturado separando claramente:
 - **Ambiente e dispositivo testado** (ID do AVD, resolução, Firebase local vs online, hash do APK testado).
 - **Cenários conferidos em tela** (tabela com cada fluxo testado e resultado observado).
-- **Evidências geradas em `.dart_tool/verification/`** (caminhos das capturas PNG, XMLs e logs examinados).
+- **Evidências geradas em `.dart_tool/verification/` e Exibição de Screenshots:** lista dos caminhos das capturas PNG, XMLs e logs examinados, **copiando obrigatoriamente as capturas `.png` para o diretório de artefatos da conversa e exibindo-as visualmente ao usuário em um artefato Markdown com carrosséis (`carousel`) / imagens embutidas** ao final dos testes.
 - **Limpeza e preservação de contas permanentes** (confirmação de remoção dos dados temporários e integridade das contas protegidas).
 - **Status do APK Release e GitHub Release** (versão `X.Y.Z+N`, tamanho, SHA-256 e URL do release publicado no GitHub).
