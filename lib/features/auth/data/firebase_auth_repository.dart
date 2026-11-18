@@ -84,5 +84,15 @@ final class FirebaseAuthRepository implements AuthRepository {
   }
 
   @override
+  Future<void> sendPasswordResetEmail(String email) async {
+    final address = email.trim();
+    if (!RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(address)) {
+      throw FirebaseAuthException(code: 'invalid-email');
+    }
+    await _auth.setLanguageCode('pt-BR');
+    await _auth.sendPasswordResetEmail(email: address);
+  }
+
+  @override
   Future<void> signOut() => _auth.signOut();
 }
