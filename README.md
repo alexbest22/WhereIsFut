@@ -4,7 +4,7 @@ Aplicativo Flutter para organizar grupos de futebol, partidas, presenças e fila
 
 ## Estado atual
 
-Base compatível com o plano **Firebase Spark**: Authentication por e-mail/senha e Firestore, sem Cloud Functions, servidor externo ou conta de faturamento. Login com confirmação de e-mail e recuperação de senha, perfil privado com foto, carta de jogador, grupos, proprietário, convites, partidas, presença, sorteio balanceado, súmula ao vivo e painel pessoal de estatísticas e histórico estão implementados. O Flutter solicita transações; as Security Rules validam a identidade e cada transição no servidor.
+Base compatível com o plano **Firebase Spark**: Authentication por e-mail/senha e Firestore, sem Cloud Functions, servidor externo ou conta de faturamento. Login com confirmação de e-mail e recuperação de senha, perfil privado com foto, carta de jogador, grupos, proprietário, gestão de papéis e remoção de integrantes, ranking e pódio por grupo (Top 3 Maior Overall, Artilheiro, Garçom e Paredão), convites, partidas, presença, sorteio balanceado, súmula ao vivo e painel pessoal de estatísticas e histórico estão implementados. O Flutter solicita transações; as Security Rules validam a identidade e cada transição no servidor.
 
 O ambiente padrão continua local, no projeto fictício `demo-whereisfut`. A execução online é explícita e usa `where-is-fut`. Banco online Standard `(default)` em São Paulo (`southamerica-east1`). Não há migração automática dos dados fictícios para a nuvem.
 
@@ -163,7 +163,7 @@ Os recibos existentes não distinguem empate de derrota; nesses casos a tela mos
 
 A implementação usa `playerStats/{uid}` e seus recibos em `results`, sem migração ou novos índices compostos. As regras atualizadas de `firestore.rules` estão publicadas no projeto online `where-is-fut`.
 
-A sequência dos próximos módulos está em [funcionalidades complementares](docs/funcionalidades_complementares.md): ranking por grupo e gestão de integrantes, rateio e convites por link, MVP, rodízio e temporadas. Offline permanece na cobertura de regressão da súmula.
+A sequência dos próximos módulos está em [funcionalidades complementares](docs/funcionalidades_complementares.md): rateio e convites por link, MVP, rodízio e temporadas. Offline permanece na cobertura de regressão da súmula.
 
 ## Como a segurança funciona no Spark
 
@@ -195,7 +195,7 @@ flutter test integration_test/live_match_test.dart -d emulator-5554
 
 A validação de confirmação de e-mail acrescenta bloqueios para tokens sem confirmação e testes de envio, reenvio, retorno ao aplicativo e troca de conta. A cobertura inclui isolamento de fotos, concorrência de vagas/convites, FIFO, sorteio ótimo, XP, autorização da súmula, recibos, recuperação offline e fechamento dos diálogos ao sair da sessão.
 
-Na implementação do painel de estatísticas e histórico e da recuperação de senha (**Esqueci a senha**), passaram 57 testes Flutter e 48 testes de regras/emuladores locais. A cobertura verifica desempenho e XP por partida, paginação com datas empatadas, restrição da listagem ao titular, envio e confirmação de redefinição de senha, falhas de carregamento e troca de conta durante consulta pendente. A cobertura offline permanece nas suítes existentes.
+Na implementação do painel de estatísticas e histórico, da recuperação de senha (**Esqueci a senha**) e do ranking por grupo com gestão de integrantes, passaram 62 testes Flutter e 49 testes de regras/emuladores locais. A cobertura verifica desempenho e XP por partida, paginação com datas empatadas, restrição da listagem ao titular, envio e confirmação de redefinição de senha, quadros Top 3 por grupo, promoção/rebaixamento de papéis e remoção de integrantes preservando o proprietário e a fila da partida, além de falhas de carregamento e troca de conta durante consulta pendente. A cobertura offline permanece nas suítes existentes.
 
 A conferência visual posterior passou no aplicativo normal em Android API 30, com Firebase local: estado vazio, totais, histórico em páginas de 20 + 3 registros, falha de conexão e recuperação, atualização manual, súmula, acesso pela carta, texto ampliado e troca de conta. A pluralização do histórico foi corrigida e conferida em tela; a análise estática e os 12 testes do módulo passaram novamente. Evidências e limites estão no [relatório do painel](docs/teste_painel_estatisticas.md). Os arquivos existentes de `integration_test` não foram reexecutados nessa conferência.
 
@@ -229,7 +229,7 @@ lib/core/config/         seleção explícita do ambiente
 lib/core/firebase/       SDKs e contrato dos documentos Spark
 lib/features/auth/       login, perfil, foto e sessão
 lib/features/cards/      atributos, carta e compartilhamento PNG
-lib/features/groups/     grupos, integrantes e convites
+lib/features/groups/     grupos, integrantes, papéis, ranking e convites
 lib/features/matches/    presença, espera, sorteio, súmula e evolução
 lib/features/statistics/ painel pessoal e histórico paginado de resultados
 firestore.rules          validação obrigatória no servidor
@@ -237,4 +237,4 @@ scripts/                 configuração online e desenvolvimento local
 tests/security/         testes de operações permitidas e ataques
 ```
 
-Ranking, substituições durante a partida e gestão de papéis continuam planejados. A súmula possui rascunho offline próprio; a lista de presença continua exigindo confirmação online.
+Rateio financeiro, convites por link, votação de MVP, substituições durante a partida e temporadas continuam planejados. A súmula possui rascunho offline próprio; a lista de presença continua exigindo confirmação online.
