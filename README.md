@@ -107,13 +107,15 @@ Detalhes de assinatura, backup, validação e futura Play Store em [distribuiç�
 
 ## Confirmação de e-mail
 
-Após criar a conta, o aplicativo envia um link de confirmação pelo Firebase Authentication, em português. Abra a mensagem, toque no link e volte ao app. Toque em **Já confirmei meu e-mail** se a tela não avançar ao retornar. O reenvio fica disponível após 60 segundos; falhas de envio são exibidas e não desfazem a conta criada.
+Após criar a conta, o aplicativo envia um link de confirmação pelo Firebase Authentication, em português. Abra a mensagem, toque no link, conclua a verificação na página do Firebase e volte ao app. Toque em **Já confirmei meu e-mail** se a tela não avançar ao retornar. O reenvio fica disponível após 60 segundos; falhas de envio são exibidas e não desfazem a conta criada.
 
 O perfil e a carta são criados depois da confirmação. Contas anteriores com e-mail ainda não confirmado também passam por essa tela, preservando os dados existentes. As regras do Firestore exigem a informação `email_verified` do token, inclusive para acessar o próprio perfil: esconder a tela no cliente não libera dados. O app renova o token antes de prosseguir. Instalações antigas precisam atualizar o aplicativo para completar esse fluxo.
 
 No ambiente local, o emulador não envia e-mail real: abra o link de confirmação exibido no terminal do Authentication Emulator. As contas do seed já têm confirmação fictícia. Os testes de integração consomem códigos apenas do projeto demo.
 
 O envio usa o Firebase Authentication no Spark, sem Functions ou Storage. O modelo da mensagem pode ser personalizado em **Authentication → Modelos → Verificação de endereço de e-mail** no Firebase Console. O tratamento do link usa a página hospedada do Firebase.
+
+Em **17/11/2026**, a confirmação foi integrada à `main` e suas regras foram publicadas no Firebase `where-is-fut`. Para usar a tela nova, instale o APK assinado **0.1.1+2** ou execute a versão atual da `main` com a configuração online. As contas anteriores ainda não confirmadas precisam abrir o link antes de acessar os dados. As contas permanentes de teste e seus perfis foram preservados. Detalhes e limites na [validação da confirmação](docs/teste_confirmacao_email.md).
 
 ## Sua carta e foto de perfil
 
