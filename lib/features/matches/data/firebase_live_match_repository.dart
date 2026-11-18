@@ -112,11 +112,20 @@ final class FirebaseLiveMatchRepository implements LiveMatchRepository {
       m,
       id,
     ).collection('players').get(const GetOptions(source: Source.server));
+    final players = p.docs.map((p) => TeamPlayer.fromMap(p.data())).toList();
+    final distinctTeams = players
+        .map((p) => p.team)
+        .where((t) => t.isNotEmpty)
+        .toSet()
+        .length;
     return TeamDraw(
       id: id,
       rosterVersion: d['versaoElenco'] as int,
-      players: p.docs.map((p) => TeamPlayer.fromMap(p.data())).toList(),
+      players: players,
       published: d['publicado'] as bool,
+      teamCount: d['quantidadeEquipes'] as int? ??
+          (distinctTeams >= 2 ? distinctTeams : 2),
+      playersPerTeam: d['jogadoresPorTime'] as int?,
     );
   }
 
@@ -140,6 +149,8 @@ final class FirebaseLiveMatchRepository implements LiveMatchRepository {
     String g,
     String m, {
     required String operationId,
+    int teamCount = 2,
+    int? playersPerTeam,
   }) async {
     _session();
     final mr = _match(g, m), dr = _draw(g, m, operationId);
@@ -158,6 +169,16 @@ final class FirebaseLiveMatchRepository implements LiveMatchRepository {
         version = d['versaoElenco'] as int;
     if (roster.length < 2) {
       throw StateError('Confirme pelo menos dois jogadores para sortear.');
+    }
+    final effectiveTeams = BalancedTeamDraw.resolveTeamCount(
+      roster.length,
+      teamCount: teamCount,
+      playersPerTeam: playersPerTeam,
+    );
+    if (roster.length < effectiveTeams) {
+      throw StateError(
+        'Confirme pelo menos $effectiveTeams jogadores para dividir em $effectiveTeams equipes.',
+      );
     }
     final members = await _db
         .collection('groups/$g/members')
@@ -190,7 +211,10 @@ final class FirebaseLiveMatchRepository implements LiveMatchRepository {
       2166136261,
       (v, c) => ((v ^ c) * 16777619) & 0x7fffffff,
     );
-    final assigned = await compute(_balance, (sources, seed));
+    final assigned = await compute(
+      _balance,
+      (sources, seed, effectiveTeams, playersPerTeam),
+    );
     await _db.runTransaction((tx) async {
       final old = await tx.get(dr), match = await tx.get(mr);
       if (old.exists) {
@@ -217,6 +241,8 @@ final class FirebaseLiveMatchRepository implements LiveMatchRepository {
         'criadoPorUid': uid,
         'criadoEm': FieldValue.serverTimestamp(),
         'publicadoEm': null,
+        if (effectiveTeams != 2) 'quantidadeEquipes': effectiveTeams,
+        'jogadoresPorTime': ?playersPerTeam,
       });
     });
     for (final player in assigned) {
@@ -240,16 +266,18 @@ final class FirebaseLiveMatchRepository implements LiveMatchRepository {
         tx.set(pr, player.toMap());
         tx.update(dr, {
           'preparados': [...meta['preparados'] as List, player.uid],
-          team == 'A' ? 'timeA' : 'timeB': [
-            ...meta[team == 'A' ? 'timeA' : 'timeB'] as List,
-            player.uid,
-          ],
-          team == 'A' ? 'forcaA' : 'forcaB':
-              (meta[team == 'A' ? 'forcaA' : 'forcaB'] as int) +
-              player.strength,
-          team == 'A' ? 'goleirosA' : 'goleirosB':
-              (meta[team == 'A' ? 'goleirosA' : 'goleirosB'] as int) +
-              (player.keeper ? 1 : 0),
+          if (team == 'A' || team == 'B') ...{
+            team == 'A' ? 'timeA' : 'timeB': [
+              ...meta[team == 'A' ? 'timeA' : 'timeB'] as List,
+              player.uid,
+            ],
+            team == 'A' ? 'forcaA' : 'forcaB':
+                (meta[team == 'A' ? 'forcaA' : 'forcaB'] as int) +
+                player.strength,
+            team == 'A' ? 'goleirosA' : 'goleirosB':
+                (meta[team == 'A' ? 'goleirosA' : 'goleirosB'] as int) +
+                (player.keeper ? 1 : 0),
+          },
           'ultimoUid': player.uid,
         });
       });
@@ -273,8 +301,14 @@ final class FirebaseLiveMatchRepository implements LiveMatchRepository {
     return _loadDraw(g, m, operationId);
   }
 
-  static List<TeamPlayer> _balance((List<TeamPlayer>, int) args) =>
-      BalancedTeamDraw.split(args.$1, seed: args.$2);
+  static List<TeamPlayer> _balance(
+    (List<TeamPlayer>, int, int, int?) args,
+  ) => BalancedTeamDraw.split(
+    args.$1,
+    seed: args.$2,
+    teamCount: args.$3,
+    playersPerTeam: args.$4,
+  );
   @override
   Future<void> start(String g, String m, {required String operationId}) async {
     _session();
@@ -478,7 +512,8 @@ final class FirebaseLiveMatchRepository implements LiveMatchRepository {
               throw StateError('Quantidade de lances inválida.');
             }
             tx.update(playerRef!, {field: value});
-            if (effective.type == LiveActionType.gol) {
+            if (effective.type == LiveActionType.gol &&
+                (effective.team == 'A' || effective.team == 'B')) {
               final score = effective.team == 'A' ? 'placarA' : 'placarB';
               j[score] = (j[score] as int) + sign;
             }
@@ -600,8 +635,12 @@ final class FirebaseLiveMatchRepository implements LiveMatchRepository {
             goals: p['gols'] as int,
             assists: p['assistencias'] as int,
             saves: p['defesas'] as int,
-            won: team == 'A' ? a > b : b > a,
-            conceded: team == 'A' ? b : a,
+            won: team == 'A'
+                ? a > b
+                : (team == 'B' ? b > a : false),
+            conceded: team == 'A'
+                ? b
+                : (team == 'B' ? a : 0),
             durationMs: j['tempoMs'] as int,
           );
           tx.set(sr, {
