@@ -23,7 +23,7 @@ final class GroupMatchPlayerRecord {
         position is! String ||
         !['goleiro', 'fixo', 'ala', 'pivo'].contains(position) ||
         team is! String ||
-        !['A', 'B'].contains(team) ||
+        !['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J'].contains(team) ||
         goals is! int ||
         assists is! int ||
         saves is! int ||
@@ -139,8 +139,10 @@ final class GroupRanking {
         if (!activeByUid.containsKey(player.uid)) continue;
         final won = player.team == 'A'
             ? match.scoreA > match.scoreB
-            : match.scoreB > match.scoreA;
-        final conceded = player.team == 'A' ? match.scoreB : match.scoreA;
+            : (player.team == 'B' ? match.scoreB > match.scoreA : false);
+        final conceded = player.team == 'A'
+            ? match.scoreB
+            : (player.team == 'B' ? match.scoreA : 0);
         matchCounts[player.uid] = (matchCounts[player.uid] ?? 0) + 1;
         if (won) {
           winCounts[player.uid] = (winCounts[player.uid] ?? 0) + 1;
