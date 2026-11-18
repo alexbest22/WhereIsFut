@@ -78,6 +78,17 @@ B76F18932E3B157183ED52235CFA4E3769525A055765E07FA244945942973D6A
 
 O release foi instalado em AVD exclusivo e confirmou o bloqueio online antes da verificação, o link no navegador, o retorno automático, a criação do perfil, a carta Bronze e o logout. As contas e documentos temporários foram removidos; os dois usuários permanentes e seus perfis foram preservados. Consulte os resultados e limites no [relatório da confirmação](teste_confirmacao_email.md). A integração Android e a conferência do aplicativo normal com Firebase local também passaram; a atestação em aparelho físico permanece uma validação separada.
 
+## Publicar no GitHub Releases
+
+Cada nova alteração validada deve atualizar a versão em `pubspec.yaml`, recompilar o APK release assinado e publicar (ou atualizar) uma release em `https://github.com/alexbest22/WhereIsFut/releases` para download direto do aplicativo, descrevendo em português tudo o que foi adicionado naquela versão:
+
+```powershell
+npm run release:audit -- --notes-file .dart_tool/verification/release-notes.md
+npm run release:publish -- --notes-file .dart_tool/verification/release-notes.md
+```
+
+O script `scripts/publish-release.mjs` valida automaticamente o alinhamento de 16 KiB (`zipalign`), a assinatura RSA 4096 com APK Signature Scheme v2 (`apksigner`), a correspondência do certificado com `whereisfut-release.pem`, o pacote `com.whereisfut.where_is_fut`, a versão em `pubspec.yaml`, as arquiteturas `arm64-v8a`/`armeabi-v7a`, a ausência de `debuggable` e a ausência de segredos no pacote antes de enviar `WhereIsFut-v<versao>+<build>.apk` e seu `.sha256` para o GitHub Releases.
+
 ## Futura publicação na Play Store
 
 A assinatura do APK direto e a chave de upload da Play Store são conceitos diferentes. Ao adotar Play App Signing, decida como preservar a mesma identidade caso precise atualizar instalações diretas pelo Google Play. O certificado da assinatura de distribuição gerida pela Play Store também precisará ser registrado no Firebase.
