@@ -249,16 +249,23 @@ service cloud.firestore {
    return int((total+50) / 100);
   }
   function abs(v) { return v<0 ? -v : v; }
-  function drawComplete(d,s) { return d.publicado && d.versaoElenco==s.versaoElenco && d.elenco.toSet()==s.linha.concat(s.goleiros).toSet() && d.preparados.toSet()==d.elenco.toSet() && d.timeA.size()>0 && d.timeB.size()>0 && abs(d.timeA.size()-d.timeB.size())<=1 && abs(d.goleirosA-d.goleirosB)<=1 && abs((d.timeA.size()-d.goleirosA)-(d.timeB.size()-d.goleirosB))<=1; }
+  function teamIndex(t) { return t=='A'?0:(t=='B'?1:(t=='C'?2:(t=='D'?3:(t=='E'?4:(t=='F'?5:(t=='G'?6:(t=='H'?7:(t=='I'?8:(t=='J'?9:-1))))))))); }
+  function drawComplete(d,s) {
+   let k=d.get('quantidadeEquipes',2);
+   return d.publicado && d.versaoElenco==s.versaoElenco && d.elenco.toSet()==s.linha.concat(s.goleiros).toSet() && d.preparados.toSet()==d.elenco.toSet()
+    && d.timeA.size()>0 && d.timeB.size()>0 && (k==2 ? d.timeA.size()+d.timeB.size()==d.elenco.size() : d.timeA.size()+d.timeB.size()<d.elenco.size())
+    && abs(d.timeA.size()-d.timeB.size())<=1 && abs(d.goleirosA-d.goleirosB)<=1 && abs((d.timeA.size()-d.goleirosA)-(d.timeB.size()-d.goleirosB))<=1;
+  }
   function validDrawPlayer(g,m,d,u,p) {
    let meta=get(drawPath(g,m,d)).data;
    let person=get(/databases/$(database)/documents/groups/$(g)/members/$(u)).data;
    let stats=currentCareer(u);
+   let k=meta.get('quantidadeEquipes',2);
    return admin(g) && meta.criadoPorUid==request.auth.uid && !meta.publicado && meta.elenco.hasAny([u]) && person.ativo
     && p.keys().hasOnly(['uid','nome','posicao','atributos','forcaManual','forca','versaoCarta','time','gols','assistencias','defesas'])
     && attributes(p.atributos) && p.forca is int && p.versaoCarta is int && (p.forcaManual==null || p.forcaManual is int) && p.gols is int && p.assistencias is int && p.defesas is int && p.uid==u && p.nome==person.nomeExibicao && p.posicao==person.posicaoNoGrupo && p.atributos==statsAttributes(stats) && p.versaoCarta==stats.versao
     && p.forcaManual==person.get('forcaSorteio',null) && p.forca==(p.forcaManual==null ? overall(p.atributos,p.posicao) : p.forcaManual)
-    && p.time in ['A','B'] && p.gols==0 && p.assistencias==0 && p.defesas==0
+    && teamIndex(p.time)>=0 && teamIndex(p.time)<k && p.gols==0 && p.assistencias==0 && p.defesas==0
     && !meta.preparados.hasAny([u]) && getAfter(drawPath(g,m,d)).data.preparados==meta.preparados.concat([u]) && getAfter(drawPath(g,m,d)).data.ultimoUid==u;
   }
   function addDrawPlayer(g,m,id,a,b) {
@@ -268,7 +275,8 @@ service cloud.firestore {
     && a.forcaA is int && a.forcaB is int && a.goleirosA is int && a.goleirosB is int && a.diff(b).affectedKeys().hasOnly(['preparados','timeA','timeB','forcaA','forcaB','goleirosA','goleirosB','ultimoUid'])
     && !exists(playerPath(g,m,id,u)) && b.elenco.hasAny([u]) && !b.preparados.hasAny([u]) && a.preparados==b.preparados.concat([u])
     && (p.time=='A' ? (a.timeA==b.timeA.concat([u]) && a.timeB==b.timeB && a.forcaA==b.forcaA+p.forca && a.forcaB==b.forcaB && a.goleirosA==b.goleirosA+(p.posicao=='goleiro'?1:0) && a.goleirosB==b.goleirosB)
-      : (a.timeB==b.timeB.concat([u]) && a.timeA==b.timeA && a.forcaB==b.forcaB+p.forca && a.forcaA==b.forcaA && a.goleirosB==b.goleirosB+(p.posicao=='goleiro'?1:0) && a.goleirosA==b.goleirosA));
+      : (p.time=='B' ? (a.timeB==b.timeB.concat([u]) && a.timeA==b.timeA && a.forcaB==b.forcaB+p.forca && a.forcaA==b.forcaA && a.goleirosB==b.goleirosB+(p.posicao=='goleiro'?1:0) && a.goleirosA==b.goleirosA)
+        : (teamIndex(p.time)>=2 && teamIndex(p.time)<b.get('quantidadeEquipes',2) && a.timeA==b.timeA && a.timeB==b.timeB && a.forcaA==b.forcaA && a.forcaB==b.forcaB && a.goleirosA==b.goleirosA && a.goleirosB==b.goleirosB)));
   }
   function publishDraw(g,m,a,b) {
    let id=a.get('sorteioAtual','');
@@ -303,7 +311,7 @@ service cloud.firestore {
   }
   function scoreDelta(a,b,kind,team,sign) { return a.placarA==b.placarA+(kind=='gol'&&team=='A'?sign:0) && a.placarB==b.placarB+(kind=='gol'&&team=='B'?sign:0) && a.placarA>=0 && a.placarB>=0; }
   function recordEvent(g,m,d,a,b,o) {
-   return o.tipo in ['gol','assistencia','defesa'] && o.jogadorUid is string && o.time in ['A','B'] && o.alvoId==null && o.rodando==null
+   return o.tipo in ['gol','assistencia','defesa'] && o.jogadorUid is string && teamIndex(o.time)>=0 && o.alvoId==null && o.rodando==null
     && (o.tipo=='assistencia' ? assistLink(g,m,o,false) : o.golId==null)
     && performanceDelta(g,m,d,o.jogadorUid,o.tipo,1,o.time) && scoreDelta(a,b,o.tipo,o.time,1) && a.eventosAtivos==b.eventosAtivos.concat([o.id]);
   }
@@ -334,13 +342,13 @@ service cloud.firestore {
   function capXp(v) { return v>4 ? 4 : v; }
   function xpAwards(p,j) {
    let keeper=p.posicao=='goleiro';
-   let won=p.time=='A'?j.placarA>j.placarB:j.placarB>j.placarA;
-   let clean=(p.time=='A'?j.placarB:j.placarA)==0;
+   let won=p.time=='A'?j.placarA>j.placarB:(p.time=='B'?j.placarB>j.placarA:false);
+   let clean=(p.time=='A'?j.placarB:(p.time=='B'?j.placarA:0))==0;
    let saves=int(p.defesas / 2);
    return j.tempoMs<600000 ? zeroProgress() : {'rit':capXp(keeper?saves:(won?1:0)),'fin':capXp(p.gols*(keeper?1:2)),'pas':capXp(p.assistencias*(keeper?1:2)),'dri':capXp(keeper?0:p.gols),'def':capXp(saves*(keeper?2:1)+(clean?(keeper?3:1):0)+(keeper&&won?1:0)),'fis':1+(won?1:0)};
   }
   function limitXp(v) { return v>628 ? 628 : v; }
-  function expectedCareer(before,p,j) { let x=xpAwards(p,j); let win=p.time=='A'?j.placarA>j.placarB:j.placarB>j.placarA; let v=before.xp; return {'xp':{'rit':limitXp(v.rit+x.rit),'fin':limitXp(v.fin+x.fin),'pas':limitXp(v.pas+x.pas),'dri':limitXp(v.dri+x.dri),'def':limitXp(v.def+x.def),'fis':limitXp(v.fis+x.fis)},'partidas':before.partidas+1,'gols':before.gols+p.gols,'assistencias':before.assistencias+p.assistencias,'defesas':before.defesas+p.defesas,'vitorias':before.vitorias+(win?1:0),'versao':before.versao+1}; }
+  function expectedCareer(before,p,j) { let x=xpAwards(p,j); let win=p.time=='A'?j.placarA>j.placarB:(p.time=='B'?j.placarB>j.placarA:false); let v=before.xp; return {'xp':{'rit':limitXp(v.rit+x.rit),'fin':limitXp(v.fin+x.fin),'pas':limitXp(v.pas+x.pas),'dri':limitXp(v.dri+x.dri),'def':limitXp(v.def+x.def),'fis':limitXp(v.fis+x.fis)},'partidas':before.partidas+1,'gols':before.gols+p.gols,'assistencias':before.assistencias+p.assistencias,'defesas':before.defesas+p.defesas,'vitorias':before.vitorias+(win?1:0),'versao':before.versao+1}; }
   function resultActor(g,j,u) { return (self(u) && member(g)) || (j.mesarioUid==request.auth.uid && admin(g)); }
   function appendedResult(a,b,u,id) { return a.evoluidos is map && b.evoluidos is map && !b.evoluidos.keys().hasAny([u]) && a.evoluidos.diff(b.evoluidos).affectedKeys().hasOnly([u]) && a.evoluidos.size()==b.evoluidos.size()+1 && a.evoluidos[u]==id && a.ultimoEvoluido==u; }
   function applyCareer(u,after,before) {
@@ -392,9 +400,11 @@ service cloud.firestore {
    match /lineups/{id} {
     allow read: if member(g);
     allow delete: if false;
-    allow create: if admin(g) && opId(id) && request.resource.data.keys().hasOnly(['versaoElenco','elenco','preparados','timeA','timeB','forcaA','forcaB','goleirosA','goleirosB','ultimoUid','publicado','criadoPorUid','criadoEm','publicadoEm'])
+    allow create: if admin(g) && opId(id) && request.resource.data.keys().hasOnly(['versaoElenco','elenco','preparados','timeA','timeB','forcaA','forcaB','goleirosA','goleirosB','ultimoUid','publicado','criadoPorUid','criadoEm','publicadoEm','quantidadeEquipes','jogadoresPorTime'])
      && request.resource.data.versaoElenco is int && request.resource.data.forcaA is int && request.resource.data.forcaB is int && request.resource.data.goleirosA is int && request.resource.data.goleirosB is int && get(matchPath(g,m)).data.status=='aberta' && request.resource.data.versaoElenco==get(matchPath(g,m)).data.versaoElenco
      && request.resource.data.elenco==get(matchPath(g,m)).data.linha.concat(get(matchPath(g,m)).data.goleiros) && request.resource.data.elenco.size()>=2 && request.resource.data.elenco.size()<=100
+     && request.resource.data.get('quantidadeEquipes',2) is int && request.resource.data.get('quantidadeEquipes',2)>=2 && request.resource.data.get('quantidadeEquipes',2)<=10 && request.resource.data.get('quantidadeEquipes',2)<=request.resource.data.elenco.size()
+     && (request.resource.data.get('jogadoresPorTime',null)==null || (request.resource.data.jogadoresPorTime is int && request.resource.data.jogadoresPorTime>=1 && request.resource.data.jogadoresPorTime<=50))
      && request.resource.data.preparados==[] && request.resource.data.timeA==[] && request.resource.data.timeB==[] && request.resource.data.forcaA==0 && request.resource.data.forcaB==0 && request.resource.data.goleirosA==0 && request.resource.data.goleirosB==0
      && request.resource.data.ultimoUid==null && !request.resource.data.publicado && request.resource.data.criadoPorUid==request.auth.uid && request.resource.data.criadoEm==request.time && request.resource.data.publicadoEm==null;
     allow update: if addDrawPlayer(g,m,id,request.resource.data,resource.data) || (admin(g) && resource.data.criadoPorUid==request.auth.uid && !resource.data.publicado && request.resource.data.publicado && request.resource.data.publicadoEm==request.time
