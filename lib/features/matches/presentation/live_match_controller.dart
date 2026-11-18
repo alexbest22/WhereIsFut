@@ -128,6 +128,16 @@ final class LiveMatchController extends ChangeNotifier {
   int score(String team) => activeEvents
       .where((e) => e.type == LiveActionType.gol && e.team == team)
       .length;
+  List<String> get teamIds {
+    final ids = _players
+        .map((p) => p.team)
+        .where((t) => t.isNotEmpty)
+        .toSet()
+        .toList()
+      ..sort();
+    return ids.isEmpty ? const ['A', 'B'] : ids;
+  }
+
   List<TeamPlayer> get players => _players.map((p) {
     final e = activeEvents.where((e) => e.playerId == p.uid);
     return p.performance(
