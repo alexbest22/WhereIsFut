@@ -1,4 +1,4 @@
-﻿import {before,after,test} from 'node:test';import assert from 'node:assert/strict';import {readFileSync} from 'node:fs';
+import {before,after,test} from 'node:test';import assert from 'node:assert/strict';import {readFileSync} from 'node:fs';
 import {initializeTestEnvironment,assertSucceeds,assertFails} from '@firebase/rules-unit-testing';
 import {doc,getDoc,getDocs,collection,writeBatch,updateDoc,setDoc,serverTimestamp,Timestamp} from 'firebase/firestore';
 import {profile,group,invite,join,match,change,op} from '../support/spark-client.mjs';
@@ -126,4 +126,19 @@ test('publicar cem jogadores por etapas sem exceder limites das regras',async()=
  const actor='cem-'+op(),g='cem-'+op(),m=op(),ids=Array.from({length:100},(_,i)=>i===0?actor:'cem-'+op());
  await env.withSecurityRulesDisabled(async c=>{const d=c.firestore(),b=writeBatch(d);b.set(doc(d,'groups/'+g),{ownerUid:actor});for(const u of ids)b.set(doc(d,'groups/'+g+'/members/'+u),{papel:u===actor?'proprietario':'jogador',ativo:true,nomeExibicao:'Atleta',posicaoNoGrupo:'ala'});b.set(mr(d,g,m),{schemaVersion:2,status:'aberta',linha:ids,goleiros:[],esperaLinha:[],esperaGoleiros:[],confirmadosLinha:100,confirmadosGoleiros:0,limiteJogadores:100,limiteGoleiros:0,inscricoes:Object.fromEntries(ids.map((u,i)=>[u,{categoriaVaga:'linha',ordemEntrada:i+1}])),versaoElenco:100,proximaOrdem:101,ultimaOperacao:{id:op(),autorUid:actor,tipo:'confirmarPresenca',categoria:'linha',alvoUid:null}});await b.commit();});
  const draw=await prepare(db(actor),actor,g,m);assert.equal(draw.players.length,100);await assertSucceeds(start(db(actor),actor,g,m));
+});
+test('sortear em três equipes com jogadores por time e registrar lances do Time C',async()=>{
+ const s=await scenario(),map={[s.ids[0]]:'A',[s.ids[1]]:'B',[s.ids[2]]:'C',[s.ids[3]]:'C',[s.ids[4]]:'A',[s.ids[5]]:'B'};
+ await assertFails(prepare(s.d,s.owner,s.g,s.m,map,null,op(),{quantidadeEquipes:2}));
+ const draw=await prepare(s.d,s.owner,s.g,s.m,map,null,op(),{quantidadeEquipes:3,jogadoresPorTime:2});
+ assert.equal(draw.players.filter(p=>p.time==='C').length,2);
+ await start(s.d,s.owner,s.g,s.m);
+ const [c1,c2]=draw.players.filter(p=>p.time==='C');
+ const goal=action('gol',s.owner,0,{jogadorUid:c1.uid,time:'C'});
+ await operate(s.d,s.owner,s.g,s.m,goal);
+ await operate(s.d,s.owner,s.g,s.m,action('assistencia',s.owner,0,{jogadorUid:c2.uid,time:'C',golId:goal.id}));
+ await longGame(s);await operate(s.d,s.owner,s.g,s.m,action('finalizar',s.owner,600000,{rodando:false}));
+ await apply(s.d,s.owner,s.g,s.m,c1.uid);
+ const stats=(await getDoc(sr(s.d,c1.uid))).data();
+ assert.equal(stats.partidas,1);assert.equal(stats.gols,1);assert.equal(stats.xp.fin,42);
 });
