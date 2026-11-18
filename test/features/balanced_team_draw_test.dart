@@ -110,4 +110,51 @@ void main() {
       expect(teams, [99, 100]);
     },
   );
+  test(
+    'dividir em 3 e 4 equipes equilibradas e calcular equipes por jogadores por time',
+    () {
+      final twelve = List.generate(
+        12,
+        (i) => player(i, 60 + (i % 4) * 5, keeper: i < 3),
+      );
+      final byCount = BalancedTeamDraw.split(twelve, seed: 3, teamCount: 3);
+      for (final id in ['A', 'B', 'C']) {
+        final team = byCount.where((p) => p.team == id).toList();
+        expect(team.length, 4);
+        expect(team.where((p) => p.keeper).length, 1);
+      }
+
+      final fifteen = List.generate(
+        15,
+        (i) => player(i, 65 + (i % 5) * 4, keeper: i < 3),
+      );
+      final bySize = BalancedTeamDraw.split(
+        fifteen,
+        seed: 5,
+        playersPerTeam: 5,
+      );
+      expect(
+        bySize.map((p) => p.team).toSet(),
+        {'A', 'B', 'C'},
+      );
+      for (final id in ['A', 'B', 'C']) {
+        expect(bySize.where((p) => p.team == id).length, 5);
+      }
+
+      final fourteen = List.generate(
+        14,
+        (i) => player(i, 60 + (i % 7) * 3, keeper: i < 2),
+      );
+      final uneven = BalancedTeamDraw.split(
+        fourteen,
+        seed: 11,
+        playersPerTeam: 5,
+      );
+      final sizes = [
+        for (final id in ['A', 'B', 'C'])
+          uneven.where((p) => p.team == id).length,
+      ]..sort();
+      expect(sizes, [4, 5, 5]);
+    },
+  );
 }
