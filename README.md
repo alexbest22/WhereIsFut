@@ -4,7 +4,7 @@ Aplicativo Flutter para organizar grupos de futebol, partidas, presenças e fila
 
 ## Estado atual
 
-Base compatível com o plano **Firebase Spark**: Authentication por e-mail/senha e Firestore, sem Cloud Functions, servidor externo ou conta de faturamento. Login com confirmação de e-mail, perfil privado com foto, carta de jogador, grupos, proprietário, convites, partidas, presença, sorteio balanceado e súmula ao vivo estão implementados. O Flutter solicita transações; as Security Rules validam a identidade e cada transição no servidor.
+Base compatível com o plano **Firebase Spark**: Authentication por e-mail/senha e Firestore, sem Cloud Functions, servidor externo ou conta de faturamento. Login com confirmação de e-mail, perfil privado com foto, carta de jogador, grupos, proprietário, convites, partidas, presença, sorteio balanceado, súmula ao vivo e painel pessoal de estatísticas e histórico estão implementados. O Flutter solicita transações; as Security Rules validam a identidade e cada transição no servidor.
 
 O ambiente padrão continua local, no projeto fictício `demo-whereisfut`. A execução online é explícita e usa `where-is-fut`. Banco online Standard `(default)` em São Paulo (`southamerica-east1`). Não há migração automática dos dados fictícios para a nuvem.
 
@@ -153,6 +153,18 @@ Todo encerramento contabiliza partidas, gols, assistências, defesas e vitórias
 
 Os dados numéricos competitivos ficam em `playerStats/{uid}`: consulta por UID conhecido exige login, e listagem é proibida. Não contêm nome, e-mail, foto ou identificação de grupo. A origem da evolução fica em recibos privados. Perfil e foto permanecem restritos ao titular.
 
+## Estatísticas e histórico
+
+Em **Meus grupos → Estatísticas e histórico**, acompanhe partidas, vitórias, gols, assistências, defesas e percentual de vitórias. A mesma tela pode ser aberta por **Minha carta**. Os totais consideram todos os seus grupos e os resultados já aplicados à carta.
+
+O histórico exibe até 20 resultados por página, desempenho individual, vitória quando registrada, XP efetivamente acrescentado e o botão **Ver súmula**. Use **Carregar mais partidas** para consultar registros anteriores e o ícone de atualização para buscar novos resultados. Uma falha ao buscar a próxima página preserva os registros já carregados.
+
+Os recibos existentes não distinguem empate de derrota; nesses casos a tela mostra **Participação**. A data exibida é a do registro do resultado na carta. Somente o titular pode listar os próprios recibos, mesmo se seu vínculo com um grupo ficar inativo; abrir a súmula continua exigindo acesso ao grupo. Consultar o painel não aplica evolução nem altera contadores.
+
+A implementação usa `playerStats/{uid}` e seus recibos em `results`, sem migração ou novos índices compostos. No ambiente online, publique a versão atualizada de `firestore.rules` antes de usar o histórico. A validação desta etapa foi local, com os emuladores.
+
+A sequência dos próximos módulos está em [funcionalidades complementares](docs/funcionalidades_complementares.md): ranking por grupo e gestão de integrantes, rateio e convites por link, MVP, rodízio e temporadas. Offline permanece na cobertura de regressão da súmula.
+
 ## Como a segurança funciona no Spark
 
 A partida armazena listas ordenadas por categoria e um mapa de inscrições no mesmo documento. As regras comparam o estado anterior com o proposto e aceitam somente as transições previstas. Cada alteração grava também um recibo imutável, atomicamente. O cliente não pode escolher um terceiro para confirmar, alterar a própria ordem ou promover alguém fora da cabeça da fila.
@@ -215,6 +227,7 @@ lib/features/auth/       login, perfil, foto e sessão
 lib/features/cards/      atributos, carta e compartilhamento PNG
 lib/features/groups/     grupos, integrantes e convites
 lib/features/matches/    presença, espera, sorteio, súmula e evolução
+lib/features/statistics/ painel pessoal e histórico paginado de resultados
 firestore.rules          validação obrigatória no servidor
 scripts/                 configuração online e desenvolvimento local
 tests/security/         testes de operações permitidas e ataques
