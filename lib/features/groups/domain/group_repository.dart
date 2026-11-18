@@ -1,3 +1,5 @@
+import 'group_ranking.dart';
+
 enum GroupRole { proprietario, administrador, jogador }
 
 final class PeladaGroup {
@@ -18,6 +20,17 @@ final class PeladaGroup {
   final String timeZone;
   final GroupRole role;
   bool get canManageInvites => role != GroupRole.jogador;
+  bool get isOwner => role == GroupRole.proprietario;
+  bool canChangeRoleOf(GroupMember member, {required String actorUid}) =>
+      isOwner &&
+      member.uid != actorUid &&
+      member.role != GroupRole.proprietario;
+  bool canRemoveMember(GroupMember member, {required String actorUid}) =>
+      member.uid != actorUid &&
+      member.role != GroupRole.proprietario &&
+      (isOwner ||
+          (role == GroupRole.administrador &&
+              member.role == GroupRole.jogador));
 }
 
 final class GroupDraft {
@@ -67,4 +80,11 @@ abstract interface class GroupRepository {
   Future<GroupInvite> createInvite(String groupId);
   Future<void> revokeInvite(String groupId, String code);
   Future<PeladaGroup> joinByInvite(String code);
+  Future<void> updateMemberRole(
+    String groupId,
+    String memberUid,
+    GroupRole role,
+  );
+  Future<void> removeMember(String groupId, String memberUid);
+  Future<GroupRanking> getGroupRanking(String groupId);
 }
