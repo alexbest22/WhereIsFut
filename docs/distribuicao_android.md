@@ -86,6 +86,14 @@ SHA-256 do arquivo:
 7F3ABBCC9762BD3E808FFAF9E56F12038AC423B105910E48AB0AF4E79A0D9C7D
 ```
 
+O APK **0.1.3+4**, gerado em **18/11/2026**, adiciona o ranking e pódio por grupo (Top 3 de **Maior Overall**, **Artilheiro**, **Garçom** e **Paredão** restritos a integrantes ativos e partidas finalizadas do grupo) e a gestão de papéis e remoção de integrantes com proteção ao proprietário nas Security Rules e limpeza automática das filas de partidas abertas. Passou na auditoria de assinatura RSA 4096/v2, alinhamento de 16 KiB, pacote `com.whereisfut.where_is_fut`, target 36, arquiteturas ARM/ARM64/x86_64 e ausência de `debuggable` ou segredos, além da conferência visual completa em tela no AVD API 30. Tamanho: **58.548.669 bytes**.
+
+SHA-256 do arquivo:
+
+```text
+8CE45DF884EB04469837240229A8C70FB23399B2C73F5E0BD012547D226C4265
+```
+
 ## Publicar no GitHub Releases
 
 Cada nova alteração validada deve atualizar a versão em `pubspec.yaml`, recompilar o APK release assinado e publicar (ou atualizar) uma release em `https://github.com/alexbest22/WhereIsFut/releases` para download direto do aplicativo, descrevendo em português tudo o que foi adicionado naquela versão:
