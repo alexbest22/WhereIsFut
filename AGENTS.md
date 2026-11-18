@@ -63,18 +63,19 @@ O primeiro fluxo cobre contas, perfil/foto, carta, grupo, convite, presença e p
 
 Nesta máquina com 8 GB de RAM, evite compilação completa e múltiplos AVDs simultâneos. A conversa anterior também compilou a integração com o AVD fechado, preservou o APK de teste e o executou depois no dispositivo. Ao usar essa alternativa, confirme que o binário corresponde ao alvo de integração e ao ambiente correto; um build posterior pode substituir `app-debug.apk`.
 
-### 3. Conferência visual em tela
+### 3. Conferência visual em tela (Agente `testador-em-tela`)
 
-Para alterações de interface ou fluxo, abra o aplicativo normal no Android e percorra a funcionalidade implementada. Confira navegação, rolagem, legibilidade, estados vazios, carregamento, erro e recuperação, além das permissões relevantes entre organizador e jogador.
+Toda alteração de código, interface, fluxo, estado ou permissão deve obrigatoriamente passar pelo agente [testador-em-tela](.agents/agents/testador-em-tela.md) e seguir o protocolo de [testagem-em-tela](.agents/skills/testagem-em-tela/SKILL.md). Abra o aplicativo normal (`lib/main.dart`, sem doubles) no Android e percorra integralmente a funcionalidade implementada. Confira navegação, rolagem, legibilidade, texto ampliado (`font_scale 1.3`, restaurando `1.0` ao final), estados vazios, carregamento, erro sem conexão e recuperação, atualização manual, troca de conta e permissões relevantes entre organizador e jogador.
 
+* Acione o subagente `testador-em-tela` ao concluir qualquer alteração ou execute diretamente todas as etapas de `.agents/agents/testador-em-tela.md` quando subagentes não estiverem disponíveis na sessão.
 * Use contas e dados fictícios de teste. Identifique se está no Firebase local ou online antes de agir.
-* Aguarde a inicialização do Android, o teclado e as transições de tela; confirme o texto digitado e o resultado antes de avançar. Na validação anterior, um login falhou porque a automação digitou o e-mail incompleto.
-* Salve evidências locais em `.dart_tool/verification/`: logs, capturas PNG e, quando útil, a hierarquia da tela. Use nomes que identifiquem funcionalidade e ambiente. Examine as capturas; apenas gerar arquivos não constitui revisão visual.
-* A automação Android anterior usou ADB/UI Automator para observar a hierarquia, interagir e capturar telas. Use os recursos disponíveis na sessão e siga as instruções da habilidade de controle escolhida.
+* Aguarde a inicialização do Android, o teclado e as transições de tela; confirme o texto digitado na hierarquia XML e o resultado antes de avançar. Na validação anterior, um login falhou porque a automação digitou o e-mail incompleto.
+* Salve evidências locais em `.dart_tool/verification/`: logs, capturas PNG e a hierarquia XML da tela. Use nomes que identifiquem funcionalidade e ambiente. Examine visualmente as capturas PNG e confira no `adb logcat` a ausência de `Unhandled Exception`, `RenderFlex`, `EXCEPTION CAUGHT` ou `FATAL EXCEPTION`; apenas gerar arquivos não constitui revisão visual.
+* A automação Android usa ADB/UI Automator para observar a hierarquia, interagir e capturar telas. Use os recursos disponíveis na sessão e siga as instruções da habilidade de controle escolhida.
 * Os seletores substituídos por doubles na integração não validam a experiência nativa completa. Galeria/recorte/compartilhamento devem ser conferidos no app normal quando afetados. Não declare câmera física ou áudio validados sem observação efetiva.
 * Após uma integração que instala um aplicativo de teste, reabra/reinstale o aplicativo normal quando necessário. Não deixe um binário de integração apresentado como versão normal validada.
 
-### 4. Ambiente online e APK release
+### 4. Ambiente online, atualização obrigatória do APK e Release no GitHub
 
 O projeto online é `where-is-fut`, no plano Spark, sem Cloud Functions. A execução online é explícita:
 
@@ -84,7 +85,25 @@ flutter run -d <id-do-dispositivo> --dart-define-from-file=config/firebase.onlin
 
 Não misture esse ambiente com os emuladores Firebase. Regras alteradas precisam de publicação para valer online; informe quando a validação foi somente local. Não publique mudanças de outro chat como parte da sua tarefa.
 
-Para uma entrega de APK, siga [distribuição Android](docs/distribuicao_android.md): gerar o release com a assinatura própria existente, verificar certificado, alinhamento, pacote, arquiteturas e ausência de segredos, instalar e conferir os fluxos em tela. A validação anterior usou **AVD separado** para preservar a instalação de desenvolvimento e seus rascunhos. Não remova instalações ou limpe dados para contornar conflito de assinatura sem preservar os dados necessários.
+**Regra obrigatória de entrega de APK e GitHub Release:** cada alteração concluída e integrada deve ser atualizada também no APK release assinado e publicada no [GitHub Releases](https://github.com/alexbest22/WhereIsFut/releases) para download do aplicativo, descrevendo claramente em português tudo o que foi adicionado, alterado ou corrigido naquela atualização:
+
+1. Incremente a versão e o número após `+` em `pubspec.yaml` (ex.: `0.1.2+3`), permitindo que instalações Android anteriores assinadas pela mesma chave recebam a atualização sem perder dados locais.
+2. Gere o APK release assinado seguindo [distribuição Android](docs/distribuicao_android.md):
+
+```powershell
+flutter analyze
+flutter test --concurrency=1
+flutter build apk --release --dart-define-from-file=config/firebase.online.json
+```
+
+3. Audite o APK (`apksigner` RSA 4096/v2, `zipalign` 16 KiB, pacote `com.whereisfut.where_is_fut`, arquiteturas ARM/ARM64/x86_64, ausência de `debuggable` e de segredos), instale e confira os fluxos em tela em **AVD separado** para preservar a instalação de desenvolvimento e seus rascunhos.
+4. Publique (ou atualize) o release no GitHub anexando o APK assinado (`WhereIsFut-v<versao>+<build>.apk` e `.sha256`) e informando obrigatoriamente a descrição detalhada do que foi adicionado:
+
+```powershell
+npm run release:publish -- --notes-file <arquivo-com-o-que-foi-adicionado.md>
+```
+
+5. Registre a nova versão, data, tamanho em bytes, hash SHA-256 e resumo das adições em [docs/distribuicao_android.md](docs/distribuicao_android.md).
 
 No teste online anterior foram usados conta e grupo temporários, com conferência de login, carta e acesso ao grupo privado; os dados temporários foram removidos ao final. Em novas validações online, mantenha a limpeza restrita aos registros criados pelo próprio teste e preserve os demais dados. Nunca registre credenciais, tokens ou assinatura privada em commits, screenshots compartilhadas ou documentação.
 
