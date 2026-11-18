@@ -19,6 +19,83 @@ Pode haver outro agente trabalhando no mesmo repositório. Antes de editar, comp
 * Confira dispositivos, portas e processos antes de iniciar ou encerrar emuladores. Não interrompa a suíte Firebase, o AVD ou a instalação usados por outro trabalho.
 * Resultados de teste pertencem ao checkout, estado do código, ambiente e APK efetivamente testados. Mudanças de outro chat podem invalidar a correspondência entre um log antigo e o código atual.
 
+## Processo de testagem
+
+O processo estabelecido combina análise estática, testes automatizados, integração Android e conferência visual do aplicativo. **Teste de widget não substitui teste em tela**, e compilar um APK não comprova que o fluxo funciona no Android.
+
+### 1. Análise e testes locais
+
+Execute os checks pertinentes à alteração e corrija as falhas antes de declarar a entrega validada:
+
+```powershell
+flutter analyze
+flutter test --concurrency=1
+```
+
+A execução serial é a referência nesta máquina com pouca memória. Para regras do Firestore, permissões, transações, concorrência ou consultas novas, execute também os testes de backend.
+
+Com a suíte Firebase parada e as portas disponíveis:
+
+```powershell
+npm run test:backend
+```
+
+Esse comando inicia os emuladores, executa os testes e encerra os serviços que iniciou. Se a suíte local já estiver aberta, reutilize-a sem iniciar outra nem encerrar a existente:
+
+```powershell
+node --test --test-concurrency=1 tests/security/spark.test.mjs tests/security/live.test.mjs tests/security/statistics.test.mjs
+```
+
+O backend local usa o projeto fictício `demo-whereisfut`, Authentication em `127.0.0.1:9099` e Firestore em `127.0.0.1:8080`. No Android, o host é `10.0.2.2`. `npm run emulators:seed` prepara somente os dados demonstrativos locais; nunca use o seed no Firebase online.
+
+### 2. Integração no Android
+
+Confira `flutter devices` e `adb devices` antes de escolher o aparelho. `emulator-5554` é um exemplo usado nos testes anteriores, não um identificador garantido. O AVD de referência é `WhereIsFut_Leve_API_30` (Android 11/API 30, 540 × 960, 2 GB de RAM).
+
+Com o backend local e o dispositivo disponíveis, execute a integração afetada pela mudança:
+
+```powershell
+flutter test integration_test/firebase_emulators_test.dart -d <id-do-dispositivo>
+flutter test integration_test/live_match_test.dart -d <id-do-dispositivo>
+```
+
+O primeiro fluxo cobre contas, perfil/foto, carta, grupo, convite, presença e promoção. O segundo cobre sorteio, súmula, lances, recuperação offline, sincronização e encerramento. Esses testes não comprovam automaticamente uma tela nova; amplie a integração quando necessário.
+
+Nesta máquina com 8 GB de RAM, evite compilação completa e múltiplos AVDs simultâneos. A conversa anterior também compilou a integração com o AVD fechado, preservou o APK de teste e o executou depois no dispositivo. Ao usar essa alternativa, confirme que o binário corresponde ao alvo de integração e ao ambiente correto; um build posterior pode substituir `app-debug.apk`.
+
+### 3. Conferência visual em tela
+
+Para alterações de interface ou fluxo, abra o aplicativo normal no Android e percorra a funcionalidade implementada. Confira navegação, rolagem, legibilidade, estados vazios, carregamento, erro e recuperação, além das permissões relevantes entre organizador e jogador.
+
+* Use contas e dados fictícios de teste. Identifique se está no Firebase local ou online antes de agir.
+* Aguarde a inicialização do Android, o teclado e as transições de tela; confirme o texto digitado e o resultado antes de avançar. Na validação anterior, um login falhou porque a automação digitou o e-mail incompleto.
+* Salve evidências locais em `.dart_tool/verification/`: logs, capturas PNG e, quando útil, a hierarquia da tela. Use nomes que identifiquem funcionalidade e ambiente. Examine as capturas; apenas gerar arquivos não constitui revisão visual.
+* A automação Android anterior usou ADB/UI Automator para observar a hierarquia, interagir e capturar telas. Use os recursos disponíveis na sessão e siga as instruções da habilidade de controle escolhida.
+* Os seletores substituídos por doubles na integração não validam a experiência nativa completa. Galeria/recorte/compartilhamento devem ser conferidos no app normal quando afetados. Não declare câmera física ou áudio validados sem observação efetiva.
+* Após uma integração que instala um aplicativo de teste, reabra/reinstale o aplicativo normal quando necessário. Não deixe um binário de integração apresentado como versão normal validada.
+
+### 4. Ambiente online e APK release
+
+O projeto online é `where-is-fut`, no plano Spark, sem Cloud Functions. A execução online é explícita:
+
+```powershell
+flutter run -d <id-do-dispositivo> --dart-define-from-file=config/firebase.online.json
+```
+
+Não misture esse ambiente com os emuladores Firebase. Regras alteradas precisam de publicação para valer online; informe quando a validação foi somente local. Não publique mudanças de outro chat como parte da sua tarefa.
+
+Para uma entrega de APK, siga [distribuição Android](docs/distribuicao_android.md): gerar o release com a assinatura própria existente, verificar certificado, alinhamento, pacote, arquiteturas e ausência de segredos, instalar e conferir os fluxos em tela. A validação anterior usou **AVD separado** para preservar a instalação de desenvolvimento e seus rascunhos. Não remova instalações ou limpe dados para contornar conflito de assinatura sem preservar os dados necessários.
+
+No teste online anterior foram usados conta e grupo temporários, com conferência de login, carta e acesso ao grupo privado; os dados temporários foram removidos ao final. Em novas validações online, mantenha a limpeza restrita aos registros criados pelo próprio teste e preserve os demais dados. Nunca registre credenciais, tokens ou assinatura privada em commits, screenshots compartilhadas ou documentação.
+
+### 5. Evidências e comunicação do resultado
+
+Ao concluir, informe separadamente: análise estática, testes Flutter, testes de regras, integração Android, conferência visual e validação online/release, conforme o que realmente executou. Registre falhas corrigidas e limitações. Não apresente resultados históricos de outra conversa como testes da alteração atual.
+
+Os registros da conversa paralela e os artefatos anteriores em `.dart_tool/verification/` confirmam testes Android e visuais de funcionalidades anteriores e do APK release. Eles **não validam automaticamente alterações posteriores**. Arquivos antigos com prefixo `stats-` tratam da contabilização na súmula e não comprovam o painel novo.
+
+O painel pessoal teve sua conferência visual concluída em 17/11/2026, no app normal com Firebase local e AVD API 30 exclusivo. Foram conferidos estado vazio, totais, histórico, páginas de 20 + 3 resultados, erro sem conexão e recuperação, atualização manual, súmula, acesso pela carta, texto ampliado e troca de conta. Consulte [o relatório e as evidências](docs/teste_painel_estatisticas.md). Os artefatos dessa validação usam o prefixo `panel-local-`. A execução integral dos arquivos existentes de `integration_test`, o aparelho físico e o ambiente online/release não fazem parte dessa conferência.
+
 ## Ordem das funcionalidades complementares
 
 Siga [funcionalidades_complementares.md](docs/funcionalidades_complementares.md): painel de estatísticas e histórico → ranking por grupo e gestão de integrantes → rateio e convites por link → MVP → rodízio e temporadas.
@@ -40,3 +117,9 @@ O cadastro libera perfil, carta e grupos somente com usuário e ID token confirm
 Contas anteriores ainda não confirmadas devem usar o link de confirmação e atualizar o aplicativo. Não pré-confirme identidades reais pelo Admin SDK para contornar esse fluxo. O seed pré-confirma somente contas fictícias nos emuladores.
 
 A validação e as limitações desse fluxo estão em [teste_confirmacao_email.md](docs/teste_confirmacao_email.md). Confira o ambiente antes de testar: a suíte isolada de e-mail usa o projeto fictício `demo-whereisfut-email` e portas próprias, sem substituir os serviços do outro checkout.
+
+## Publicação da confirmação de e-mail
+
+Em 17/11/2026, o PR #1 foi integrado na main remota em `5ae8ac1` e as regras de `where-is-fut` passaram a exigir `email_verified`. O APK 0.1.1+2 mantém a chave anterior. As contas permanentes e seus perfis foram preservados; não foram pré-confirmados.
+
+Este checkout integrou a main remota antes da publicação do painel de estatísticas, preservando a exigência da claim e os contextos de contas confirmadas. O código antigo não deve substituir as regras online publicadas. Consulte o relatório [teste_confirmacao_email.md](docs/teste_confirmacao_email.md) para os resultados da outra implementação.
