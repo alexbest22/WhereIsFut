@@ -119,6 +119,8 @@ App Check não substitui autorização. Regras fortes também não garantem disp
 
 Limites por frequência, quotas de cadastro e proteção contra abuso devem ser avaliados no piloto. Não há servidor próprio para rate limiting, notificações, tarefas agendadas ou cálculo privilegiado de ranking.
 
+As regras com `email_verified` foram publicadas em `where-is-fut` em **17/11/2026**, somente no escopo `firestore:rules`. A leitura posterior do ruleset confirmou correspondência com o código integrado na `main`. A atualização preservou os dois usuários permanentes de teste e seus perfis. O APK **0.1.1+2** fornece a tela de confirmação exigida pelas novas permissões; instalações anteriores precisam ser atualizadas. A validação e suas limitações estão no [relatório da confirmação](teste_confirmacao_email.md).
+
 ## Verificações e pendências
 
 43 testes de regras cobrem acesso anônimo/externo, vínculo inativo, perfil privado, proprietário atômico, falsificação de papel/nota/posição, convites concorrentes, vagas, FIFO, cotas e avatar. A disputa pela última vaga ocorre em três rodadas. A súmula acrescenta snapshots de até 100 jogadores, exclusividade do mesário, assistências, anulação, limite temporal, XP calculado, recibos privados e aplicação única sob concorrência. 44 testes Flutter cobrem os fluxos anteriores, sorteio ótimo, curva de XP, rascunho isolado, recuperação offline, resposta perdida e diálogos encerrados com a sessão.
