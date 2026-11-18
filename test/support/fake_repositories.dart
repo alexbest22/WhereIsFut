@@ -12,10 +12,11 @@ class FakeAuth implements AuthRepository {
   final _changes = StreamController<SessionUser?>.broadcast();
   SessionUser? user;
   int calls = 0;
-  int verificationSends = 0, verificationChecks = 0;
+  int verificationSends = 0, verificationChecks = 0, passwordResetSends = 0;
+  String? lastPasswordResetEmail;
   bool signInVerified = true, verificationCompleted = false;
-  Object? verificationError, reloadError;
-  Completer<void>? verificationGate, reloadGate;
+  Object? verificationError, reloadError, passwordResetError;
+  Completer<void>? verificationGate, reloadGate, passwordResetGate;
   @override
   Stream<SessionUser?> authStateChanges() async* {
     yield user;
@@ -75,6 +76,14 @@ class FakeAuth implements AuthRepository {
       _changes.add(user);
     }
     return user!;
+  }
+
+  @override
+  Future<void> sendPasswordResetEmail(String email) async {
+    passwordResetSends++;
+    lastPasswordResetEmail = email;
+    if (passwordResetGate != null) await passwordResetGate!.future;
+    if (passwordResetError != null) throw passwordResetError!;
   }
 
   @override
