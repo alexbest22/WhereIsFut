@@ -19,6 +19,16 @@ Pode haver outro agente trabalhando no mesmo repositório. Antes de editar, comp
 * Confira dispositivos, portas e processos antes de iniciar ou encerrar emuladores. Não interrompa a suíte Firebase, o AVD ou a instalação usados por outro trabalho.
 * Resultados de teste pertencem ao checkout, estado do código, ambiente e APK efetivamente testados. Mudanças de outro chat podem invalidar a correspondência entre um log antigo e o código atual.
 
+## Subagentes especializados do projeto
+
+Os subagentes do repositório ficam em `.agents/agents/` e devem ser acionados conforme a natureza da tarefa (ou ter seus protocolos executados diretamente quando subagentes não estiverem disponíveis na sessão):
+
+* **[testador-em-tela](.agents/agents/testador-em-tela.md)** (junto da skill [testagem-em-tela](.agents/skills/testagem-em-tela/SKILL.md)): obrigatório em toda alteração de código, interface, fluxo, estado ou versão. Executa a conferência visual real no aplicativo normal (`lib/main.dart`, sem doubles) no Android/AVD, apresenta as screenshots em artefato visual e valida o APK release.
+* **[auditor-seguranca-spark](.agents/agents/auditor-seguranca-spark.md)**: obrigatório ao criar ou alterar regras em `firestore.rules`, índices em `firestore.indexes.json`, esquemas de documentos ou transações. Verifica exigência de `email_verified`, separação de papéis, recibos imutáveis, cotas do plano Spark e cobertura em `tests/security/*.test.mjs`.
+* **[validador-offline-concorrencia](.agents/agents/validador-offline-concorrencia.md)**: acionado em alterações que toquem em partidas, súmula, grupos, estatísticas, ranking, MVP ou rodízio. Garante isolamento do rascunho offline (`conta + projeto + partida`), sincronização idempotente sem duplicar gols/XP e concorrência FIFO na lista de presença e espera.
+* **[revisor-ui-ux](.agents/agents/revisor-ui-ux.md)**: acionado em alterações visuais e novas telas. Revisa aderência ao tema escuro e tipografia (`Inter`/`Oswald`), responsividade em `540 × 960` com escala de fonte `1.3` sem `RenderFlex overflowed`, estados de tela (vazio, carregando, erro offline) e pluralização/acentuação em português.
+* **[publicador-commits-release](.agents/agents/publicador-commits-release.md)**: acionado no fechamento de entregas para organizar commits atômicos (exatamente 1 arquivo por commit conforme [padrao_commits_ia.md](docs/padrao_commits_ia.md)), incrementar a versão em `pubspec.yaml`, compilar/auditar o APK release assinado e publicar a Release no GitHub.
+
 ## Processo de testagem
 
 O processo estabelecido combina análise estática, testes automatizados, integração Android e conferência visual do aplicativo. **Teste de widget não substitui teste em tela**, e compilar um APK não comprova que o fluxo funciona no Android.
