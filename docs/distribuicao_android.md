@@ -78,6 +78,14 @@ B76F18932E3B157183ED52235CFA4E3769525A055765E07FA244945942973D6A
 
 O release foi instalado em AVD exclusivo e confirmou o bloqueio online antes da verificação, o link no navegador, o retorno automático, a criação do perfil, a carta Bronze e o logout. As contas e documentos temporários foram removidos; os dois usuários permanentes e seus perfis foram preservados. Consulte os resultados e limites no [relatório da confirmação](teste_confirmacao_email.md). A integração Android e a conferência do aplicativo normal com Firebase local também passaram; a atestação em aparelho físico permanece uma validação separada.
 
+O APK **0.1.2+3**, gerado em **18/11/2026**, adiciona o painel pessoal de estatísticas e histórico paginado de partidas e o fluxo de recuperação de senha por e-mail (**Esqueci a senha**), preservando a mesma assinatura RSA 4096. Passou na auditoria de assinatura v2, alinhamento de 16 KiB, pacote `com.whereisfut.where_is_fut`, target 36, arquiteturas ARM/ARM64/x86_64 e ausência de `debuggable` ou segredos, além da atualização direta (`adb install -r`) e conferência em tela no AVD isolado. Tamanho: **58.138.873 bytes**.
+
+SHA-256 do arquivo:
+
+```text
+7F3ABBCC9762BD3E808FFAF9E56F12038AC423B105910E48AB0AF4E79A0D9C7D
+```
+
 ## Publicar no GitHub Releases
 
 Cada nova alteração validada deve atualizar a versão em `pubspec.yaml`, recompilar o APK release assinado e publicar (ou atualizar) uma release em `https://github.com/alexbest22/WhereIsFut/releases` para download direto do aplicativo, descrevendo em português tudo o que foi adicionado naquela versão:
