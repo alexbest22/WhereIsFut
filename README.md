@@ -4,7 +4,7 @@ Aplicativo Flutter para organizar grupos de futebol, partidas, presenças e fila
 
 ## Estado atual
 
-Base compatível com o plano **Firebase Spark**: Authentication por e-mail/senha e Firestore, sem Cloud Functions, servidor externo ou conta de faturamento. Login com confirmação de e-mail, perfil privado com foto, carta de jogador, grupos, proprietário, convites, partidas, presença, sorteio balanceado, súmula ao vivo e painel pessoal de estatísticas e histórico estão implementados. O Flutter solicita transações; as Security Rules validam a identidade e cada transição no servidor.
+Base compatível com o plano **Firebase Spark**: Authentication por e-mail/senha e Firestore, sem Cloud Functions, servidor externo ou conta de faturamento. Login com confirmação de e-mail e recuperação de senha, perfil privado com foto, carta de jogador, grupos, proprietário, convites, partidas, presença, sorteio balanceado, súmula ao vivo e painel pessoal de estatísticas e histórico estão implementados. O Flutter solicita transações; as Security Rules validam a identidade e cada transição no servidor.
 
 O ambiente padrão continua local, no projeto fictício `demo-whereisfut`. A execução online é explícita e usa `where-is-fut`. Banco online Standard `(default)` em São Paulo (`southamerica-east1`). Não há migração automática dos dados fictícios para a nuvem.
 
@@ -80,7 +80,7 @@ O Firebase online funciona mesmo com o computador e os emuladores de backend des
 
 A versão online inicializa App Check: provedor de debug em builds de desenvolvimento e Play Integrity em builds de release. Cadastre o aplicativo e seus certificados no Firebase Console. Para testar com enforcement ativo, registre o token de debug exibido no log local; não o publique. Confira as métricas antes de exigir App Check no Firestore/Authentication.
 
-As regras de autorização funcionam independentemente do App Check. App Check ajuda a reduzir abuso e não substitui vínculo, papel, cotas e validação dos dados. O release usa assinatura própria, guardada fora do repositório. Recuperação de senha, retenção, exclusão de conta e validação do App Check em aparelho físico continuam pendências para o lançamento público.
+As regras de autorização funcionam independentemente do App Check. App Check ajuda a reduzir abuso e não substitui vínculo, papel, cotas e validação dos dados. O release usa assinatura própria, guardada fora do repositório. Retenção, exclusão de conta e validação do App Check em aparelho físico continuam pendências para o lançamento público.
 
 ## Gerar APK release assinado
 
@@ -161,7 +161,7 @@ O histórico exibe até 20 resultados por página, desempenho individual, vitór
 
 Os recibos existentes não distinguem empate de derrota; nesses casos a tela mostra **Participação**. A data exibida é a do registro do resultado na carta. Somente o titular pode listar os próprios recibos, mesmo se seu vínculo com um grupo ficar inativo; abrir a súmula continua exigindo acesso ao grupo. Consultar o painel não aplica evolução nem altera contadores.
 
-A implementação usa `playerStats/{uid}` e seus recibos em `results`, sem migração ou novos índices compostos. No ambiente online, publique a versão atualizada de `firestore.rules` antes de usar o histórico. A validação desta etapa foi local, com os emuladores.
+A implementação usa `playerStats/{uid}` e seus recibos em `results`, sem migração ou novos índices compostos. As regras atualizadas de `firestore.rules` estão publicadas no projeto online `where-is-fut`.
 
 A sequência dos próximos módulos está em [funcionalidades complementares](docs/funcionalidades_complementares.md): ranking por grupo e gestão de integrantes, rateio e convites por link, MVP, rodízio e temporadas. Offline permanece na cobertura de regressão da súmula.
 
@@ -195,7 +195,7 @@ flutter test integration_test/live_match_test.dart -d emulator-5554
 
 A validação de confirmação de e-mail acrescenta bloqueios para tokens sem confirmação e testes de envio, reenvio, retorno ao aplicativo e troca de conta. A cobertura inclui isolamento de fotos, concorrência de vagas/convites, FIFO, sorteio ótimo, XP, autorização da súmula, recibos, recuperação offline e fechamento dos diálogos ao sair da sessão.
 
-Na implementação inicial do painel de estatísticas e histórico, passaram 56 testes Flutter e 47 testes de regras nos emuladores locais. A nova cobertura verifica desempenho e XP por partida, paginação com datas empatadas, restrição da listagem ao titular, falhas de carregamento e troca de conta durante consulta pendente. A cobertura offline permanece nas suítes existentes.
+Na implementação do painel de estatísticas e histórico e da recuperação de senha (**Esqueci a senha**), passaram 57 testes Flutter e 48 testes de regras/emuladores locais. A cobertura verifica desempenho e XP por partida, paginação com datas empatadas, restrição da listagem ao titular, envio e confirmação de redefinição de senha, falhas de carregamento e troca de conta durante consulta pendente. A cobertura offline permanece nas suítes existentes.
 
 A conferência visual posterior passou no aplicativo normal em Android API 30, com Firebase local: estado vazio, totais, histórico em páginas de 20 + 3 registros, falha de conexão e recuperação, atualização manual, súmula, acesso pela carta, texto ampliado e troca de conta. A pluralização do histórico foi corrigida e conferida em tela; a análise estática e os 12 testes do módulo passaram novamente. Evidências e limites estão no [relatório do painel](docs/teste_painel_estatisticas.md). Os arquivos existentes de `integration_test` não foram reexecutados nessa conferência.
 
