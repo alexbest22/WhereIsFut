@@ -11,7 +11,9 @@
     "emulators:seed": "node scripts/seed-emulators.mjs",
     "test:backend": "node scripts/emulators.mjs test",
     "firebase:configure": "node scripts/configure-online.mjs",
-    "firebase:deploy:rules": "firebase deploy --project where-is-fut --only firestore:rules,firestore:indexes"
+    "firebase:deploy:rules": "firebase deploy --project where-is-fut --only firestore:rules,firestore:indexes",
+    "release:audit": "node scripts/publish-release.mjs --audit-only",
+    "release:publish": "node scripts/publish-release.mjs"
   },
   "devDependencies": {
     "@firebase/rules-unit-testing": "6.0.0",
