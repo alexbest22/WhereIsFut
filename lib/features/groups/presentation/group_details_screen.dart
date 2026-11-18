@@ -9,6 +9,7 @@ import '../domain/group_repository.dart';
 import '../../matches/presentation/matches_screen.dart';
 import 'group_providers.dart';
 import 'group_labels.dart';
+import 'group_ranking_screen.dart';
 
 class GroupDetailsScreen extends ConsumerStatefulWidget {
   const GroupDetailsScreen({
@@ -89,6 +90,69 @@ class _GroupDetailsScreenState extends ConsumerState<GroupDetailsScreen> {
     }
   }
 
+  Future<void> _changeRole(GroupMember member, GroupRole newRole) async {
+    if (_busy) return;
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    final key = (widget.uid, widget.groupId);
+    try {
+      await ref
+          .read(groupRepositoryProvider)
+          .updateMemberRole(widget.groupId, member.uid, newRole);
+      ref.invalidate(groupMembersProvider(key));
+      ref.invalidate(groupRankingProvider(key));
+    } catch (error) {
+      if (mounted) setState(() => _error = errorMessage(error));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _confirmRemove(GroupMember member) async {
+    if (_busy) return;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      useRootNavigator: false,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Remover integrante?'),
+        content: Text(
+          '${member.name} perderá o acesso ao grupo e sairá das listas de presença abertas.',
+        ),
+        actions: [
+          TextButton(
+            key: const Key('member-remove-cancel'),
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('Cancelar'),
+          ),
+          FilledButton(
+            key: const Key('member-remove-confirm'),
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text('Remover'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted || _busy) return;
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    final key = (widget.uid, widget.groupId);
+    try {
+      await ref
+          .read(groupRepositoryProvider)
+          .removeMember(widget.groupId, member.uid);
+      ref.invalidate(groupMembersProvider(key));
+      ref.invalidate(groupRankingProvider(key));
+    } catch (error) {
+      if (mounted) setState(() => _error = errorMessage(error));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final key = (widget.uid, widget.groupId);
@@ -131,6 +195,21 @@ class _GroupDetailsScreenState extends ConsumerState<GroupDetailsScreen> {
                 ),
               ),
             ),
+            const SizedBox(height: 12),
+            OutlinedButton.icon(
+              key: const Key('group-ranking'),
+              icon: const Icon(Icons.emoji_events_outlined),
+              label: const Text('Ranking e pódio do grupo'),
+              onPressed: () => Navigator.of(context).push<void>(
+                MaterialPageRoute(
+                  builder: (_) => GroupRankingScreen(
+                    uid: widget.uid,
+                    groupId: widget.groupId,
+                    groupName: group.name,
+                  ),
+                ),
+              ),
+            ),
             const SizedBox(height: 28),
             if (group.canManageInvites) ...[
               Text(
@@ -166,7 +245,7 @@ class _GroupDetailsScreenState extends ConsumerState<GroupDetailsScreen> {
                   child: const Text('Revogar convite'),
                 ),
               ],
-              FilledButton.icon(
+                FilledButton.icon(
                 key: const Key('invite-generate'),
                 onPressed: _busy ? null : _generate,
                 icon: const Icon(Icons.person_add_outlined),
@@ -178,9 +257,9 @@ class _GroupDetailsScreenState extends ConsumerState<GroupDetailsScreen> {
                       : 'Gerar novo convite',
                 ),
               ),
-              if (_error != null) InlineError(_error!),
               const SizedBox(height: 28),
             ],
+            if (_error != null) InlineError(_error!),
             Row(
               children: [
                 Expanded(
@@ -200,20 +279,68 @@ class _GroupDetailsScreenState extends ConsumerState<GroupDetailsScreen> {
                 .watch(groupMembersProvider(key))
                 .when(
                   data: (members) => Column(
-                    children: members
-                        .map(
-                          (member) => ListTile(
-                            contentPadding: EdgeInsets.zero,
-                            leading: const CircleAvatar(
-                              child: Icon(Icons.person_outline),
-                            ),
-                            title: Text(member.name),
-                            subtitle: Text(
-                              '${positionLabels[member.position] ?? member.position} • ${roleLabel(member.role)}',
-                            ),
-                          ),
-                        )
-                        .toList(),
+                    children: members.map((member) {
+                      final canChangeRole = group.canChangeRoleOf(
+                        member,
+                        actorUid: widget.uid,
+                      );
+                      final canRemove = group.canRemoveMember(
+                        member,
+                        actorUid: widget.uid,
+                      );
+                      return ListTile(
+                        key: Key('member-tile-${member.uid}'),
+                        contentPadding: EdgeInsets.zero,
+                        leading: const CircleAvatar(
+                          child: Icon(Icons.person_outline),
+                        ),
+                        title: Text(member.name),
+                        subtitle: Text(
+                          '${positionLabels[member.position] ?? member.position} • ${roleLabel(member.role)}',
+                        ),
+                        trailing: (canChangeRole || canRemove)
+                            ? PopupMenuButton<String>(
+                                key: Key('member-actions-${member.uid}'),
+                                tooltip: 'Gerenciar ${member.name}',
+                                enabled: !_busy,
+                                onSelected: (action) {
+                                  if (action == 'promote') {
+                                    _changeRole(
+                                      member,
+                                      GroupRole.administrador,
+                                    );
+                                  } else if (action == 'demote') {
+                                    _changeRole(member, GroupRole.jogador);
+                                  } else if (action == 'remove') {
+                                    _confirmRemove(member);
+                                  }
+                                },
+                                itemBuilder: (_) => [
+                                  if (canChangeRole &&
+                                      member.role == GroupRole.jogador)
+                                    PopupMenuItem<String>(
+                                      key: Key('member-promote-${member.uid}'),
+                                      value: 'promote',
+                                      child: const Text('Tornar administrador'),
+                                    ),
+                                  if (canChangeRole &&
+                                      member.role == GroupRole.administrador)
+                                    PopupMenuItem<String>(
+                                      key: Key('member-demote-${member.uid}'),
+                                      value: 'demote',
+                                      child: const Text('Tornar jogador'),
+                                    ),
+                                  if (canRemove)
+                                    PopupMenuItem<String>(
+                                      key: Key('member-remove-${member.uid}'),
+                                      value: 'remove',
+                                      child: const Text('Remover do grupo'),
+                                    ),
+                                ],
+                              )
+                            : null,
+                      );
+                    }).toList(),
                   ),
                   loading: () =>
                       const Center(child: CircularProgressIndicator()),
