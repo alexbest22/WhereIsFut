@@ -370,7 +370,8 @@ service cloud.firestore {
    allow update: if careerEnvelope(request.resource.data) && applyCareer(u,request.resource.data,careerFields(resource.data));
    match /results/{id} {
     allow get: if self(u) || (signed() && (resource==null || member(resource.data.groupId)));
-    allow list, update, delete: if false;
+    allow list: if self(u) && request.query.limit != null && request.query.limit > 0 && request.query.limit <= 20;
+    allow update, delete: if false;
     allow create: if resultCreate(u,id,request.resource.data);
    }
   }
