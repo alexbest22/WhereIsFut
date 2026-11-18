@@ -1,3 +1,4 @@
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -12,6 +13,7 @@ class AuthScreen extends ConsumerStatefulWidget {
 }
 
 class _AuthScreenState extends ConsumerState<AuthScreen> {
+  static final _emailPattern = RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$');
   final _form = GlobalKey<FormState>();
   final _email = TextEditingController();
   final _password = TextEditingController();
@@ -20,6 +22,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
   bool _busy = false;
   bool _obscure = true;
   String? _error;
+  String? _notice;
   @override
   void dispose() {
     _email.dispose();
@@ -28,12 +31,40 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
     super.dispose();
   }
 
+  void _clearFieldErrors() {
+    final email = _email.value;
+    final password = _password.value;
+    final confirmation = _confirmation.value;
+    _form.currentState?.reset();
+    _email.value = email;
+    _password.value = password;
+    _confirmation.value = confirmation;
+  }
+
+  String _resetErrorMessage(Object error) {
+    if (error is FirebaseAuthException) {
+      return switch (error.code) {
+        'invalid-email' || 'missing-email' => 'Informe um e-mail válido.',
+        'user-not-found' =>
+          'Não encontramos uma conta registrada com este e-mail.',
+        'too-many-requests' => 'Muitas tentativas. Aguarde e tente novamente.',
+        'network-request-failed' =>
+          'Não foi possível conectar. Tente novamente.',
+        _ =>
+          'Não foi possível enviar o e-mail de redefinição. Tente novamente.',
+      };
+    }
+    return errorMessage(error);
+  }
+
   Future<void> _submit() async {
-    if (_busy || !_form.currentState!.validate()) return;
+    if (_busy) return;
     setState(() {
-      _busy = true;
       _error = null;
+      _notice = null;
     });
+    if (!_form.currentState!.validate()) return;
+    setState(() => _busy = true);
     try {
       final repository = ref.read(authRepositoryProvider);
       if (_register) {
@@ -52,6 +83,48 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
     } finally {
       if (mounted) setState(() => _busy = false);
     }
+  }
+
+  Future<void> _resetPassword() async {
+    if (_busy) return;
+    _clearFieldErrors();
+    final email = _email.text.trim();
+    if (!_emailPattern.hasMatch(email)) {
+      setState(() {
+        _notice = null;
+        _error = 'Informe um e-mail válido.';
+      });
+      return;
+    }
+    setState(() {
+      _busy = true;
+      _error = null;
+      _notice = null;
+    });
+    try {
+      await ref.read(authRepositoryProvider).sendPasswordResetEmail(email);
+      if (mounted) {
+        setState(
+          () => _notice =
+              'Enviamos um link para redefinir a senha em $email. Confira também a pasta de spam.',
+        );
+      }
+    } catch (error) {
+      if (mounted) setState(() => _error = _resetErrorMessage(error));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  void _toggleMode() {
+    setState(() {
+      _register = !_register;
+      _error = null;
+      _notice = null;
+      _password.clear();
+      _confirmation.clear();
+      _form.currentState!.reset();
+    });
   }
 
   @override
@@ -94,8 +167,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
               maxLength: 254,
               autocorrect: false,
               validator: (value) =>
-                  RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$')
-                      .hasMatch(value?.trim() ?? '')
+                  _emailPattern.hasMatch(value?.trim() ?? '')
                   ? null
                   : 'Informe um e-mail válido.',
             ),
@@ -158,6 +230,14 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                     : 'As senhas precisam ser iguais.',
               ),
             ],
+            if (_notice != null)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 12),
+                child: Semantics(
+                  liveRegion: true,
+                  child: Text(_notice!, key: const Key('auth-notice')),
+                ),
+              ),
             if (_error != null) InlineError(_error!),
             const SizedBox(height: 20),
             FilledButton(
@@ -171,19 +251,29 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                     : 'Entrar',
               ),
             ),
-            TextButton(
-              key: const Key('auth-toggle'),
-              onPressed: _busy
-                  ? null
-                  : () => setState(() {
-                      _register = !_register;
-                      _error = null;
-                      _password.clear();
-                      _confirmation.clear();
-                      _form.currentState!.reset();
-                    }),
-              child: Text(_register ? 'Já tenho conta' : 'Criar uma conta'),
-            ),
+            if (!_register)
+              Wrap(
+                alignment: WrapAlignment.spaceBetween,
+                spacing: 8,
+                children: [
+                  TextButton(
+                    key: const Key('auth-forgot-password'),
+                    onPressed: _busy ? null : _resetPassword,
+                    child: const Text('Esqueci a senha'),
+                  ),
+                  TextButton(
+                    key: const Key('auth-toggle'),
+                    onPressed: _busy ? null : _toggleMode,
+                    child: const Text('Criar uma conta'),
+                  ),
+                ],
+              )
+            else
+              TextButton(
+                key: const Key('auth-toggle'),
+                onPressed: _busy ? null : _toggleMode,
+                child: const Text('Já tenho conta'),
+              ),
           ],
         ),
       ),
