@@ -75,3 +75,27 @@ Uma solicitação imediata de segundo link recebeu `TOO_MANY_ATTEMPTS_TRY_LATER`
 As identidades e os documentos temporários criados em cada tentativa foram removidos. A comparação final confirmou os mesmos UIDs e hashes dos dois perfis permanentes, sem alterações nas contas fornecidas. Ambas continuam sem pré-confirmação administrativa e devem confirmar o endereço para usar as operações protegidas.
 
 Evidências adicionais em `.dart_tool/verification/`: `email-deploy-rules.log`, `online-after-release.json`, `email-release-audit.json`, `email-release-online-native-final.log` e capturas `email-release-online-unverified.png`, `email-release-online-browser-confirmed.png`, `email-release-online-groups.png` e `email-release-online-card.png`.
+
+## Exclusão e limpeza de cadastros não confirmados
+
+Conferência realizada em **18/11/2026** no aplicativo normal (`lib/main.dart`, APK debug sem doubles), com Firebase local `demo-whereisfut` (Authentication `9099`, Firestore `8080`) e o AVD `WhereIsFut_Leve_API_30` (`emulator-5554`, 540 × 960). Contas fictícias criadas pela interface.
+
+| Cenário | Resultado |
+| --- | --- |
+| Sessão de conta inexistente | O aparelho guardava a sessão de uma conta ausente do Authentication local. Antes da correção, a tela ficava presa em “Não foi possível entrar”, apenas com “Tentar novamente”; o SDK Android entregava `unknown` com `INVALID_REFRESH_TOKEN`. Após a correção, o app encerra a sessão e abre a tela de entrada. |
+| Cadastro | A conta criada pela interface apareceu como não confirmada no Authentication local e abriu a tela de confirmação. |
+| Botão de exclusão | **Excluir cadastro e usar outro e-mail** aparece abaixo de **Sair e usar outra conta**, em destaque de alerta. |
+| Cancelar | O diálogo fecha e a conta permanece. |
+| Sem conexão | Com Wi-Fi e dados desativados no AVD, a exclusão mostrou falha, manteve a tela e a conta. |
+| Exclusão | Com a rede restaurada, a conta foi removida do Authentication e o app voltou à entrada com o aviso “Cadastro excluído. Crie sua conta com outro e-mail.”. |
+| Sair | **Sair e usar outra conta** encerrou a sessão sem excluir a conta. |
+| Texto ampliado | Com escala 1,3, tela e diálogo ficaram legíveis e acessíveis por rolagem; o rótulo do botão quebra em duas linhas sem sobreposição. A escala 1,0 foi restaurada. |
+| Limpeza automática | Com a conta não confirmada aberta em segundo plano, `cleanup-unverified-accounts.mjs --project demo-whereisfut --min-age-hours 0` simulou e depois excluiu a conta. Ao retomar, o app abriu a tela de entrada sem erro. |
+
+O `adb logcat` do processo não registrou `Unhandled Exception`, `RenderFlex`, `EXCEPTION CAUGHT` ou `FATAL EXCEPTION`. A análise estática, 68 testes Flutter e 54 testes de regras/emuladores passaram, incluindo os quatro cenários do script (exclusão seletiva, simulação, idade mínima e limite de candidatas).
+
+Durante a preparação, um APK debug gerado com `--target-platform android-x64` não incluiu `libdartjni.so` e impediu o registro dos plugins. A conferência usou o APK debug completo.
+
+Evidências em `.dart_tool/verification/`, com prefixo `cleanup-local-`: capturas `02` a `12`, hierarquias XML, `cleanup-local-build.log`, `cleanup-local-script.log` e `cleanup-local-app.log`.
+
+Limites: o workflow agendado no GitHub Actions e a limpeza no projeto online dependem da configuração dos segredos e não foram executados nesta conferência. A exclusão no Firebase online e o APK release precisam de validação própria.
