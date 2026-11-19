@@ -113,6 +113,21 @@ O perfil e a carta são criados depois da confirmação. Contas anteriores com e
 
 No ambiente local, o emulador não envia e-mail real: abra o link de confirmação exibido no terminal do Authentication Emulator. As contas do seed já têm confirmação fictícia. Os testes de integração consomem códigos apenas do projeto demo.
 
+### Cadastros não confirmados
+
+O Firebase cria a conta no Authentication antes da confirmação; sem ela, a conta não acessa nenhum dado do Firestore. Para não acumular endereços digitados errado ou inexistentes:
+
+* **No aplicativo:** a tela de confirmação oferece **Excluir cadastro e usar outro e-mail**, com confirmação. O botão aparece apenas para cadastros criados a partir de 18/11/2026, que ainda não têm dados. **Sair e usar outra conta** continua apenas encerrando a sessão. Se o Authentication exigir login recente, o app sai da conta e deixa o cadastro para a limpeza automática.
+* **Limpeza automática:** o workflow [limpar-contas-nao-confirmadas](.github/workflows/limpar-contas-nao-confirmadas.yml) roda a cada dois dias no GitHub Actions e executa `scripts/cleanup-unverified-accounts.mjs` em `where-is-fut`. Ele remove somente contas não confirmadas criadas há mais de 48 horas, preserva as contas protegidas e qualquer conta com perfil ou estatísticas no Firestore, aborta sem excluir se houver mais de 200 candidatas e registra apenas contagens no log.
+
+Configuração única do workflow, feita pelo responsável do projeto:
+
+1. No Google Cloud Console do projeto `where-is-fut`, em **IAM → Contas de serviço**, crie uma conta de serviço dedicada à limpeza com os papéis **Administrador do Firebase Authentication** e **Leitor do Cloud Datastore**, e gere uma chave JSON.
+2. No GitHub, em **Settings → Secrets and variables → Actions**, crie `FIREBASE_CLEANUP_SERVICE_ACCOUNT` com o conteúdo da chave e `WHEREISFUT_PROTECTED_UIDS` com os UIDs das contas permanentes de teste, separados por vírgula. Apague a cópia local da chave.
+3. Em **Actions → Limpar contas não confirmadas → Run workflow**, rode primeiro com **simulação** e confira as contagens.
+
+Sem esses segredos, o workflow falha sem excluir nada. Para executar localmente: `node scripts/cleanup-unverified-accounts.mjs --project demo-whereisfut --dry-run` com os emuladores abertos, ou `--project where-is-fut` com credencial administrativa em `GOOGLE_APPLICATION_CREDENTIALS`. Neste checkout, o registro local das contas protegidas também é respeitado.
+
 O envio usa o Firebase Authentication no Spark, sem Functions ou Storage. O modelo da mensagem pode ser personalizado em **Authentication → Modelos → Verificação de endereço de e-mail** no Firebase Console. O tratamento do link usa a página hospedada do Firebase.
 
 Em **17/11/2026**, a confirmação foi integrada à `main` e suas regras foram publicadas no Firebase `where-is-fut`. Para usar a tela nova, instale o APK assinado **0.1.1+2** ou execute a versão atual da `main` com a configuração online. As contas anteriores ainda não confirmadas precisam abrir o link antes de acessar os dados. As contas permanentes de teste e seus perfis foram preservados. Detalhes e limites na [validação da confirmação](docs/teste_confirmacao_email.md).
@@ -186,7 +201,7 @@ npm run test:backend
 Se a suíte local já estiver aberta, reutilize-a:
 
 ```powershell
-node --test --test-concurrency=1 tests/security/spark.test.mjs tests/security/live.test.mjs tests/security/statistics.test.mjs
+node --test --test-concurrency=1 tests/security/spark.test.mjs tests/security/live.test.mjs tests/security/statistics.test.mjs tests/maintenance/cleanup.test.mjs
 flutter analyze
 flutter test
 flutter test integration_test/firebase_emulators_test.dart -d emulator-5554
