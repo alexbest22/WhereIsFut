@@ -40,7 +40,7 @@ Esta skill define o procedimento passo a passo para validar alterações do **Wh
    - Permissões entre organizador, jogador e visitante/não confirmado, além da troca de conta;
    - Ausência de `Unhandled Exception`, `RenderFlex`, `EXCEPTION CAUGHT` ou `FATAL EXCEPTION` no `adb logcat`.
 4. Inspecione visualmente os arquivos `.png` gerados e limpe apenas os dados temporários criados pelo teste.
-5. **Exibição obrigatória das screenshots ao final dos testes:** copie todas as capturas `.png` da bateria de testes em tela (`.dart_tool/verification/<prefixo>-*.png`) para o diretório de artefatos da conversa (`<appDataDir>\brain\<conversation-id>\`) e apresente ao usuário um artefato Markdown visual (com carrosséis `carousel` / imagens embutidas `![descrição](/caminho/absoluto/para/arquivo.png)`) mostrando todas as telas testadas ao final de cada entrega.
+5. **Exibição obrigatória das screenshots ao final dos testes:** copie todas as capturas `.png` da bateria de testes em tela (`.dart_tool/verification/<prefixo>-*.png`) para o diretório de artefatos ou temporário da conversa, conforme a ferramenta em uso, e apresente ao usuário um artefato visual (página, Markdown com imagens embutidas ou carrossel, conforme o recurso disponível) mostrando todas as telas testadas ao final de cada entrega, organizadas por funcionalidade.
 
 ## 3. Atualização do APK e Publicação no GitHub Releases
 
