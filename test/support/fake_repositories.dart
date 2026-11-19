@@ -15,9 +15,12 @@ class FakeAuth implements AuthRepository {
   SessionUser? user;
   int calls = 0;
   int verificationSends = 0, verificationChecks = 0, passwordResetSends = 0;
+  int deletions = 0;
   String? lastPasswordResetEmail;
   bool signInVerified = true, verificationCompleted = false;
-  Object? verificationError, reloadError, passwordResetError;
+  bool deleteRequiresRecentLogin = false;
+  DateTime registeredAt = DateTime.utc(2026, 11, 18, 12);
+  Object? verificationError, reloadError, passwordResetError, deleteError;
   Completer<void>? verificationGate, reloadGate, passwordResetGate;
   @override
   Stream<SessionUser?> authStateChanges() async* {
@@ -53,9 +56,24 @@ class FakeAuth implements AuthRepository {
       uid: 'conta-principal',
       email: email,
       emailVerified: false,
+      createdAt: registeredAt,
     );
     _changes.add(user);
     return user!;
+  }
+
+  @override
+  Future<bool> deleteUnverifiedAccount(String uid) async {
+    if (user?.uid != uid) throw StateError('A sessão mudou.');
+    if (!user!.canDeleteUnverified) {
+      throw StateError('Este cadastro não pode ser excluído por aqui.');
+    }
+    deletions++;
+    if (deleteError != null) throw deleteError!;
+    if (deleteRequiresRecentLogin) return false;
+    user = null;
+    _changes.add(null);
+    return true;
   }
 
   @override
