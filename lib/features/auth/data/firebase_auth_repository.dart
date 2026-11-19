@@ -15,15 +15,42 @@ final class FirebaseAuthRepository implements AuthRepository {
       displayName: user.displayName,
       emailVerified:
           user.emailVerified && token.claims?['email_verified'] == true,
+      createdAt: user.metadata.creationTime?.toUtc(),
     );
   }
+
+  /// Erros que indicam que a conta guardada no aparelho deixou de existir ou
+  /// de valer, por exemplo após a limpeza de cadastros não confirmados.
+  static const _revokedSessionCodes = {
+    'user-not-found',
+    'user-disabled',
+    'user-token-expired',
+    'invalid-user-token',
+  };
+
+  /// O SDK Android pode entregar a recusa do token como `unknown`, com o
+  /// motivo do servidor apenas na mensagem (ex.: `INVALID_REFRESH_TOKEN`).
+  static final _revokedSessionReasons = RegExp(
+    'INVALID_REFRESH_TOKEN|USER_NOT_FOUND|USER_DISABLED|TOKEN_EXPIRED',
+  );
+
+  static bool _isRevokedSession(FirebaseAuthException error) =>
+      _revokedSessionCodes.contains(error.code) ||
+      (error.code == 'unknown' &&
+          _revokedSessionReasons.hasMatch(error.message ?? ''));
 
   @override
   Stream<SessionUser?> authStateChanges() =>
       _auth.userChanges().asyncMap((user) async {
         if (user == null) return null;
-        final session = await _session(user);
-        return _auth.currentUser?.uid == user.uid ? session : null;
+        try {
+          final session = await _session(user);
+          return _auth.currentUser?.uid == user.uid ? session : null;
+        } on FirebaseAuthException catch (error) {
+          if (!_isRevokedSession(error)) rethrow;
+          if (_auth.currentUser?.uid == user.uid) await _auth.signOut();
+          return null;
+        }
       });
 
   User _current(String uid) {
@@ -50,6 +77,25 @@ final class FirebaseAuthRepository implements AuthRepository {
     await user.getIdToken(true);
     _current(uid);
     return _session(user);
+  }
+
+  @override
+  Future<bool> deleteUnverifiedAccount(String uid) async {
+    await _current(uid).reload();
+    final user = _current(uid);
+    final session = await _session(user);
+    if (!session.canDeleteUnverified) {
+      throw StateError(
+        'Este cadastro não pode ser excluído por aqui. Saia e entre novamente.',
+      );
+    }
+    try {
+      await user.delete();
+      return true;
+    } on FirebaseAuthException catch (error) {
+      if (error.code != 'requires-recent-login') rethrow;
+      return false;
+    }
   }
 
   @override
