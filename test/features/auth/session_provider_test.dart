@@ -49,6 +49,9 @@ final class FakeAuthRepository implements AuthRepository {
   Future<SessionUser> reloadVerification(String uid) async => _user!;
 
   @override
+  Future<bool> deleteUnverifiedAccount(String uid) async => false;
+
+  @override
   Future<void> sendPasswordResetEmail(String email) async {}
 
   Future<void> close() => _controller.close();
