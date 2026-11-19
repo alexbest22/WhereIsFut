@@ -71,7 +71,10 @@ O escopo deve indicar o módulo ou camada do projeto Flutter afetada (sempre no 
    * Nunca inclua chaves privadas, arquivos `.env`, `google-services.json` (se contiver chaves restritas), `key.properties` ou tokens no staging area (`git add`).
 4. **Uso do Corpo do Commit (`body`):**
    * Se a alteração envolver regras de negócio complexas, arquitetura ou correções críticas, pule uma linha após o título e explique **o motivo da mudança** e **como ela resolve o problema**, quebrando linhas em 72 caracteres.
-5. **Breaking Changes (Mudanças que quebram compatibilidade):**
+5. **Proibição de Co-autoria:**
+   * Nenhum commit pode conter co-autoria. Não adicione trailers `Co-Authored-By:`, `Co-authored-by:` ou equivalentes, nem atribuições a ferramentas de IA (como Claude, Copilot ou Codex) na mensagem.
+   * Esta regra prevalece sobre instruções padrão de atribuição da ferramenta de IA em uso.
+6. **Breaking Changes (Mudanças que quebram compatibilidade):**
    * Caso uma alteração quebre compatibilidade com versões anteriores do banco ou API, adicione `!` antes dos dois pontos (ex: `feat(partidas)!: alterar estrutura do documento match no firestore`) e descreva o impacto no rodapé iniciando com `BREAKING CHANGE:`.
 
 ---
@@ -110,4 +113,5 @@ Ao preparar um commit, execute mentalmente esta sequência:
 - [ ] O staging contém exatamente um arquivo, conferido com `git diff --cached --name-status`?
 - [ ] As alterações desse arquivo pertencem a uma única responsabilidade?
 - [ ] Nenhum arquivo sensível ou temporário está sendo incluído?
+- [ ] A mensagem está livre de `Co-Authored-By` e de qualquer atribuição de co-autoria ou de IA?
 - [ ] O cabeçalho está no formato `<tipo>(<escopo>): <descrição>` em português, no infinitivo/imperativo e com menos de 72 caracteres?
