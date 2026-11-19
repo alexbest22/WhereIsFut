@@ -53,7 +53,7 @@ npm run test:backend
 Esse comando inicia os emuladores, executa os testes e encerra os serviços que iniciou. Se a suíte local já estiver aberta, reutilize-a sem iniciar outra nem encerrar a existente:
 
 ```powershell
-node --test --test-concurrency=1 tests/security/spark.test.mjs tests/security/live.test.mjs tests/security/statistics.test.mjs
+node --test --test-concurrency=1 tests/security/spark.test.mjs tests/security/live.test.mjs tests/security/statistics.test.mjs tests/maintenance/cleanup.test.mjs
 ```
 
 O backend local usa o projeto fictício `demo-whereisfut`, Authentication em `127.0.0.1:9099` e Firestore em `127.0.0.1:8080`. No Android, o host é `10.0.2.2`. `npm run emulators:seed` prepara somente os dados demonstrativos locais; nunca use o seed no Firebase online.
@@ -139,6 +139,8 @@ As contas de teste fornecidas pelo usuário são permanentes. Consulte o registr
 Não excluir nem recriar essas identidades do Authentication ou seus perfis, não redefinir suas senhas e não incluí-las na limpeza dos testes. Limpezas devem atingir apenas registros temporários criados pela própria execução. Na ausência do registro local, não presumir que contas existentes sejam descartáveis.
 
 Não registrar senhas nos arquivos do projeto, logs, capturas, commits ou descrições de PR. Os acessos permanecem na conversa ou em armazenamento privado apropriado.
+
+A limpeza automática de cadastros não confirmados (`scripts/cleanup-unverified-accounts.mjs`, agendada em `.github/workflows/limpar-contas-nao-confirmadas.yml`) preserva essas contas pelo registro local e pelo segredo `WHEREISFUT_PROTECTED_UIDS` do GitHub. Ao adicionar uma conta permanente, atualize os dois. Na tela de confirmação, use **Sair e usar outra conta** com contas permanentes; **Excluir cadastro** apaga a identidade.
 
 ## Confirmação de e-mail
 
