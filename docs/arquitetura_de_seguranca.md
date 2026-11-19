@@ -6,7 +6,9 @@
 
 Flutter é um cliente não confiável: formulários e repositórios podem ser alterados por um atacante. Authentication fornece a identidade; Firestore Security Rules valida cada leitura/escrita, inclusive transações. IDs, papéis, categoria, ordem, contadores e timestamps propostos não são aceitos sem verificação.
 
-Não há Admin SDK nem credencial privilegiada no app, e não há serviço próprio executando na nuvem. Admin SDK existe apenas no seed local, com projeto/hosts verificados. Credenciais da CLI não entram no Git nem no APK.
+Não há Admin SDK nem credencial privilegiada no app, e não há serviço próprio executando na nuvem. Admin SDK existe no seed local, com projeto/hosts verificados, e na limpeza de cadastros não confirmados. Credenciais da CLI não entram no Git nem no APK.
+
+A limpeza roda no GitHub Actions a cada dois dias, fora do Firebase, com uma conta de serviço dedicada cuja chave fica somente no segredo `FIREBASE_CLEANUP_SERVICE_ACCOUNT` do repositório. Os papéis concedidos são o mínimo necessário: administrar o Authentication (listar/excluir usuários) e ler o Firestore (conferir se a conta tem dados). A chave não deve ser copiada para o projeto, o APK ou máquinas de teste; revogue-a no Google Cloud se houver suspeita de exposição.
 
 ## Ambientes
 
@@ -103,13 +105,15 @@ Toda leitura/escrita de negócio exige identidade autenticada e `request.auth.to
 
 O app envia o link pelo SDK do Firebase, em português, e limita reenvios na tela a um por minuto. Esse intervalo melhora a experiência; as cotas do Authentication continuam sendo a proteção do serviço contra abuso. Falhas são exibidas sem declarar envio bem-sucedido. Ao retornar ou conferir manualmente, o app recarrega o usuário e força a renovação do token antes de abrir os dados privados. Operações assíncronas conferem o UID e descartam respostas após saída/troca de conta.
 
+O Authentication cria a conta antes da confirmação. Cadastros não confirmados criados a partir de 18/11/2026 podem ser excluídos pelo próprio titular na tela de confirmação; como as regras nunca permitiram que eles gravassem no Firestore, a exclusão não deixa dados órfãos. Os demais ficam para a limpeza automática, que remove apenas contas não confirmadas com mais de 48 horas, sem perfil nem estatísticas no Firestore e fora da lista protegida. O script recusa o projeto online sem lista protegida, aborta acima de 200 candidatas e registra apenas contagens.
+
 Contas anteriores sem confirmação também passam pelo bloqueio. Não se marca automaticamente nenhum e-mail real como confirmado e não se remove dado existente. A mudança requer atualização de aplicativos antigos. O seed pré-confirma somente identidades fictícias no projeto demo; testes de regras cobrem tokens falsos e sem claim mesmo com UID e vínculo legítimos.
 
 ## Sessão, cache e transporte
 
 O SDK Auth mantém a sessão; o app não armazena senhas/tokens manualmente. Persistência em disco do Firestore desativada. Consultas privadas usam servidor; streams incluem alterações de metadados e filtram eventos de cache para impedir a exibição de dados da conta anterior antes da autorização.
 
-Logout/troca de UID descarta navegação privada, convites e providers associados. O teste Android tenta ler os mesmos dados por outra conta antes de entrar no grupo.
+Logout/troca de UID descarta navegação privada, convites e providers associados. Se a conta guardada no aparelho for excluída, desativada ou tiver o token recusado (inclusive `INVALID_REFRESH_TOKEN`, que o SDK Android entrega como `unknown`), o app encerra a sessão e volta à tela de entrada. O teste Android tenta ler os mesmos dados por outra conta antes de entrar no grupo.
 
 O manifesto principal tem permissão de internet para a versão online. A exceção de HTTP local permanece somente no debug. O release exige assinatura própria e não usa a chave de debug como fallback. Keystore PKCS12 e propriedades com senhas ficam fora do repositório, no diretório privado `.android/whereisfut` do usuário, com ACL restrita no Windows. A chave existente é reutilizada; sua perda impede atualizar instalações diretas assinadas com ela. Detalhes em [distribuição Android](distribuicao_android.md).
 
