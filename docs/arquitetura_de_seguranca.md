@@ -1,6 +1,6 @@
 # Arquitetura de segurança do WhereIsFut
 
-**Revisão: 16/11/2026. Firebase Spark, esquema 2.** Complementa o [plano técnico](plano_tecnico_app.md). As regras e o cliente foram redesenhados para não depender de Cloud Functions. Esta revisão descreve o MVP e suas limitações; não certifica prontidão para usuários reais.
+**Revisão: 18/11/2026. Firebase Spark, esquema 2.** Complementa o [plano técnico](plano_tecnico_app.md). As regras e o cliente foram redesenhados para não depender de Cloud Functions. Esta revisão descreve o MVP e suas limitações; não certifica prontidão para usuários reais.
 
 ## Fronteira de confiança
 
@@ -22,7 +22,7 @@ Não há Admin SDK nem credencial privilegiada no app, e não há serviço próp
 | Perfil privado | Apenas titular, GET | Titular; atributos iniciais protegidos e vínculos validados |
 | Foto privada | Apenas titular, GET; listagem proibida | Titular, JPEG limitado a 64 KiB; substituição/exclusão permitidas |
 | Grupo | Integrante ativo | Criação atômica com proprietário; edição/exclusão bloqueadas |
-| Vínculo | Próprio GET ou integrantes ativos do grupo | Criação vinculada ao grupo/convite; titular sincroniza nome/foto; responsável calibra `forcaSorteio` |
+| Vínculo | Próprio GET ou integrantes ativos do grupo | Criação vinculada ao grupo/convite; titular sincroniza nome/foto; responsável calibra `forcaSorteio`; proprietário alterna jogador/administrador; desativação pelo proprietário ou, para jogadores comuns, por administrador; exclusão proibida |
 | Estado privado de convite | Responsáveis ativos | Troca validada com revogação do anterior |
 | Convite por hash | GET autenticado por capacidade conhecida; listagem proibida | Emissão/revogação por responsável ou consumo atômico com novo vínculo |
 | Partida/elenco | Integrantes ativos | Criação por responsável; presença validada, publicação de sorteio e ciclo de vida/súmula próprios |
@@ -34,7 +34,9 @@ Não há Admin SDK nem credencial privilegiada no app, e não há serviço próp
 | Operações da súmula | Integrantes ativos | Mesário responsável ativo; autoria, placar, contadores e anulações validados |
 | Demais caminhos | Bloqueada | Bloqueada |
 
-Conhecer o ID de um grupo não concede acesso. `groupIds` no perfil é descoberta, não autoridade. O vínculo canônico deve existir e estar ativo. Papéis, `notaHabilidade` legada e posição oficial não podem ser alterados nesta etapa, nem pelo proprietário. O campo separado `forcaSorteio` pode ser calibrado pelo responsável entre 50 e 99, sem alterar atributos da carta. Gestão futura exige regras específicas.
+Conhecer o ID de um grupo não concede acesso. `groupIds` no perfil é descoberta, não autoridade. O vínculo canônico deve existir e estar ativo. `notaHabilidade` legada e posição oficial não podem ser alteradas, nem pelo proprietário. O campo separado `forcaSorteio` pode ser calibrado pelo responsável entre 50 e 99, sem alterar atributos da carta.
+
+O papel muda somente pela gestão de integrantes: o proprietário promove um jogador ativo a administrador ou rebaixa um administrador a jogador, alterando apenas o campo `papel`. A remoção altera apenas `ativo` para falso: o proprietário pode remover qualquer integrante não proprietário, e um administrador, somente jogadores comuns. Ninguém altera o próprio vínculo por essas operações, o papel ou a atividade do proprietário, nem reativa um vínculo inativo.
 
 ## Proteção das vagas e da fila
 
@@ -49,7 +51,7 @@ O elenco fica no mesmo documento da partida: quatro listas ordenadas e um mapa U
 - Uma operação de presença exige partida aberta e não altera estado, capacidade ou data. Início/finalização possuem regras específicas.
 - Contadores precisam ser inteiros e iguais ao tamanho das listas; cotas nunca podem ser excedidas. O máximo é 100 vagas e 200 inscrições ativas.
 
-A limpeza de vários inativos acontece em commits separados. Se interrompida, pode deixar vagas livres temporárias, mas preserva capacidade e ordem. Sem um cliente conectado, não há manutenção autônoma. A remoção de integrantes ainda não tem interface.
+A limpeza de vários inativos acontece em commits separados. Se interrompida, pode deixar vagas livres temporárias, mas preserva capacidade e ordem. Sem um cliente conectado, não há manutenção autônoma. Após remover um integrante, o repositório limpa suas inscrições e avança a fila nas partidas abertas do grupo, uma transição validada por vez; se interrompida, qualquer integrante ativo pode retomar a manutenção.
 
 ## Atomicidade e recibos
 
@@ -123,6 +125,8 @@ As regras com `email_verified` foram publicadas em `where-is-fut` em **17/11/202
 
 ## Verificações e pendências
 
+Contagem atual, após o sorteio em múltiplas equipes: 64 testes Flutter e 50 testes de regras/emuladores locais, incluindo histórico pessoal, ranking por grupo, promoção/rebaixamento, proteção do proprietário, remoção com limpeza de fila e sorteio em 3+ equipes. Consulte o [README](../README.md). O parágrafo seguinte registra a revisão de 16/11/2026.
+
 43 testes de regras cobrem acesso anônimo/externo, vínculo inativo, perfil privado, proprietário atômico, falsificação de papel/nota/posição, convites concorrentes, vagas, FIFO, cotas e avatar. A disputa pela última vaga ocorre em três rodadas. A súmula acrescenta snapshots de até 100 jogadores, exclusividade do mesário, assistências, anulação, limite temporal, XP calculado, recibos privados e aplicação única sob concorrência. 44 testes Flutter cobrem os fluxos anteriores, sorteio ótimo, curva de XP, rascunho isolado, recuperação offline, resposta perdida e diálogos encerrados com a sessão.
 
 A integração Android passou no API 30. Usa dois SDKs como aparelhos distintos, tanto para promoção observada ao vivo quanto para concorrência real no cliente Flutter. Verifica ainda a negação dos streams antes do ingresso por convite, cadastro com foto, substituição/remoção, compressão nativa e captura PNG da carta. O seletor de imagens é substituído no teste automatizado. Galeria, recorte nativo, salvamento e abertura do seletor de compartilhamento passaram na conferência manual, com imagem fictícia e sem envio. A câmera física não foi validada no AVD sem câmera.
@@ -131,7 +135,7 @@ A verificação online no Spark confirmou perfil/foto atômicos e seus bloqueios
 
 No Android API 30, o novo fluxo verificou seis participantes, bloqueio de cancelamento após o início, autoria dos lances, rascunho offline recuperado ao reabrir, sincronização única e recibos aplicados aos seis participantes no encerramento.
 
-Antes do lançamento público: validar App Check em aparelho físico e configurar enforcement após métricas, recuperação de senha, exclusão/exportação, retenção de recibos/dados pessoais, observabilidade e resposta a abuso. A assinatura própria já está configurada; o backup privado precisa ser mantido pelo responsável. Ranking, substituições e offline dos demais módulos exigem novo desenho e provas das regras antes de liberar escritas.
+Antes do lançamento público: validar App Check em aparelho físico e configurar enforcement após métricas, exclusão/exportação, retenção de recibos/dados pessoais, observabilidade e resposta a abuso. A recuperação de senha já está implementada e a assinatura própria já está configurada; o backup privado precisa ser mantido pelo responsável. Rateio, MVP, substituições, temporadas e offline dos demais módulos exigem novo desenho e provas das regras antes de liberar escritas.
 
 ## Referências
 
