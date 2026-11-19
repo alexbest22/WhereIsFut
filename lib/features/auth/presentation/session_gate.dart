@@ -22,6 +22,12 @@ class SessionGate extends ConsumerWidget {
           final messenger = ScaffoldMessenger.maybeOf(context);
           messenger?.clearSnackBars();
           messenger?.removeCurrentSnackBar();
+          if (next.hasValue && next.value == null) {
+            final notice = ref.read(signedOutNoticeProvider.notifier).take();
+            if (notice != null) {
+              messenger?.showSnackBar(SnackBar(content: Text(notice)));
+            }
+          }
         });
       }
     });
