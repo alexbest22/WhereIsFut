@@ -94,6 +94,95 @@ void main() {
       await t.pumpWidget(const SizedBox.shrink());
     },
   );
+  testWidgets('excluir cadastro não confirmado após confirmação explícita', (
+    t,
+  ) async {
+    final auth = FakeAuth();
+    addTearDown(auth.close);
+    final profiles = FakeProfiles();
+    await auth.register(
+      email: 'errado@whereisfut.test',
+      password: 'Teste#2026',
+    );
+    await mount(t, auth, profiles);
+    await tap(t, 'verify-delete');
+    expect(find.text('Excluir cadastro?'), findsOneWidget);
+    await tap(t, 'verify-delete-cancel');
+    expect(auth.deletions, 0);
+    expect(find.byKey(const Key('verify-address')), findsOneWidget);
+    await tap(t, 'verify-delete');
+    await tap(t, 'verify-delete-confirm');
+    expect(auth.deletions, 1);
+    expect(find.byKey(const Key('auth-submit')), findsOneWidget);
+    expect(
+      find.text('Cadastro excluído. Crie sua conta com outro e-mail.'),
+      findsOneWidget,
+    );
+    expect(profiles.reads, 0);
+    await t.pumpWidget(const SizedBox.shrink());
+  });
+  testWidgets('encerrar sessão quando a exclusão exigir login recente', (
+    t,
+  ) async {
+    final auth = FakeAuth()..deleteRequiresRecentLogin = true;
+    addTearDown(auth.close);
+    await auth.register(
+      email: 'antigo@whereisfut.test',
+      password: 'Teste#2026',
+    );
+    await mount(t, auth, FakeProfiles());
+    await tap(t, 'verify-delete');
+    await tap(t, 'verify-delete-confirm');
+    expect(find.byKey(const Key('auth-submit')), findsOneWidget);
+    expect(
+      find.textContaining('será removido automaticamente'),
+      findsOneWidget,
+    );
+    await t.pumpWidget(const SizedBox.shrink());
+  });
+  testWidgets('manter falha de exclusão visível na tela de confirmação', (
+    t,
+  ) async {
+    final auth = FakeAuth()
+      ..deleteError = FirebaseAuthException(code: 'network-request-failed');
+    addTearDown(auth.close);
+    await auth.register(
+      email: 'semrede@whereisfut.test',
+      password: 'Teste#2026',
+    );
+    await mount(t, auth, FakeProfiles());
+    await tap(t, 'verify-delete');
+    await tap(t, 'verify-delete-confirm');
+    expect(
+      find.text('Sem conexão. Confira sua internet e tente novamente.'),
+      findsOneWidget,
+    );
+    expect(find.byKey(const Key('verify-address')), findsOneWidget);
+    await t.pumpWidget(const SizedBox.shrink());
+  });
+  testWidgets('não oferecer exclusão para cadastro anterior à exigência', (
+    t,
+  ) async {
+    final auth = FakeAuth()
+      ..registeredAt = DateTime.utc(2026, 11, 10)
+      ..signInVerified = false;
+    addTearDown(auth.close);
+    await auth.register(
+      email: 'legado@whereisfut.test',
+      password: 'Teste#2026',
+    );
+    await mount(t, auth, FakeProfiles());
+    expect(find.byKey(const Key('verify-address')), findsOneWidget);
+    expect(find.byKey(const Key('verify-delete')), findsNothing);
+    await auth.signOut();
+    await auth.signIn(
+      email: 'sem-data@whereisfut.test',
+      password: 'Teste#2026',
+    );
+    await t.pumpAndSettle();
+    expect(find.byKey(const Key('verify-delete')), findsNothing);
+    await t.pumpWidget(const SizedBox.shrink());
+  });
   testWidgets('descartar retorno de envio após sair e trocar de conta', (
     t,
   ) async {
