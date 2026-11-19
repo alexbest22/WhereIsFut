@@ -102,6 +102,14 @@ SHA-256 do arquivo:
 503957227670F61CC9A61625F2E862FC3CC9E5DD103A4BC3E74E658FA6686118
 ```
 
+O APK **0.1.5+6**, gerado em **18/11/2026**, adiciona a exclusão do cadastro não confirmado na tela de confirmação (**Excluir cadastro e usar outro e-mail**) e corrige a sessão de conta removida: o app volta à tela de entrada em vez de ficar preso em “Não foi possível entrar”. Acompanha a limpeza agendada de cadastros não confirmados no GitHub Actions, que roda fora do APK. Passou na auditoria de assinatura RSA 4096/v2 com o mesmo certificado, alinhamento de 16 KiB, pacote `com.whereisfut.where_is_fut`, target 36, arquiteturas ARM/ARM64/x86_64 e ausência de `debuggable` ou segredos. Foi instalado como atualização direta da 0.1.3 no AVD exclusivo `WhereIsFut_Release_API_30`. Com o Firebase online, uma conta temporária fictícia foi criada pela interface e excluída pelo próprio app; o login da conta passou a ser recusado. Tamanho: **58.827.197 bytes**.
+
+SHA-256 do arquivo:
+
+```text
+47603D5F3DD704033A18F780AC821C2318A8FE8E0802B7582E30A0478AE026FA
+```
+
 ## Publicar no GitHub Releases
 
 Cada nova alteração validada deve atualizar a versão em `pubspec.yaml`, recompilar o APK release assinado e publicar (ou atualizar) uma release em `https://github.com/alexbest22/WhereIsFut/releases` para download direto do aplicativo, descrevendo em português tudo o que foi adicionado naquela versão:
