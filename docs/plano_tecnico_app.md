@@ -1,14 +1,14 @@
 # Plano técnico do WhereIsFut
 
-**Revisão: 17/11/2026. Arquitetura vigente: Firebase Spark, esquema 2.**
+**Revisão: 18/11/2026. Arquitetura vigente: Firebase Spark, esquema 2.**
 
 Aplicativo Flutter para organizar grupos de futebol e futsal. Esta revisão substitui o contrato baseado em Cloud Functions. Authentication e Firestore atendem o MVP online sem Blaze. Consulte também a [arquitetura de segurança](arquitetura_de_seguranca.md) e os comandos do [README](../README.md).
 
 ## Entregas atuais e futuras
 
-Implementado: login/cadastro com confirmação por e-mail, perfil privado com foto, carta pessoal, criação de grupo com proprietário, integrantes, convite de uso único, criação de partida, confirmação, espera por categoria, cancelamento, promoção FIFO, sorteio balanceado, início/pausa/finalização, súmula ao vivo, rascunho offline e evolução das cartas.
+Implementado: login/cadastro com confirmação por e-mail e recuperação de senha, perfil privado com foto, carta pessoal, criação de grupo com proprietário, integrantes, gestão de papéis e remoção de integrantes, convite de uso único, criação de partida, confirmação, espera por categoria, cancelamento, promoção FIFO, sorteio balanceado em múltiplas equipes (2 a 6 na interface, até 10 nas regras), início/pausa/finalização, súmula ao vivo, rascunho offline, evolução das cartas, painel pessoal de estatísticas e histórico, e ranking/pódio por grupo.
 
-Planejado: gestão de papéis/remoção, edição de capacidade, ranking, notificações, exclusão/exportação e sincronização offline de outros módulos. Essas operações continuam bloqueadas nas regras. Não existe backend agendado no Spark.
+Planejado: rateio e convites por link, MVP, rodízio e temporadas (na ordem de [funcionalidades complementares](funcionalidades_complementares.md)), edição de capacidade, notificações, exclusão/exportação e sincronização offline de outros módulos. Essas operações continuam bloqueadas nas regras. Não existe backend agendado no Spark.
 
 ## Camadas e ambientes
 
@@ -100,7 +100,7 @@ Essa modelagem permite às regras verificar transições sem consultar arbitrari
 
 A limpeza de inativos e o avanço usam transações separadas e limitadas. O repositório as executa antes da ação solicitada. Se o app fechar entre etapas, não há vagas excedentes nem promoção fora de ordem; outro cliente pode retomar. O cancelamento normal e sua promoção são uma única transação.
 
-Não há execução independente do aplicativo. Uma remoção futura terá de coordenar a manutenção das partidas; notificações/agendamentos exigem outra solução ou futura adoção de backend.
+Não há execução independente do aplicativo. Ao remover um integrante, o repositório executa em seguida a limpeza e o avanço da fila nas partidas abertas do grupo, com as mesmas transições validadas; notificações/agendamentos exigem outra solução ou futura adoção de backend.
 
 A categoria fica congelada no mapa até cancelar e reinscrever. A ordem é monotônica e validada como `proximaOrdem + 1`. Reinscrever coloca a pessoa no final. Timestamps do aparelho não definem prioridade.
 
@@ -138,6 +138,8 @@ O seed recria somente os registros fictícios conhecidos. Dados locais criados m
 
 ## Verificações
 
+Contagem atual, após o sorteio em múltiplas equipes: 64 testes Flutter e 50 testes de regras/emuladores locais, conforme o [README](../README.md). O registro abaixo descreve a revisão de 16/11/2026.
+
 43 testes de regras cobrem operações legítimas e ataques: vagas e convites concorrentes, FIFO, cotas, avatar, snapshots, mesário, lances, limite temporal, XP derivado e recibos privados/idempotentes. 44 testes Flutter verificam sessão, formulários, streams, fuso, foto, sorteio comparado à busca exaustiva, 100 jogadores, curva de XP, relógio, recuperação offline e encerramento dos diálogos privados ao sair.
 
 O teste Android usa dois SDKs Authentication/Firestore como dois aparelhos, percorre o fluxo pela interface e disputa a última vaga. O fluxo passou no Android 11/API 30, com isolamento entre contas, promoção observada ao vivo e disputa concorrente pela última vaga, além de cadastro com foto, substituição/remoção, compressão nativa e captura PNG. O seletor é substituído no teste automatizado. A galeria e o recorte nativos, o salvamento e o seletor de compartilhamento também foram conferidos no aplicativo normal com imagem fictícia, sem envio externo. A câmera física não foi validada no AVD sem câmera.
@@ -148,10 +150,10 @@ A integração da súmula também passou no Android API 30 com seis contas fict�
 
 ## Próximas etapas
 
-1. Validar o piloto online e configurar App Check, assinatura e observabilidade de cotas.
-2. Projetar gestão de integrantes sem quebrar as invariantes de filas.
+1. Validar o piloto online e configurar o enforcement do App Check e a observabilidade de cotas. A assinatura própria já está configurada.
+2. Implementar rateio e convites por link, respeitando o convite de uso único e a validação no servidor.
 3. Evoluir gestão de períodos e substituições preservando os snapshots da súmula.
-4. Definir ranking e reconciliação offline para os demais módulos antes de escolher suas transações/regras. Não transferir algoritmos arbitrários ao cliente sem validação equivalente.
+4. Definir a reconciliação offline para os demais módulos antes de escolher suas transações/regras. Não transferir algoritmos arbitrários ao cliente sem validação equivalente.
 
 ## Referências
 
