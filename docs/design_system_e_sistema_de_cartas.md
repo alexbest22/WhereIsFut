@@ -100,7 +100,7 @@ A progressão oficial usa `MatchEvolutionEngine` e `PlayerCareer`, com regras di
 
 O valor inicial 60 corresponde a 40 XP acumulados. Os atributos e o progresso são derivados do XP canônico. Todo encerramento soma partidas, gols, assistências, defesas e vitórias, independentemente da duração. Somente a concessão de XP exige dez minutos ou mais; repetir o processamento não duplica estatísticas nem evolução. A tela da carta exibe o progresso de cada atributo.
 
-A tabela completa de eventos, os recibos e o fluxo implementado estão na [especificação da súmula e sorteio](sumula_partida.md). A antiga função experimental `PlayerAttributes.evolve` foi substituída por esse motor único. Ranking e Top 3 permanecem futuros.
+A tabela completa de eventos, os recibos e o fluxo implementado estão na [especificação da súmula e sorteio](sumula_partida.md). A antiga função experimental `PlayerAttributes.evolve` foi substituída por esse motor único. O ranking por grupo exibe o Top 3 em cartas no pódio de **Maior Overall**, **Artilheiro**, **Garçom** e **Paredão**.
 
 Código: [atributos](../lib/features/cards/domain/player_attributes.dart), [carreira](../lib/features/cards/domain/player_career.dart) e [evolução](../lib/features/matches/domain/match_evolution_engine.dart).
 
