@@ -18,6 +18,26 @@ final sessionProvider = StreamProvider.autoDispose<SessionUser?>((ref) {
   return ref.watch(authRepositoryProvider).authStateChanges();
 });
 
+/// Aviso apresentado uma única vez na tela de entrada, depois que a sessão
+/// termina. O [SessionGate] limpa os avisos da sessão anterior e só então
+/// exibe este, sem vazar mensagens entre contas.
+final signedOutNoticeProvider = NotifierProvider<SignedOutNotice, String?>(
+  SignedOutNotice.new,
+);
+
+class SignedOutNotice extends Notifier<String?> {
+  @override
+  String? build() => null;
+
+  void set(String? message) => state = message;
+
+  String? take() {
+    final message = state;
+    state = null;
+    return message;
+  }
+}
+
 final profileRepositoryProvider = Provider<ProfileRepository>((ref) {
   final services = ref.watch(firebaseServicesProvider);
   return FirebaseProfileRepository(services.firestore);
