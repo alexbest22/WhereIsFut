@@ -129,6 +129,64 @@ class _VerifyEmailScreenState extends ConsumerState<VerifyEmailScreen>
     }
   }
 
+  Future<void> _confirmDelete() async {
+    if (_leaving) return;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      useRootNavigator: false,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Excluir cadastro?'),
+        content: Text(
+          'O cadastro de ${widget.user.email ?? 'este endereço'} ainda não foi confirmado e será excluído. Você poderá criar uma conta com outro e-mail.',
+        ),
+        actions: [
+          TextButton(
+            key: const Key('verify-delete-cancel'),
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('Cancelar'),
+          ),
+          FilledButton(
+            key: const Key('verify-delete-confirm'),
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text('Excluir'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted || _leaving) return;
+    final repository = ref.read(authRepositoryProvider);
+    final notice = ref.read(signedOutNoticeProvider.notifier);
+    setState(() {
+      _leaving = true;
+      _error = null;
+      _notice = null;
+    });
+    try {
+      // A sessão pode terminar antes do retorno da exclusão: o aviso precisa
+      // estar pronto para a tela de entrada.
+      notice.set('Cadastro excluído. Crie sua conta com outro e-mail.');
+      final deleted = await repository.deleteUnverifiedAccount(widget.user.uid);
+      if (!deleted) {
+        notice.set(
+          'Você saiu da conta. O cadastro não confirmado será removido automaticamente.',
+        );
+        await repository.signOut();
+      }
+    } catch (error) {
+      notice.set(null);
+      if (mounted) {
+        setState(
+          () => _error = _message(
+            error,
+            'Não foi possível excluir o cadastro. Tente novamente.',
+          ),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _leaving = false);
+    }
+  }
+
   Future<void> _leave() async {
     if (_leaving) return;
     setState(() => _leaving = true);
@@ -206,6 +264,15 @@ class _VerifyEmailScreenState extends ConsumerState<VerifyEmailScreen>
           onPressed: _leaving ? null : _leave,
           child: const Text('Sair e usar outra conta'),
         ),
+        if (widget.user.canDeleteUnverified)
+          TextButton(
+            key: const Key('verify-delete'),
+            onPressed: _leaving ? null : _confirmDelete,
+            style: TextButton.styleFrom(
+              foregroundColor: Theme.of(context).colorScheme.error,
+            ),
+            child: const Text('Excluir cadastro e usar outro e-mail'),
+          ),
       ],
     ),
   );
