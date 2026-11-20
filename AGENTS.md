@@ -10,7 +10,7 @@ Esse documento é a fonte das regras de mensagens em português do Brasil, Conve
 
 ## Contexto compartilhado e trabalho em paralelo
 
-Este arquivo é o ponto de entrada para agentes em outros chats. Consulte também o [README](README.md), a [distribuição Android](docs/distribuicao_android.md) e o documento da funcionalidade em andamento. Não presuma acesso ao histórico de outra conversa.
+Este arquivo é o ponto de entrada para agentes em outros chats. Consulte também o [README](README.md), a [distribuição Android](docs/distribuicao_android.md), a [distribuição web](docs/distribuicao_web.md) e o documento da funcionalidade em andamento. Não presuma acesso ao histórico de outra conversa.
 
 Pode haver outro agente trabalhando no mesmo repositório. Antes de editar, compilar, testar, instalar aplicativos ou publicar alterações:
 
@@ -88,13 +88,13 @@ Toda alteração de código, interface, fluxo, estado ou permissão deve obrigat
 
 ### 3.1 Conferência no navegador (versão web)
 
-A versão web está em adaptação e segue duas fases, descritas em [teste_web.md](docs/teste_web.md):
+A versão web é publicada em <https://where-is-fut.web.app> a cada atualização (seção 4) e ainda está em adaptação, em duas fases descritas em [teste_web.md](docs/teste_web.md):
 
-* **Fase 1 (atual):** teste web completo quando a alteração tocar arquivos ou comportamentos próprios da web; nas demais alterações de código ou interface, verificação rápida com `node scripts/web-screen.mjs --steps tests/web/roteiro-base.json --prefix <funcionalidade>-web-local` sobre `flutter build web --release`. Fluxos ainda não adaptados entram como "falha esperada (etapa N)" e não bloqueiam; qualquer outra falha bloqueia.
-* **Fase 2 (após publicar a web):** a mesma exigência do Android em todas as entregas.
+* **Fase 1 (atual, até concluir as etapas 3 a 6):** teste web completo quando a alteração tocar arquivos ou comportamentos próprios da web; nas demais alterações de código ou interface, verificação rápida com `node scripts/web-screen.mjs --steps tests/web/roteiro-base.json --prefix <funcionalidade>-web-local` sobre `flutter build web --release`. Fluxos ainda não adaptados entram como "falha esperada (etapa N)" e não bloqueiam; qualquer outra falha bloqueia.
+* **Fase 2 (após as etapas 3 a 6):** a mesma exigência do Android em todas as entregas.
 * `RenderFlex overflowed` só aparece em debug: para telas alteradas, repita o roteiro com `flutter run -d web-server` e `--url`.
 * O Safari do iPhone não é automatizável no Windows. Informe quando o teste manual em iPhone não foi feito.
-* O suporte web do Flutter foi ativado globalmente nesta máquina (`flutter config --enable-web`) para a branch `feat/versao-web`. Builds Android não são afetados.
+* Compilar a web exige o suporte web do Flutter ativo (`flutter config --enable-web`); nesta máquina ele já está ativado. Builds Android não são afetados.
 
 ### 4. Ambiente online, atualização obrigatória do APK e Release no GitHub
 
@@ -106,7 +106,7 @@ flutter run -d <id-do-dispositivo> --dart-define-from-file=config/firebase.onlin
 
 Não misture esse ambiente com os emuladores Firebase. Regras alteradas precisam de publicação para valer online; informe quando a validação foi somente local. Não publique mudanças de outro chat como parte da sua tarefa.
 
-**Regra obrigatória de entrega de APK e GitHub Release:** cada alteração concluída e integrada deve ser atualizada também no APK release assinado e publicada no [GitHub Releases](https://github.com/alexbest22/WhereIsFut/releases) para download do aplicativo, descrevendo claramente em português tudo o que foi adicionado, alterado ou corrigido naquela atualização:
+**Regra obrigatória de entrega de APK, site e GitHub Release:** cada alteração concluída e integrada deve ser atualizada também no APK release assinado, publicada no [GitHub Releases](https://github.com/alexbest22/WhereIsFut/releases) para download do aplicativo e publicada no site <https://where-is-fut.web.app>, descrevendo claramente em português tudo o que foi adicionado, alterado ou corrigido naquela atualização:
 
 1. Incremente a versão e o número após `+` em `pubspec.yaml` (ex.: `0.1.2+3`), permitindo que instalações Android anteriores assinadas pela mesma chave recebam a atualização sem perder dados locais.
 2. Gere o APK release assinado seguindo [distribuição Android](docs/distribuicao_android.md):
@@ -125,6 +125,15 @@ npm run release:publish -- --notes-file <arquivo-com-o-que-foi-adicionado.md>
 ```
 
 5. Registre a nova versão, data, tamanho em bytes, hash SHA-256 e resumo das adições em [docs/distribuicao_android.md](docs/distribuicao_android.md).
+6. Publique o site a partir do mesmo commit e da mesma versão, seguindo [distribuição web](docs/distribuicao_web.md). O build usa `config/firebase.web.json` (local, fora do Git; gere com `npm run firebase:configure:web`):
+
+```powershell
+npm run web:build
+npm run firebase:deploy:web
+node scripts/web-screen.mjs --url https://where-is-fut.web.app --steps tests/web/roteiro-online.json --prefix <versao>-web-online
+```
+
+7. Registre data, versão e commit da publicação web em [docs/distribuicao_web.md](docs/distribuicao_web.md).
 
 No teste online anterior foram usados conta e grupo temporários, com conferência de login, carta e acesso ao grupo privado; os dados temporários foram removidos ao final. Em novas validações online, mantenha a limpeza restrita aos registros criados pelo próprio teste e preserve os demais dados. Nunca registre credenciais, tokens ou assinatura privada em commits, screenshots compartilhadas ou documentação.
 
