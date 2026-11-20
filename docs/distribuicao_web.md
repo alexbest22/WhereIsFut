@@ -41,3 +41,4 @@ O Hosting guarda as versões anteriores. Para desfazer uma publicação com defe
 | Data | Versão | Commit | Observações |
 |---|---|---|---|
 | 20/11/2026 | 0.1.7+8 | `da0c1cb` | Primeira publicação. Conferida com o roteiro online no celular e no computador; login recusado pelo Firebase online e console sem erros além da recusa esperada. App Check web desligado (sem chave reCAPTCHA). Súmula, foto, apito e compartilhamento da carta ainda não funcionam na web. |
+| 20/11/2026 | 0.1.8+9 | `497ffe5` | Novos ícones do site: `favicon.ico`, `favicon.png` (32 px), `apple-touch-icon.png` (180 px) e ícones do manifesto 192/512 px, comuns e recortáveis. Os seis arquivos servidos pelo Hosting conferem com o repositório. Roteiro online aprovado; console apenas com a recusa esperada do login. Antes da publicação, o roteiro base passou 45/45 com o Firebase local. |
