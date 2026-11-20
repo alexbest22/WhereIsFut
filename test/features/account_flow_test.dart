@@ -191,6 +191,7 @@ void main() {
       await tapKey(tester, 'invite-generate');
       expect(find.byKey(const Key('invite-code')), findsOneWidget);
       await tapKey(tester, 'invite-revoke');
+      await tapKey(tester, 'join-code-dialog-confirm');
       expect(find.byKey(const Key('invite-code')), findsNothing);
     },
   );
