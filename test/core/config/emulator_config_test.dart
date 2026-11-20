@@ -15,4 +15,9 @@ void main() {
     }
     expect(EmulatorConfig.projectId, startsWith('demo-'));
   });
+
+  test('usar o host do AVD no Android e o próprio computador na web', () {
+    expect(EmulatorConfig.defaultHost(web: false), '10.0.2.2');
+    expect(EmulatorConfig.defaultHost(web: true), '127.0.0.1');
+  });
 }
