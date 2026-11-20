@@ -31,6 +31,13 @@ Ao auditar ou implementar qualquer coleção, documento, consulta ou transação
    - Avalie o número de chamadas `get()` / `exists()` dentro de `firestore.rules` para não exceder o limite de leituras por transação ou esgotar as cotas diárias gratuitas (50 mil leituras/dia e 20 mil escritas/dia).
    - Valide limites de tamanho de campos (strings, listas, mapas e imagens JPEG ≤ 64 KiB sem indexação desnecessária) e confira se novas consultas exigem índices ou isenções em [firestore.indexes.json](../../firestore.indexes.json).
 
+6. **Versão Web (cliente público no navegador):**
+   - As regras do Firestore valem igualmente para a web; nenhuma regra pode depender de o cliente ser o APK.
+   - O App Check web usa reCAPTCHA v3 (`FIREBASE_APPCHECK_WEB_SITE_KEY`) e só é ativado quando a chave existe. Antes de exigir App Check no Firestore/Authentication, configure a chave, publique a web de novo e confirme que web e Android recebem tokens válidos; sem isso o enforcement bloqueia o site.
+   - Restrinja a chave de API web aos domínios do Firebase Hosting e mantenha apenas esses domínios em "domínios autorizados" do Authentication.
+   - O `appId` precisa corresponder à plataforma (`CloudConfig.appIdMatchesPlatform`); `config/firebase.web.json` fica fora do versionamento como `config/firebase.online.json`.
+   - Revise os cabeçalhos da seção `hosting` do `firebase.json` ao alterá-la.
+
 ---
 
 ## 2. Protocolo de Execução e Testes de Ataque (`tests/security/`)
