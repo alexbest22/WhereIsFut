@@ -51,14 +51,14 @@ A cada entrega concluída e integrada:
    - O script valida alinhamento de 16 KiB (`zipalign`), assinatura RSA 4096 / APK Signature Scheme v2 (`apksigner`), correspondência com `whereisfut-release.pem`, pacote `com.whereisfut.where_is_fut`, arquiteturas `arm64-v8a`/`armeabi-v7a`, ausência de `debuggable` e ausência de segredos, anexando `WhereIsFut-vX.Y.Z+N.apk` e `.sha256` ao GitHub Releases.
 4. **Atualização documental:**
    - Registre a nova versão, data, tamanho em bytes, hash SHA-256 e resumo das adições em [docs/distribuicao_android.md](../../docs/distribuicao_android.md) e faça o commit individual desse arquivo.
-5. **Versão web (somente na fase 2 de [docs/teste_web.md](../../docs/teste_web.md)):**
-   - Enquanto a web não estiver publicada, não execute deploy de hosting.
-   - Depois da publicação, cada entrega também compila e publica a web na mesma versão do `pubspec.yaml`, após a conferência web aprovada:
+5. **Publicação web (obrigatória em toda entrega, conforme [docs/distribuicao_web.md](../../docs/distribuicao_web.md)):**
+   - Depois da conferência web aprovada, compile e publique a web a partir do mesmo commit e da mesma versão do `pubspec.yaml` usados no APK:
      ```powershell
      npm run web:build
      npm run firebase:deploy:web
      ```
-   - Informe no relatório a URL publicada e confirme que o deploy usou `config/firebase.web.json`, não a configuração Android.
+   - Confira o site com `tests/web/roteiro-online.json` e registre data, versão e commit na tabela de publicações de `docs/distribuicao_web.md`, em commit individual.
+   - Informe no relatório a URL <https://where-is-fut.web.app> e confirme que o build usou `config/firebase.web.json`, não a configuração Android nem os emuladores.
 
 ---
 
