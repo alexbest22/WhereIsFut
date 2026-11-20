@@ -78,8 +78,24 @@ Executado na `main` local `dc25ed2`, que soma a versão web do outro chat aos co
   * Evidências: `convites-web-local-*` e `convites-web-debug-*`.
 * **Site:** publicado pelo chat da versão web na 0.1.7+8 (`da0c1cb`), que já contém os convites.
 
-## Limitações
+## Conferência online (20/11/2026)
 
-* O fluxo de convites não foi exercitado no Firebase online por falta de uma conta confirmada disponível ao teste; online foi conferida a atualização do APK 0.1.6 sobre a 0.1.5 no AVD de release.
+Feita com o APK **0.1.7+8** baixado da release do GitHub (SHA-256 conferido), no AVD exclusivo `WhereIsFut_Release_API_30`, com o Firebase `where-is-fut` e a conta permanente de teste andrei@teste.com.
+
+* A conta não tinha o e-mail confirmado. A tela de confirmação enviou automaticamente um e-mail de confirmação. **A pedido do usuário**, o campo `emailVerified` dessa conta foi marcado como verdadeiro pela API do Authentication, com o login da CLI do dono do projeto. A senha, o perfil e os vínculos não foram alterados.
+* **Como Jogadora** no grupo existente, a conta não viu a área de convites. Um código inexistente recebeu "Código não encontrado".
+* **Grupo temporário** "Teste convites temporario", criado pela própria conta:
+  * o código do grupo e o convite individual foram gerados pelas regras publicadas;
+  * os dois reapareceram ao reabrir o grupo;
+  * a folha de compartilhamento abriu;
+  * a substituição passou pela confirmação;
+  * o convite individual foi revogado.
+* **Estado no Firestore:** o código substituído ficou revogado, o individual ficou revogado com limite 1 e o código vigente ficou com limite nulo.
+* **Limpeza:** foram removidos somente o grupo temporário (integrante único, sem partidas), seus documentos privados, os 3 convites e o recibo de criação. O grupo foi retirado da lista da conta. O grupo existente da conta foi preservado e conferido no app.
+* **Logcat:** sem exceções.
+* **Evidências:** `convites-online-*` e `convites-online-limpeza.log`.
+* **Limitação:** a entrada de outra pessoa pelo código não foi exercitada online, pois só havia uma conta disponível. Essa entrada está coberta pelos testes de regras e pela conferência local, com as mesmas regras publicadas.
+
+## Limitações
 * O WhatsApp real não foi usado no AVD; o compartilhamento foi conferido até a folha nativa do Android.
 * O Safari do iPhone não foi testado.
