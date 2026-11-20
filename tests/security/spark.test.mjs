@@ -4,8 +4,8 @@ import {readFileSync} from 'node:fs';
 import {initializeTestEnvironment,assertSucceeds,assertFails} from '@firebase/rules-unit-testing';
 import {initializeApp,deleteApp} from 'firebase/app';
 import {getAuth,connectAuthEmulator,createUserWithEmailAndPassword,sendPasswordResetEmail,confirmPasswordReset,signInWithEmailAndPassword} from 'firebase/auth';
-import {doc,getDoc,getDocs,collection,setDoc,updateDoc,writeBatch,serverTimestamp,Timestamp,Bytes,deleteDoc} from 'firebase/firestore';
-import {profile,group,invite,join,match,change,delta,op,member,matchData} from '../support/spark-client.mjs';
+import {doc,getDoc,getDocs,collection,setDoc,updateDoc,writeBatch,serverTimestamp,Timestamp,Bytes,deleteDoc,runTransaction} from 'firebase/firestore';
+import {profile,group,invite,join,match,change,delta,op,member,matchData,hash,joinCode,joinWithCode,newCode,codeDoc} from '../support/spark-client.mjs';
 let env;
 const db=uid=>uid?env.authenticatedContext(uid,{email_verified:true}).firestore():env.unauthenticatedContext().firestore();
 const ref=(d,g,m)=>doc(d,'groups/'+g+'/matches/'+m);
@@ -290,4 +290,94 @@ test('gerir papéis e remover integrantes preservando o proprietário e a fila d
  assert.deepEqual(matchState.esperaLinha,[]);
  await assertSucceeds(updateDoc(mA,{papel:'jogador'}));
  await assertSucceeds(updateDoc(mA,{ativo:false}));
+});
+test('código do grupo aceitar várias pessoas, contar cada entrada e ficar restrito aos responsáveis',async()=>{
+ const s=await scenario(),ownerDb=db(s.owner);
+ await assertFails(joinCode(db(s.a),s.a,s.g));
+ const {code,h}=await joinCode(ownerDb,s.owner,s.g);
+ assert.equal((await getDoc(doc(ownerDb,'groups/'+s.g+'/private/codeState'))).data().codigo,code);
+ await assertFails(getDoc(doc(db(s.a),'groups/'+s.g+'/private/codeState')));
+ await assertFails(getDocs(collection(db(s.a),'invites')));
+ const [u,v,w]=['codigo-'+op(),'codigo-'+op(),'codigo-'+op()];for(const x of [u,v,w])await profile(db(x),x);
+ await assertSucceeds(joinWithCode(db(u),u,h));await assertSucceeds(joinWithCode(db(v),v,h));
+ assert.equal((await getDoc(doc(ownerDb,'invites/'+h))).data().usos,2);
+ assert.equal((await getDoc(doc(ownerDb,'groups/'+s.g+'/members/'+v))).data().papel,'jogador');
+ await assertFails(joinWithCode(db(w),w,h,{uses:0}));
+ await assertFails(joinWithCode(db(w),w,h,{uses:2}));
+ await assertFails(join(db(w),w,h));
+ await assertFails(updateDoc(doc(db(w),'invites/'+h),{usos:3}));
+ await assertFails(updateDoc(doc(db(s.a),'invites/'+h),{revogado:true}));
+ await assertFails(updateDoc(doc(db(u),'invites/'+h),{usos:0}));
+ // Sem limite de entradas no código do grupo.
+ await force('invites/'+h,{usos:500});
+ await assertSucceeds(joinWithCode(db(w),w,h));
+ assert.equal((await getDoc(doc(ownerDb,'invites/'+h))).data().usos,501);
+});
+test('códigos não expirarem e serem negados quando revogados, usados, de outro grupo ou de responsável rebaixado',async()=>{
+ const s=await scenario(),ownerDb=db(s.owner);
+ const fresh=async()=>{const u='codigo-'+op();await profile(db(u),u);return u;};
+ // Um ano depois, os dois códigos continuam valendo.
+ let c=await joinCode(ownerDb,s.owner,s.g);await force('invites/'+c.h,{criadoEm:Timestamp.fromMillis(Date.now()-365*86400000)});
+ let u=await fresh();await assertSucceeds(joinWithCode(db(u),u,c.h));
+ const single=await joinCode(ownerDb,s.owner,s.g,{single:true});await force('invites/'+single.h,{criadoEm:Timestamp.fromMillis(Date.now()-365*86400000)});
+ u=await fresh();await assertSucceeds(joinWithCode(db(u),u,single.h));
+ assert.equal((await getDoc(doc(ownerDb,'invites/'+single.h))).data().usos,1);
+ // O individual vale para uma única entrada.
+ u=await fresh();await assertFails(joinWithCode(db(u),u,single.h));
+ // Gerar outro código revoga o anterior, inclusive para quem tem a mensagem antiga.
+ const replaced=c;c=await joinCode(ownerDb,s.owner,s.g);
+ assert.equal((await getDoc(doc(ownerDb,'invites/'+replaced.h))).data().revogado,true);
+ await assertFails(joinWithCode(db(u),u,replaced.h));
+ await assertSucceeds(updateDoc(doc(ownerDb,'invites/'+c.h),{revogado:true}));
+ await assertFails(joinWithCode(db(u),u,c.h));
+ await assertSucceeds(updateDoc(doc(ownerDb,'groups/'+s.g+'/members/'+s.a),{papel:'administrador'}));
+ c=await joinCode(db(s.a),s.a,s.g);
+ await assertSucceeds(updateDoc(doc(ownerDb,'groups/'+s.g+'/members/'+s.a),{papel:'jogador'}));
+ await assertFails(joinWithCode(db(u),u,c.h));
+ const other=await group(db(s.owner),s.owner);c=await joinCode(ownerDb,s.owner,s.g);
+ const du=db(u);await assertFails(runTransaction(du,async tx=>{const p=(await tx.get(doc(du,'users/'+u))).data();const i=(await tx.get(doc(du,'invites/'+c.h))).data();
+  tx.set(doc(du,'groups/'+other+'/members/'+u),member(p,'jogador',c.h));tx.update(doc(du,'users/'+u),{groupIds:[...p.groupIds,other],ultimoGrupo:other,atualizadoEm:serverTimestamp()});tx.update(doc(du,'invites/'+c.h),{usos:i.usos+1});}));
+ await assertSucceeds(joinWithCode(db(u),u,c.h));
+});
+test('gerar código exigir hash, alfabeto, limite coerente com o tipo e revogação do anterior',async()=>{
+ const s=await scenario(),ownerDb=db(s.owner);
+ await assertFails(joinCode(ownerDb,s.owner,s.g,{data:{validadeHoras:168}}));
+ await assertFails(joinCode(ownerDb,s.owner,s.g,{data:{limiteUsos:50}}));
+ await assertFails(joinCode(ownerDb,s.owner,s.g,{data:{limiteUsos:1}}));
+ await assertFails(joinCode(ownerDb,s.owner,s.g,{single:true,data:{limiteUsos:null}}));
+ await assertFails(joinCode(ownerDb,s.owner,s.g,{single:true,data:{limiteUsos:2}}));
+ await assertFails(joinCode(ownerDb,s.owner,s.g,{data:{usos:5}}));
+ await assertFails(joinCode(ownerDb,s.owner,s.g,{data:{revogado:true}}));
+ await assertFails(joinCode(ownerDb,s.owner,s.g,{data:{usadoPorUid:null}}));
+ const code=newCode();
+ await assertFails(joinCode(ownerDb,s.owner,s.g,{code,state:{tokenHash:hash(code),codigo:newCode()}}));
+ await assertFails(joinCode(ownerDb,s.owner,s.g,{code,state:{tokenHash:hash(code),codigo:code,extra:true}}));
+ await assertFails(joinCode(ownerDb,s.owner,s.g,{code:'ABCD0O1I'}));
+ await assertFails(joinCode(ownerDb,s.owner,s.g,{code:code.toLowerCase()}));
+ const first=await joinCode(ownerDb,s.owner,s.g);
+ const second=newCode(),h2=hash(second);
+ await assertFails(runTransaction(ownerDb,async tx=>{tx.set(doc(ownerDb,'invites/'+h2),codeDoc(s.owner,s.g));tx.set(doc(ownerDb,'groups/'+s.g+'/private/codeState'),{tokenHash:h2,codigo:second});}));
+ await assertFails(setDoc(doc(ownerDb,'invites/'+h2),codeDoc(s.owner,s.g)));
+ await assertSucceeds(joinCode(ownerDb,s.owner,s.g));
+ assert.equal((await getDoc(doc(ownerDb,'invites/'+first.h))).data().revogado,true);
+ // O convite individual tem estado próprio: gerar um não revoga o código do grupo.
+ const groupCode=await joinCode(ownerDb,s.owner,s.g);
+ const one=await joinCode(ownerDb,s.owner,s.g,{single:true});
+ assert.equal((await getDoc(doc(ownerDb,'groups/'+s.g+'/private/singleState'))).data().codigo,one.code);
+ await assertFails(getDoc(doc(db(s.a),'groups/'+s.g+'/private/singleState')));
+ await joinCode(ownerDb,s.owner,s.g,{single:true});
+ assert.equal((await getDoc(doc(ownerDb,'invites/'+one.h))).data().revogado,true);
+ assert.equal((await getDoc(doc(ownerDb,'invites/'+groupCode.h))).data().revogado,false);
+});
+test('entradas simultâneas somarem o contador e o convite individual aceitar só uma',async()=>{
+ const s=await scenario(),ownerDb=db(s.owner);const people=[];
+ for(let i=0;i<4;i++){const u='codigo-'+op();await profile(db(u),u);people.push(u);}
+ const {h}=await joinCode(ownerDb,s.owner,s.g);
+ const both=await Promise.allSettled([joinWithCode(db(people[0]),people[0],h),joinWithCode(db(people[1]),people[1],h)]);
+ assert.deepEqual(both.map(r=>r.status),['fulfilled','fulfilled']);
+ assert.equal((await getDoc(doc(ownerDb,'invites/'+h))).data().usos,2);
+ const single=await joinCode(ownerDb,s.owner,s.g,{single:true});
+ const last=await Promise.allSettled([joinWithCode(db(people[2]),people[2],single.h),joinWithCode(db(people[3]),people[3],single.h)]);
+ assert.equal(last.filter(r=>r.status==='fulfilled').length,1);
+ assert.equal((await getDoc(doc(ownerDb,'invites/'+single.h))).data().usos,1);
 });
