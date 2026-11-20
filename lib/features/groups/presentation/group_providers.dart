@@ -24,6 +24,11 @@ final groupMembersProvider = StreamProvider.autoDispose
       return ref.watch(groupRepositoryProvider).watchMembers(key.$2);
     });
 
+final groupJoinCodeProvider = FutureProvider.autoDispose
+    .family<GroupJoinCode?, (String, String, JoinCodeKind)>((ref, key) {
+      return ref.watch(groupRepositoryProvider).getJoinCode(key.$2, key.$3);
+    });
+
 final groupRankingProvider = FutureProvider.autoDispose
     .family<GroupRanking, (String, String)>((ref, key) {
       return ref.watch(groupRepositoryProvider).getGroupRanking(key.$2);
