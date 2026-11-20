@@ -1,8 +1,10 @@
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/presentation/error_message.dart';
 import '../../../core/presentation/form_page.dart';
+import '../domain/invite_code.dart';
 import 'group_providers.dart';
 
 class JoinGroupScreen extends ConsumerStatefulWidget {
@@ -16,10 +18,44 @@ class _JoinGroupScreenState extends ConsumerState<JoinGroupScreen> {
   final _code = TextEditingController();
   bool _busy = false;
   String? _error;
+  String? _notice;
+
+  @override
+  void initState() {
+    super.initState();
+    // Quem copiou a mensagem do convite encontra o campo já preenchido.
+    _fromClipboard(automatic: true);
+  }
+
   @override
   void dispose() {
     _code.dispose();
     super.dispose();
+  }
+
+  Future<void> _fromClipboard({required bool automatic}) async {
+    String? text;
+    try {
+      text = (await Clipboard.getData(Clipboard.kTextPlain))?.text;
+    } catch (_) {
+      text = null;
+    }
+    if (!mounted || _busy) return;
+    final found = text == null ? null : InviteInput.find(text);
+    if (found == null) {
+      if (!automatic) {
+        setState(
+          () => _notice = 'Nenhum código encontrado na área de transferência. Copie a mensagem recebida e tente de novo.',
+        );
+      }
+      return;
+    }
+    if (automatic && _code.text.trim().isNotEmpty) return;
+    _code.text = found.display;
+    setState(() {
+      _error = null;
+      _notice = 'Código colado da área de transferência.';
+    });
   }
 
   Future<void> _join() async {
@@ -49,7 +85,8 @@ class _JoinGroupScreenState extends ConsumerState<JoinGroupScreen> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           const Text(
-            'Cole o código que um responsável pelo grupo compartilhou com você.',
+            // Hífens não separáveis mantêm o exemplo na mesma linha.
+            'Digite o código que você recebeu (ex.: FUT‑K7M2‑QX9P) ou cole a mensagem do convite.',
           ),
           const SizedBox(height: 24),
           TextFormField(
@@ -58,17 +95,40 @@ class _JoinGroupScreenState extends ConsumerState<JoinGroupScreen> {
             enabled: !_busy,
             autocorrect: false,
             enableSuggestions: false,
-            decoration: const InputDecoration(
+            decoration: InputDecoration(
               labelText: 'Código do convite',
-              border: OutlineInputBorder(),
+              border: const OutlineInputBorder(),
+              suffixIcon: IconButton(
+                key: const Key('invite-paste'),
+                tooltip: 'Colar da área de transferência',
+                onPressed: _busy
+                    ? null
+                    : () => _fromClipboard(automatic: false),
+                icon: const Icon(Icons.content_paste),
+              ),
             ),
             textInputAction: TextInputAction.done,
+            onChanged: (_) {
+              if (_notice != null || _error != null) {
+                setState(() {
+                  _notice = null;
+                  _error = null;
+                });
+              }
+            },
             onFieldSubmitted: (_) => _join(),
-            validator: (value) =>
-                RegExp(r'^[a-zA-Z0-9_-]{43}$').hasMatch(value?.trim() ?? '')
-                ? null
-                : 'Cole o código completo do convite.',
+            validator: (value) => InviteInput.parse(value ?? '') == null
+                ? 'Confira o código: ele segue o formato FUT-XXXX-XXXX.'
+                : null,
           ),
+          if (_notice != null) ...[
+            const SizedBox(height: 8),
+            Text(
+              _notice!,
+              key: const Key('invite-notice'),
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+          ],
           if (_error != null) InlineError(_error!),
           const SizedBox(height: 24),
           FilledButton(
