@@ -1,0 +1,42 @@
+# Distribuição web do WhereIsFut
+
+A versão web é publicada no Firebase Hosting do projeto `where-is-fut`, no plano Spark:
+
+* Endereço: <https://where-is-fut.web.app>
+* Site do Hosting: `where-is-fut` (padrão do projeto)
+* App Firebase: `WhereIsFut Web`, com `appId` próprio da web
+
+**Padrão obrigatório:** toda atualização integrada na `main` que gera um APK também publica a web, a partir do mesmo commit e na mesma versão do `pubspec.yaml`. O APK e o site nunca devem ficar em versões diferentes depois de uma entrega.
+
+## Configuração local
+
+```powershell
+npx firebase-tools login
+npm run firebase:configure:web
+```
+
+O script cadastra o app web, se ainda não existir, e grava `config/firebase.web.json`. O arquivo fica fora do Git, assim como `config/firebase.online.json`. Cada checkout precisa da própria cópia.
+
+A chave do reCAPTCHA v3 (`FIREBASE_APPCHECK_WEB_SITE_KEY`) é opcional enquanto o enforcement do App Check estiver desligado. Sem ela, a web não envia tokens do App Check. Antes de ativar o enforcement no Firestore ou no Authentication, crie a chave, execute o script com a variável definida e publique a web de novo; caso contrário, o site deixa de funcionar.
+
+## Compilar, conferir e publicar
+
+1. Execute `flutter analyze` e `flutter test --concurrency=1`.
+2. Faça a conferência web local descrita em [teste_web.md](teste_web.md) com o build apontando para os emuladores.
+3. Compile para o Firebase online e publique:
+
+   ```powershell
+   npm run web:build
+   npm run firebase:deploy:web
+   ```
+
+   O primeiro comando usa `config/firebase.web.json`. Nunca publique um build feito com a configuração Android ou com os emuladores.
+4. Confira o site publicado com `node scripts/web-screen.mjs --url https://where-is-fut.web.app --steps tests/web/roteiro-online.json --prefix <versao>-web-online`: tela de login, login com senha errada recusado pelo Firebase online e console sem erros nem o aviso `Auth Emulator`. Não crie contas reais nem use os passos `confirmEmail` e `cleanup`, que só funcionam com emuladores.
+5. Registre a publicação na tabela abaixo.
+
+O Hosting guarda as versões anteriores. Para desfazer uma publicação com defeito, use **Hosting → Histórico de versões → Reverter** no console do Firebase e registre o motivo.
+
+## Publicações
+
+| Data | Versão | Commit | Observações |
+|---|---|---|---|
