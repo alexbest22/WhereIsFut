@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:ui' as ui;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
@@ -32,15 +33,23 @@ final class NativeAvatarPicker implements AvatarPicker {
   Future<File> _pending() async => File(
     '${(await getApplicationSupportDirectory()).path}/avatar-pending.json',
   );
+  // O Android pode encerrar o app durante a galeria/recorte; o marcador
+  // permite recuperar a foto. O navegador não tem pasta do app nem esse
+  // reinício, então a web não grava marcador.
+  bool get _recoverable => !kIsWeb && Platform.isAndroid;
   Future<void> _clear() async {
+    if (!_recoverable) return;
     final file = await _pending();
     if (await file.exists()) await file.delete();
   }
 
   @override
   Future<Uint8List?> pick(String uid, AvatarSource source) async {
-    final pending = await _pending();
-    await pending.writeAsString(jsonEncode({'uid': uid, 'project': _project}));
+    if (_recoverable) {
+      await (await _pending()).writeAsString(
+        jsonEncode({'uid': uid, 'project': _project}),
+      );
+    }
     try {
       final image = await _picker.pickImage(
         source: source == AvatarSource.camera
@@ -59,7 +68,7 @@ final class NativeAvatarPicker implements AvatarPicker {
 
   @override
   Future<Uint8List?> recover(String uid) async {
-    if (!Platform.isAndroid) return null;
+    if (!_recoverable) return null;
     final pending = await _pending();
     if (!await pending.exists()) return null;
     try {
