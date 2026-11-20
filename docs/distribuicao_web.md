@@ -40,3 +40,4 @@ O Hosting guarda as versões anteriores. Para desfazer uma publicação com defe
 
 | Data | Versão | Commit | Observações |
 |---|---|---|---|
+| 20/11/2026 | 0.1.7+8 | `da0c1cb` | Primeira publicação. Conferida com o roteiro online no celular e no computador; login recusado pelo Firebase online e console sem erros além da recusa esperada. App Check web desligado (sem chave reCAPTCHA). Súmula, foto, apito e compartilhamento da carta ainda não funcionam na web. |
