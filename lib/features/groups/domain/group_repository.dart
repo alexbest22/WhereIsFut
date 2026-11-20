@@ -1,4 +1,7 @@
 import 'group_ranking.dart';
+import 'invite_code.dart';
+
+export 'invite_code.dart' show JoinCodeKind;
 
 enum GroupRole { proprietario, administrador, jogador }
 
@@ -48,10 +51,22 @@ final class GroupDraft {
   final String timeZone;
 }
 
-final class GroupInvite {
-  const GroupInvite({required this.code, required this.expiresAt});
+/// Código de convite vigente (`FUT-XXXX-XXXX`). Não expira: vale até que um
+/// responsável gere outro ou o revogue.
+final class GroupJoinCode {
+  const GroupJoinCode({
+    required this.code,
+    required this.kind,
+    required this.uses,
+  });
+
+  /// Somente os 8 símbolos; use `formatInviteCode` para exibir.
   final String code;
-  final DateTime expiresAt;
+  final JoinCodeKind kind;
+  final int uses;
+
+  /// O convite individual vale para uma única entrada.
+  bool get isUsed => kind == JoinCodeKind.individual && uses >= 1;
 }
 
 final class GroupMember {
@@ -77,8 +92,16 @@ abstract interface class GroupRepository {
     GroupDraft draft, {
     required String operationId,
   });
-  Future<GroupInvite> createInvite(String groupId);
-  Future<void> revokeInvite(String groupId, String code);
+
+  /// Código vigente do tipo pedido (não revogado). O individual já usado
+  /// continua sendo devolvido, com `isUsed`, até ser substituído.
+  Future<GroupJoinCode?> getJoinCode(String groupId, JoinCodeKind kind);
+
+  /// Gera um novo código e revoga o anterior do mesmo tipo na mesma transação.
+  Future<GroupJoinCode> createJoinCode(String groupId, JoinCodeKind kind);
+  Future<void> revokeJoinCode(String groupId, JoinCodeKind kind);
+
+  /// Aceita os códigos `FUT-XXXX-XXXX` e o token longo das versões antigas.
   Future<PeladaGroup> joinByInvite(String code);
   Future<void> updateMemberRole(
     String groupId,
