@@ -1,4 +1,3 @@
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -7,6 +6,7 @@ import '../../../core/presentation/form_page.dart';
 import '../../auth/presentation/profile_screen.dart';
 import '../domain/group_repository.dart';
 import '../../matches/presentation/matches_screen.dart';
+import 'group_invites_section.dart';
 import 'group_providers.dart';
 import 'group_labels.dart';
 import 'group_ranking_screen.dart';
@@ -24,71 +24,8 @@ class GroupDetailsScreen extends ConsumerStatefulWidget {
 }
 
 class _GroupDetailsScreenState extends ConsumerState<GroupDetailsScreen> {
-  GroupInvite? _invite;
   bool _busy = false;
   String? _error;
-  Future<void> _generate() async {
-    if (_busy) {
-      return;
-    }
-    setState(() {
-      _busy = true;
-      _error = null;
-    });
-    try {
-      final invite = await ref
-          .read(groupRepositoryProvider)
-          .createInvite(widget.groupId);
-      if (mounted) setState(() => _invite = invite);
-    } catch (error) {
-      if (mounted) setState(() => _error = errorMessage(error));
-    } finally {
-      if (mounted) setState(() => _busy = false);
-    }
-  }
-
-  Future<void> _revoke() async {
-    if (_busy) {
-      return;
-    }
-    final invite = _invite;
-    if (invite == null) return;
-    setState(() {
-      _busy = true;
-      _error = null;
-    });
-    try {
-      await ref
-          .read(groupRepositoryProvider)
-          .revokeInvite(widget.groupId, invite.code);
-      if (mounted) setState(() => _invite = null);
-    } catch (error) {
-      if (mounted) setState(() => _error = errorMessage(error));
-    } finally {
-      if (mounted) setState(() => _busy = false);
-    }
-  }
-
-  Future<void> _copy() async {
-    if (_busy) {
-      return;
-    }
-    final invite = _invite;
-    if (invite == null) return;
-    try {
-      await Clipboard.setData(ClipboardData(text: invite.code));
-      if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(const SnackBar(content: Text('Código copiado.')));
-      }
-    } catch (error) {
-      if (mounted) {
-        setState(
-          () => _error = 'Não foi possível copiar. Selecione o código para copiar manualmente.',
-        );
-      }
-    }
-  }
 
   Future<void> _changeRole(GroupMember member, GroupRole newRole) async {
     if (_busy) return;
@@ -212,51 +149,7 @@ class _GroupDetailsScreenState extends ConsumerState<GroupDetailsScreen> {
             ),
             const SizedBox(height: 28),
             if (group.canManageInvites) ...[
-              Text(
-                'Convide sua turma',
-                style: Theme.of(context).textTheme.titleLarge,
-              ),
-              const SizedBox(height: 8),
-              const Text(
-                'O código vale por 24 horas para uma pessoa. Gerar outro substitui o anterior.',
-              ),
-              if (_invite != null) ...[
-                const SizedBox(height: 16),
-                Card(
-                  child: Padding(
-                    padding: const EdgeInsets.all(16),
-                    child: SelectableText(
-                      _invite!.code,
-                      key: const Key('invite-code'),
-                      style: const TextStyle(fontFamily: 'monospace'),
-                    ),
-                  ),
-                ),
-                const Text('Compartilhe apenas com quem vai participar.'),
-                OutlinedButton.icon(
-                  key: const Key('invite-copy'),
-                  onPressed: _busy ? null : _copy,
-                  icon: const Icon(Icons.copy),
-                  label: const Text('Copiar código'),
-                ),
-                TextButton(
-                  key: const Key('invite-revoke'),
-                  onPressed: _busy ? null : _revoke,
-                  child: const Text('Revogar convite'),
-                ),
-              ],
-                FilledButton.icon(
-                key: const Key('invite-generate'),
-                onPressed: _busy ? null : _generate,
-                icon: const Icon(Icons.person_add_outlined),
-                label: Text(
-                  _busy
-                      ? 'Aguarde...'
-                      : _invite == null
-                      ? 'Gerar convite'
-                      : 'Gerar novo convite',
-                ),
-              ),
+              GroupInvitesSection(uid: widget.uid, group: group),
               const SizedBox(height: 28),
             ],
             if (_error != null) InlineError(_error!),
@@ -270,7 +163,17 @@ class _GroupDetailsScreenState extends ConsumerState<GroupDetailsScreen> {
                 ),
                 IconButton(
                   tooltip: 'Atualizar integrantes',
-                  onPressed: () => ref.invalidate(groupMembersProvider(key)),
+                  onPressed: () {
+                    ref.invalidate(groupMembersProvider(key));
+                    // Novas entradas também mudam os contadores dos códigos.
+                    if (group.canManageInvites) {
+                      for (final kind in JoinCodeKind.values) {
+                        ref.invalidate(
+                          groupJoinCodeProvider((key.$1, key.$2, kind)),
+                        );
+                      }
+                    }
+                  },
                   icon: const Icon(Icons.refresh),
                 ),
               ],
