@@ -11,7 +11,10 @@
     "emulators:seed": "node scripts/seed-emulators.mjs",
     "test:backend": "node scripts/emulators.mjs test",
     "firebase:configure": "node scripts/configure-online.mjs",
+    "firebase:configure:web": "node scripts/configure-web.mjs",
     "firebase:deploy:rules": "firebase deploy --project where-is-fut --only firestore:rules,firestore:indexes",
+    "web:build": "flutter build web --release --dart-define-from-file=config/firebase.web.json",
+    "firebase:deploy:web": "firebase deploy --project where-is-fut --only hosting",
     "release:audit": "node scripts/publish-release.mjs --audit-only",
     "release:publish": "node scripts/publish-release.mjs"
   },
