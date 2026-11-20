@@ -23,7 +23,7 @@ Pode haver outro agente trabalhando no mesmo repositório. Antes de editar, comp
 
 Os subagentes do repositório ficam em `.agents/agents/` e devem ser acionados conforme a natureza da tarefa (ou ter seus protocolos executados diretamente quando subagentes não estiverem disponíveis na sessão):
 
-* **[testador-em-tela](.agents/agents/testador-em-tela.md)** (junto da skill [testagem-em-tela](.agents/skills/testagem-em-tela/SKILL.md)): obrigatório em toda alteração de código, interface, fluxo, estado ou versão. Executa a conferência visual real no aplicativo normal (`lib/main.dart`, sem doubles) no Android/AVD, apresenta as screenshots em artefato visual e valida o APK release.
+* **[testador-em-tela](.agents/agents/testador-em-tela.md)** (junto da skill [testagem-em-tela](.agents/skills/testagem-em-tela/SKILL.md)): obrigatório em toda alteração de código, interface, fluxo, estado ou versão. Executa a conferência visual real no aplicativo normal (`lib/main.dart`, sem doubles) no Android/AVD e no navegador conforme a fase de [teste_web.md](docs/teste_web.md), apresenta as screenshots em artefato visual e valida o APK release.
 * **[auditor-seguranca-spark](.agents/agents/auditor-seguranca-spark.md)**: obrigatório ao criar ou alterar regras em `firestore.rules`, índices em `firestore.indexes.json`, esquemas de documentos ou transações. Verifica exigência de `email_verified`, separação de papéis, recibos imutáveis, cotas do plano Spark e cobertura em `tests/security/*.test.mjs`.
 * **[validador-offline-concorrencia](.agents/agents/validador-offline-concorrencia.md)**: acionado em alterações que toquem em partidas, súmula, grupos, estatísticas, ranking, MVP ou rodízio. Garante isolamento do rascunho offline (`conta + projeto + partida`), sincronização idempotente sem duplicar gols/XP e concorrência FIFO na lista de presença e espera.
 * **[revisor-ui-ux](.agents/agents/revisor-ui-ux.md)**: acionado em alterações visuais e novas telas. Revisa aderência ao tema escuro e tipografia (`Inter`/`Oswald`), responsividade em `540 × 960` com escala de fonte `1.3` sem `RenderFlex overflowed`, estados de tela (vazio, carregando, erro offline) e pluralização/acentuação em português.
@@ -86,6 +86,16 @@ Toda alteração de código, interface, fluxo, estado ou permissão deve obrigat
 * Os seletores substituídos por doubles na integração não validam a experiência nativa completa. Galeria/recorte/compartilhamento devem ser conferidos no app normal quando afetados. Não declare câmera física ou áudio validados sem observação efetiva.
 * Após uma integração que instala um aplicativo de teste, reabra/reinstale o aplicativo normal quando necessário. Não deixe um binário de integração apresentado como versão normal validada.
 
+### 3.1 Conferência no navegador (versão web)
+
+A versão web está em adaptação e segue duas fases, descritas em [teste_web.md](docs/teste_web.md):
+
+* **Fase 1 (atual):** teste web completo quando a alteração tocar arquivos ou comportamentos próprios da web; nas demais alterações de código ou interface, verificação rápida com `node scripts/web-screen.mjs --steps tests/web/roteiro-base.json --prefix <funcionalidade>-web-local` sobre `flutter build web --release`. Fluxos ainda não adaptados entram como "falha esperada (etapa N)" e não bloqueiam; qualquer outra falha bloqueia.
+* **Fase 2 (após publicar a web):** a mesma exigência do Android em todas as entregas.
+* `RenderFlex overflowed` só aparece em debug: para telas alteradas, repita o roteiro com `flutter run -d web-server` e `--url`.
+* O Safari do iPhone não é automatizável no Windows. Informe quando o teste manual em iPhone não foi feito.
+* O suporte web do Flutter foi ativado globalmente nesta máquina (`flutter config --enable-web`) para a branch `feat/versao-web`. Builds Android não são afetados.
+
 ### 4. Ambiente online, atualização obrigatória do APK e Release no GitHub
 
 O projeto online é `where-is-fut`, no plano Spark, sem Cloud Functions. A execução online é explícita:
@@ -120,7 +130,7 @@ No teste online anterior foram usados conta e grupo temporários, com conferênc
 
 ### 5. Evidências e comunicação do resultado
 
-Ao concluir, informe separadamente: análise estática, testes Flutter, testes de regras, integração Android, conferência visual e validação online/release, conforme o que realmente executou. Registre falhas corrigidas e limitações. Não apresente resultados históricos de outra conversa como testes da alteração atual.
+Ao concluir, informe separadamente: análise estática, testes Flutter, testes de regras, integração Android, conferência visual (Android e web, com as falhas esperadas da fase) e validação online/release, conforme o que realmente executou. Registre falhas corrigidas e limitações. Não apresente resultados históricos de outra conversa como testes da alteração atual.
 
 Os registros da conversa paralela e os artefatos anteriores em `.dart_tool/verification/` confirmam testes Android e visuais de funcionalidades anteriores e do APK release. Eles **não validam automaticamente alterações posteriores**. Arquivos antigos com prefixo `stats-` tratam da contabilização na súmula e não comprovam o painel novo.
 
