@@ -33,6 +33,11 @@ Ao revisar ou criar telas, componentes e diálogos em `lib/`:
    - Verifique acentuação correta em todas as strings visíveis ao usuário.
    - Confira regras de **pluralização** (ex.: `1 gol` vs `2 gols`, `1 assistência` vs `2 assistências`, `1 defesa` vs `2 defesas`, `1 partida` vs `2 partidas`, `1 vitória` vs `2 vitórias`).
    - Garanta que controles interativos importantes possuam `Key`, `tooltip` ou rótulos semânticos claros para acessibilidade e testagem em tela.
+5. **Versão Web ([docs/teste_web.md](../../docs/teste_web.md)):**
+   - Confira as telas em celular (360 × 640 lógicos) e em tela larga de computador (1280 × 800). Em telas largas, formulários e botões não devem se esticar pela largura inteira; prefira largura máxima centralizada.
+   - Rótulos semânticos também são a forma de localizar elementos na automação web (`scripts/web-screen.mjs`); controle sem rótulo não pode ser testado no navegador.
+   - Confira o botão "voltar" do navegador, o uso com mouse e teclado (Tab/Enter) e a escala de fonte 1,3 (passo `textScale`).
+   - Mantenha a tag `<meta name="viewport">` em `web/index.html`: sem ela, navegadores de celular montam a página em largura virtual e o motor web calcula insets negativos.
 
 ---
 
