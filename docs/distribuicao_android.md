@@ -153,6 +153,24 @@ SHA-256 do arquivo:
 EAC19010F08D4EF5D29606BC81DA383004B5C13977513A2030DC984E453F8FBE
 ```
 
+O APK **0.1.8+9**, gerado em **20/11/2026**, troca o ícone padrão do Flutter pelo escudo do WhereIsFut. O ícone é gerado por `scripts/generate-icons.ps1` a partir da arte em `favicon/`. O Android 8 ou superior usa o ícone adaptativo (`mipmap-anydpi-v26/ic_launcher.xml`, fundo `#0F162A`), com o escudo dentro da área segura de 66 dp. As versões anteriores usam `mipmap-*/ic_launcher.png`. Não há mudança de telas, regras ou dados.
+
+O APK passou na auditoria do script de publicação:
+
+* assinatura RSA 4096/v2 com o mesmo certificado;
+* alinhamento de 16 KiB;
+* pacote `com.whereisfut.where_is_fut` e target 36;
+* arquiteturas ARM/ARM64/x86_64;
+* ausência de `debuggable` e de segredos.
+
+Foi instalado como atualização direta da 0.1.7+8 no AVD exclusivo `WhereIsFut_Release_API_30`. A gaveta de apps passou do ícone do Flutter para o escudo, recortado em círculo pelo launcher sem cortar o desenho. O app abriu pela gaveta na tela de entrada e não registrou exceções no logcat. Análise estática e 86 testes Flutter passaram. Tamanho: **59.432.505 bytes**.
+
+SHA-256 do arquivo:
+
+```text
+4E8762F5079BA3ACA24F73F410E72A82FC83504BAA546E524147F18872D8DF35
+```
+
 ## Publicar no GitHub Releases
 
 Cada nova alteração validada deve atualizar a versão em `pubspec.yaml`, recompilar o APK release assinado e publicar (ou atualizar) uma release em `https://github.com/alexbest22/WhereIsFut/releases` para download direto do aplicativo, descrevendo em português tudo o que foi adicionado naquela versão:
