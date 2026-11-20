@@ -135,6 +135,24 @@ SHA-256 do arquivo:
 CD83ADAC360993247CE2D791F1AD62FEA704340882CC05CAC05B0AF9935EABD3
 ```
 
+O APK **0.1.7+8**, gerado em **20/11/2026**, acompanha a primeira publicação da versão web em <https://where-is-fut.web.app> ([distribuição web](distribuicao_web.md)). No Android, não há mudança de uso. A inicialização passou a conferir se o `appId` da configuração corresponde à plataforma. A recuperação de foto ficou restrita ao Android e a leitura automática do código de convite ficou restrita aos apps nativos, sem efeito para quem usa o APK.
+
+O APK passou na auditoria do script de publicação:
+
+* assinatura RSA 4096/v2 com o mesmo certificado;
+* alinhamento de 16 KiB;
+* pacote `com.whereisfut.where_is_fut` e target 36;
+* arquiteturas ARM/ARM64/x86_64;
+* ausência de `debuggable` e de segredos.
+
+Foi instalado como atualização direta da 0.1.6+7 no AVD exclusivo `WhereIsFut_Release_API_30`. Abriu conectado ao Firebase online, recusou o login de uma conta inexistente com a mensagem de credenciais (sem erro de conexão) e não registrou exceções no logcat. Análise estática e 86 testes Flutter passaram. Tamanho: **58.925.713 bytes**.
+
+SHA-256 do arquivo:
+
+```text
+EAC19010F08D4EF5D29606BC81DA383004B5C13977513A2030DC984E453F8FBE
+```
+
 ## Publicar no GitHub Releases
 
 Cada nova alteração validada deve atualizar a versão em `pubspec.yaml`, recompilar o APK release assinado e publicar (ou atualizar) uma release em `https://github.com/alexbest22/WhereIsFut/releases` para download direto do aplicativo, descrevendo em português tudo o que foi adicionado naquela versão:
