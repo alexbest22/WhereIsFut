@@ -1,0 +1,13 @@
+[
+  {"note": "Conferência do site publicado. Não cria contas: a tentativa de login com senha errada prova que o Firebase online responde."},
+  {"goto": "/"},
+  {"waitText": "Entrar", "timeout": 90000},
+  {"shot": "01-login"},
+  {"tap": "E-mail"}, {"type": "conferencia-web@whereisfut.test"},
+  {"tap": "Senha"}, {"type": "SenhaInexistente123", "secret": true},
+  {"tap": "Entrar", "after": 1500},
+  {"waitText": "Confira seu e-mail e sua senha", "timeout": 30000, "note": "Se aparecer 'Não foi possível conectar', o site não alcançou o Firebase online."},
+  {"shot": "02-login-recusado"},
+  {"viewport": {"width": 1280, "height": 800, "deviceScaleFactor": 1, "mobile": false}},
+  {"shot": "03-login-tela-larga"}
+]
