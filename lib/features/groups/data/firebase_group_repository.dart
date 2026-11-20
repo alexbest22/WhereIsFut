@@ -1,6 +1,3 @@
-import 'dart:convert';
-import 'dart:math';
-
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 
@@ -10,6 +7,7 @@ import '../../cards/domain/player_attributes.dart';
 import '../../cards/domain/player_career.dart';
 import '../domain/group_ranking.dart';
 import '../domain/group_repository.dart';
+import '../domain/invite_code.dart';
 
 final class FirebaseGroupRepository implements GroupRepository {
   FirebaseGroupRepository(this._firestore, this._auth);
@@ -158,84 +156,197 @@ final class FirebaseGroupRepository implements GroupRepository {
               ..sort((a, b) => a.name.compareTo(b.name)),
       );
 
+  /// Cada tipo tem um documento privado com o código em texto, legível pelos
+  /// responsáveis para compartilhar de novo; o ID público é o hash.
+  DocumentReference<Map<String, dynamic>> _codeState(
+    String groupId,
+    JoinCodeKind kind,
+  ) => _firestore.doc(
+    'groups/$groupId/private/'
+    '${kind == JoinCodeKind.group ? 'codeState' : 'singleState'}',
+  );
+
+  /// Converte o registro do código, descartando os revogados.
+  GroupJoinCode? _joinCode(
+    String code,
+    JoinCodeKind kind,
+    Map<String, dynamic>? data,
+  ) {
+    if (data == null || data['tipo'] != 'codigo' || data['revogado'] == true) {
+      return null;
+    }
+    return GroupJoinCode(code: code, kind: kind, uses: data['usos'] as int);
+  }
+
   @override
-  Future<GroupInvite> createInvite(String groupId) async {
-    final uid = requireUid(_auth), random = Random.secure();
-    final code = base64UrlEncode(List.generate(32, (_) => random.nextInt(256)))
-        .replaceAll('=', '');
-    final hash = inviteHash(code),
-        invite = _firestore.doc('invites/${inviteHash(code)}');
-    final state = _firestore.doc('groups/$groupId/private/inviteState');
+  Future<GroupJoinCode?> getJoinCode(String groupId, JoinCodeKind kind) async {
+    requireUid(_auth);
+    final state = (await _codeState(
+      groupId,
+      kind,
+    ).get(const GetOptions(source: Source.server))).data();
+    if (state == null) return null;
+    final invite = await _firestore
+        .doc('invites/${state['tokenHash'] as String}')
+        .get(const GetOptions(source: Source.server));
+    return _joinCode(state['codigo'] as String, kind, invite.data());
+  }
+
+  @override
+  Future<GroupJoinCode> createJoinCode(
+    String groupId,
+    JoinCodeKind kind,
+  ) async {
+    final uid = requireUid(_auth), code = generateInviteCode();
+    final hash = inviteHash(code), invite = _firestore.doc('invites/$hash');
+    final state = _codeState(groupId, kind);
     await _firestore.runTransaction((tx) async {
       final old = (await tx.get(state)).data();
       final oldRef = old == null
           ? null
           : _firestore.doc('invites/${old['tokenHash'] as String}');
       final previous = oldRef == null ? null : await tx.get(oldRef);
-      if (previous?.exists == true) tx.update(oldRef!, {'revogado': true});
+      if ((await tx.get(invite)).exists) {
+        throw StateError('Não foi possível gerar o código. Tente novamente.');
+      }
+      if (previous?.exists == true && previous!.data()?['revogado'] != true) {
+        tx.update(oldRef!, {'revogado': true});
+      }
       tx.set(invite, {
+        'tipo': 'codigo',
         'groupId': groupId,
         'criadoPorUid': uid,
         'criadoEm': FieldValue.serverTimestamp(),
+        // Sem validade: o código vale até ser substituído ou revogado.
+        'limiteUsos': kind == JoinCodeKind.individual ? 1 : null,
+        'usos': 0,
         'revogado': false,
-        'usadoPorUid': null,
-        'usadoEm': null,
       });
-      tx.set(state, {'tokenHash': hash});
+      tx.set(state, {'tokenHash': hash, 'codigo': code});
     });
-    final created = (await invite.get(const GetOptions(source: Source.server)))
-        .data()!;
-    return GroupInvite(
-      code: code,
-      expiresAt: (created['criadoEm'] as Timestamp).toDate().add(
-        const Duration(hours: 24),
-      ),
-    );
+    return GroupJoinCode(code: code, kind: kind, uses: 0);
   }
 
   @override
-  Future<void> revokeInvite(String groupId, String code) async {
-    final ref = _firestore.doc('invites/${inviteHash(code)}');
+  Future<void> revokeJoinCode(String groupId, JoinCodeKind kind) async {
+    requireUid(_auth);
+    final state = _codeState(groupId, kind);
     await _firestore.runTransaction((tx) async {
+      final current = (await tx.get(state)).data();
+      if (current == null) return;
+      final ref = _firestore.doc('invites/${current['tokenHash'] as String}');
       final record = (await tx.get(ref)).data();
-      if (record == null || record['groupId'] != groupId) {
-        throw StateError('Convite inválido.');
-      }
+      if (record == null || record['groupId'] != groupId) return;
       if (record['revogado'] != true) tx.update(ref, {'revogado': true});
     });
   }
 
   @override
   Future<PeladaGroup> joinByInvite(String code) async {
-    if (!RegExp(r'^[a-zA-Z0-9_-]{43}$').hasMatch(code.trim())) {
-      throw StateError('Convite inválido.');
-    }
-    final uid = requireUid(_auth), hash = inviteHash(code.trim());
+    final input = InviteInput.parse(code);
+    if (input == null) throw StateError('Convite inválido.');
+    final isCode = !input.legacy;
+    final uid = requireUid(_auth), hash = inviteHash(input.value);
     final invite = _firestore.doc('invites/$hash');
-    final groupId = await _firestore.runTransaction<String>((tx) async {
-      final invitation = (await tx.get(invite)).data();
-      if (invitation == null) throw StateError('Convite inválido.');
-      final id = invitation['groupId'] as String;
-      final ref = _firestore.doc('groups/$id/members/$uid');
-      final member = await tx.get(ref);
-      final user = _firestore.doc('users/$uid'),
-          profile = (await tx.get(_firestore.doc('users/$uid'))).data();
-      if (member.exists) {
-        if (member.data()?['ativo'] != true) {
-          throw StateError('Seu vínculo está inativo.');
+    // Entradas simultâneas pelo mesmo código disputam o contador `usos`; a
+    // regra nega a escrita que partiu de um valor antigo. Repete enquanto o
+    // contador tiver mudado, como na lista de presença.
+    for (var attempt = 0; ; attempt++) {
+      int? readUses;
+      final String groupId;
+      try {
+        groupId = await _joinTransaction(
+          invite,
+          uid,
+          hash,
+          isCode,
+          (uses) => readUses = uses,
+        );
+      } on FirebaseException catch (error) {
+        if (!isCode ||
+            error.code != 'permission-denied' ||
+            attempt == 4 ||
+            readUses == null) {
+          rethrow;
         }
-        return id;
+        final latest = (await invite.get(
+          const GetOptions(source: Source.server),
+        )).data();
+        if (latest?['usos'] == readUses) rethrow;
+        continue;
       }
-      if (profile == null) throw StateError('Complete seu perfil.');
-      tx.set(ref, memberData(profile, 'jogador', hash: hash));
-      tx.update(user, groupEntry(profile, id));
-      tx.update(invite, {
-        'usadoPorUid': uid,
-        'usadoEm': FieldValue.serverTimestamp(),
-      });
-      return id;
+      return getGroup(groupId);
+    }
+  }
+
+  Future<String> _joinTransaction(
+    DocumentReference<Map<String, dynamic>> invite,
+    String uid,
+    String hash,
+    bool isCode,
+    void Function(int uses) onUsesRead,
+  ) async {
+    // O handler devolve a recusa em vez de lançá-la: no Android, um erro
+    // lançado dentro da transação pode ser substituído por uma falha genérica
+    // do canal nativo, e a pessoa perderia o motivo (revogado, expirado...).
+    // Toda recusa ocorre antes de qualquer escrita ser enfileirada.
+    final outcome = await _firestore.runTransaction<Object>((tx) async {
+      try {
+        final invitation = (await tx.get(invite)).data();
+        if (invitation == null || (invitation['tipo'] == 'codigo') != isCode) {
+          throw StateError(
+            isCode
+                ? 'Código não encontrado. Confira as letras e os números.'
+                : 'Convite inválido.',
+          );
+        }
+        final id = invitation['groupId'] as String;
+        final ref = _firestore.doc('groups/$id/members/$uid');
+        final member = await tx.get(ref);
+        final user = _firestore.doc('users/$uid'),
+            profile = (await tx.get(_firestore.doc('users/$uid'))).data();
+        if (member.exists) {
+          if (member.data()?['ativo'] != true) {
+            throw StateError('Seu vínculo está inativo.');
+          }
+          return id;
+        }
+        if (isCode) {
+          _checkJoinCode(invitation);
+          onUsesRead(invitation['usos'] as int);
+        }
+        if (profile == null) throw StateError('Complete seu perfil.');
+        final entry = groupEntry(profile, id);
+        tx.set(ref, memberData(profile, 'jogador', hash: hash));
+        tx.update(user, entry);
+        tx.update(
+          invite,
+          isCode
+              ? {'usos': (invitation['usos'] as int) + 1}
+              : {'usadoPorUid': uid, 'usadoEm': FieldValue.serverTimestamp()},
+        );
+        return id;
+      } on StateError catch (refusal) {
+        return refusal;
+      }
     });
-    return getGroup(groupId);
+    if (outcome is StateError) throw outcome;
+    return outcome as String;
+  }
+
+  /// Mensagens claras antes da escrita; as regras repetem as mesmas travas.
+  void _checkJoinCode(Map<String, dynamic> invitation) {
+    const ask = 'Peça o código atual a quem administra o grupo.';
+    if (invitation['revogado'] == true) {
+      throw StateError(
+        'Este código não vale mais: foi substituído por um novo ou revogado. '
+        '$ask',
+      );
+    }
+    final limit = invitation['limiteUsos'];
+    if (limit is int && (invitation['usos'] as int) >= limit) {
+      throw StateError('Este convite individual já foi usado. $ask');
+    }
   }
 
   @override
