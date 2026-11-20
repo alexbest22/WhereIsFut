@@ -369,6 +369,40 @@ test('gerar código exigir hash, alfabeto, limite coerente com o tipo e revogaç
  assert.equal((await getDoc(doc(ownerDb,'invites/'+one.h))).data().revogado,true);
  assert.equal((await getDoc(doc(ownerDb,'invites/'+groupCode.h))).data().revogado,false);
 });
+test('negar códigos a contas não confirmadas, inativos e emissores ou revogações forjados',async()=>{
+ const s=await scenario(),ownerDb=db(s.owner);
+ const groupCode=await joinCode(ownerDb,s.owner,s.g),single=await joinCode(ownerDb,s.owner,s.g,{single:true});
+ const outsider='codigo-'+op();await profile(db(outsider),outsider);
+ const outsiderProfile=(await getDoc(doc(db(outsider),'users/'+outsider))).data();
+ for(const claims of [{},{email_verified:false}]){
+  const pendingOwner=env.authenticatedContext(s.owner,claims).firestore();
+  await assertFails(getDoc(doc(pendingOwner,'groups/'+s.g+'/private/codeState')));
+  await assertFails(getDoc(doc(pendingOwner,'groups/'+s.g+'/private/singleState')));
+  await assertFails(joinCode(pendingOwner,s.owner,s.g));
+  await assertFails(updateDoc(doc(pendingOwner,'invites/'+groupCode.h),{revogado:true}));
+  const pending=env.authenticatedContext(outsider,claims).firestore();
+  await assertFails(getDoc(doc(pending,'invites/'+groupCode.h)));
+  await assertFails(runTransaction(pending,async tx=>{
+   tx.set(doc(pending,'groups/'+s.g+'/members/'+outsider),member(outsiderProfile,'jogador',groupCode.h));tx.update(doc(pending,'invites/'+groupCode.h),{usos:1});}));
+ }
+ // Integrante inativo não volta ao grupo usando um código válido.
+ await assertSucceeds(updateDoc(doc(ownerDb,'groups/'+s.g+'/members/'+s.b),{ativo:false}));
+ const inactive=db(s.b);
+ for(const code of [groupCode,single]){
+  await assertFails(runTransaction(inactive,async tx=>{const p=(await tx.get(doc(inactive,'users/'+s.b))).data();const i=(await tx.get(doc(inactive,'invites/'+code.h))).data();
+   tx.set(doc(inactive,'groups/'+s.g+'/members/'+s.b),member(p,'jogador',code.h));tx.update(doc(inactive,'invites/'+code.h),{usos:i.usos+1});}));
+ }
+ await assertFails(updateDoc(doc(inactive,'groups/'+s.g+'/members/'+s.b),{ativo:true}));
+ assert.equal((await getDoc(doc(ownerDb,'invites/'+groupCode.h))).data().usos,0);
+ // O emissor precisa ser quem grava; a revogação não pode ser desfeita.
+ await assertFails(joinCode(ownerDb,s.owner,s.g,{data:{criadoPorUid:s.a}}));
+ await assertFails(joinCode(ownerDb,s.owner,s.g,{data:{criadoEm:Timestamp.fromMillis(Date.now()-86400000)}}));
+ await assertSucceeds(updateDoc(doc(ownerDb,'invites/'+single.h),{revogado:true}));
+ await assertFails(updateDoc(doc(ownerDb,'invites/'+single.h),{revogado:false}));
+ await assertFails(updateDoc(doc(ownerDb,'invites/'+groupCode.h),{usos:7}));
+ await assertFails(deleteDoc(doc(ownerDb,'invites/'+groupCode.h)));
+ await assertSucceeds(joinWithCode(db(outsider),outsider,groupCode.h));
+});
 test('entradas simultâneas somarem o contador e o convite individual aceitar só uma',async()=>{
  const s=await scenario(),ownerDb=db(s.owner);const people=[];
  for(let i=0;i<4;i++){const u='codigo-'+op();await profile(db(u),u);people.push(u);}
