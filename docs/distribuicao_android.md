@@ -110,6 +110,31 @@ SHA-256 do arquivo:
 47603D5F3DD704033A18F780AC821C2318A8FE8E0802B7582E30A0478AE026FA
 ```
 
+O APK **0.1.6+7**, gerado em **20/11/2026**, adiciona os convites por código no formato `FUT-XXXX-XXXX`:
+
+* o código do grupo, para a turma toda e sem limite de entradas;
+* o convite individual, de uso único.
+
+Nenhum dos dois expira: valem até o organizador gerar outro ou revogar. A versão também traz a mensagem pronta para compartilhar e o preenchimento automático do código na tela **Entrar por convite**. O convite longo da 0.1.5 deixou de ser gerado, mas continua aceito. Rateio e Pix ficaram para depois.
+
+As regras correspondentes foram publicadas em `where-is-fut` antes da release.
+
+O APK passou na auditoria do script de publicação:
+
+* assinatura RSA 4096/v2 com o mesmo certificado;
+* alinhamento de 16 KiB;
+* pacote `com.whereisfut.where_is_fut` e target 36;
+* arquiteturas ARM/ARM64/x86_64;
+* ausência de `debuggable` e de segredos.
+
+Foi instalado como atualização direta da 0.1.5 no AVD exclusivo `WhereIsFut_Release_API_30`. Abriu conectado ao Firebase online, sem exceções no logcat. O fluxo de convites foi conferido em tela com Firebase local ([relatório](teste_convites_codigo.md)). Online, ele não foi exercitado por falta de uma conta confirmada disponível para o teste. Tamanho: **58.925.757 bytes**.
+
+SHA-256 do arquivo:
+
+```text
+CD83ADAC360993247CE2D791F1AD62FEA704340882CC05CAC05B0AF9935EABD3
+```
+
 ## Publicar no GitHub Releases
 
 Cada nova alteração validada deve atualizar a versão em `pubspec.yaml`, recompilar o APK release assinado e publicar (ou atualizar) uma release em `https://github.com/alexbest22/WhereIsFut/releases` para download direto do aplicativo, descrevendo em português tudo o que foi adicionado naquela versão:
