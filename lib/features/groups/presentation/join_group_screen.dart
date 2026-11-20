@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -23,8 +24,10 @@ class _JoinGroupScreenState extends ConsumerState<JoinGroupScreen> {
   @override
   void initState() {
     super.initState();
-    // Quem copiou a mensagem do convite encontra o campo já preenchido.
-    _fromClipboard(automatic: true);
+    // Quem copiou a mensagem do convite encontra o campo já preenchido. No
+    // navegador, ler a área de transferência sem toque abre um pedido de
+    // permissão ou falha; lá o usuário usa o botão de colar.
+    if (!kIsWeb) _fromClipboard(automatic: true);
   }
 
   @override
