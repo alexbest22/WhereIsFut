@@ -1,0 +1,270 @@
+// Conferência em tela da versão web: serve o build, abre Edge/Chrome sem janela
+// pelo protocolo de depuração (CDP) e executa um roteiro JSON de passos.
+// Uso: node scripts/web-screen.mjs --steps <roteiro.json> --prefix <prefixo>
+//      [--root build/web | --url http://127.0.0.1:<porta>] [--port 5500]
+//      [--out .dart_tool/verification] [--profile <pasta>] [--browser <exe>]
+import {spawn} from 'node:child_process';
+import {createServer} from 'node:http';
+import {existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {extname, join, normalize, resolve} from 'node:path';
+
+const args = Object.fromEntries(process.argv.slice(2).reduce((pairs, value, index, list) => {
+  if (value.startsWith('--')) pairs.push([value.slice(2), list[index + 1] ?? '']);
+  return pairs;
+}, []));
+if (!args.steps || !args.prefix) throw Error('Informe --steps <roteiro.json> e --prefix <prefixo>.');
+const out = resolve(args.out ?? '.dart_tool/verification');
+// {ts} gera um sufixo único por execução, para e-mails de contas temporárias.
+const runId = Date.now().toString(36);
+const steps = JSON.parse(readFileSync(args.steps, 'utf8').replaceAll('{ts}', runId));
+const emulatorProject = args.project ?? 'demo-whereisfut';
+const authEmulator = 'http://127.0.0.1:9099', firestoreEmulator = 'http://127.0.0.1:8080';
+mkdirSync(out, {recursive: true});
+const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
+
+// Servidor estático com retorno para index.html, como no Firebase Hosting.
+const types = {'.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.json': 'application/json',
+  '.png': 'image/png', '.ico': 'image/x-icon', '.wasm': 'application/wasm', '.otf': 'font/otf', '.ttf': 'font/ttf',
+  '.wav': 'audio/wav', '.css': 'text/css', '.map': 'application/json', '.txt': 'text/plain'};
+let server;
+let base = args.url;
+if (!base) {
+  const root = resolve(args.root ?? 'build/web');
+  if (!existsSync(join(root, 'index.html'))) throw Error(`Build web não encontrado em ${root}.`);
+  server = createServer((request, response) => {
+    const path = normalize(decodeURIComponent(new URL(request.url, 'http://x').pathname)).replace(/^([/\\])+/, '');
+    let file = resolve(root, path);
+    if (!file.startsWith(root) || !existsSync(file) || statSync(file).isDirectory()) file = join(root, 'index.html');
+    response.writeHead(200, {'content-type': types[extname(file)] ?? 'application/octet-stream', 'cache-control': 'no-cache'});
+    response.end(readFileSync(file));
+  });
+  const port = Number(args.port ?? 5500);
+  await new Promise((done, fail) => server.once('error', fail).listen(port, '127.0.0.1', done));
+  base = `http://127.0.0.1:${port}`;
+}
+
+// Navegador isolado: perfil temporário, salvo quando --profile for informado.
+const candidates = [args.browser, process.env.WEB_SCREEN_BROWSER,
+  'C:/Program Files/Google/Chrome/Application/chrome.exe',
+  'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',
+  'C:/Program Files/Microsoft/Edge/Application/msedge.exe'].filter(Boolean);
+const browserPath = candidates.find((path) => existsSync(path));
+if (!browserPath) throw Error('Chrome ou Edge não encontrado; informe --browser.');
+const profile = args.profile ? resolve(args.profile) : mkdtempSync(join(tmpdir(), 'whereisfut-web-'));
+const cdpPort = Number(args['cdp-port'] ?? 9333);
+const browser = spawn(browserPath, ['--headless=new', `--remote-debugging-port=${cdpPort}`, `--user-data-dir=${profile}`,
+  '--no-first-run', '--no-default-browser-check', '--disable-extensions', '--autoplay-policy=no-user-gesture-required',
+  'about:blank'], {stdio: 'ignore'});
+
+let target;
+for (let i = 0; i < 60 && !target; i++) {
+  await sleep(500);
+  try {
+    const list = await (await fetch(`http://127.0.0.1:${cdpPort}/json/list`)).json();
+    target = list.find((item) => item.type === 'page');
+  } catch { /* navegador ainda iniciando */ }
+}
+if (!target) throw Error('O navegador não abriu a porta de depuração.');
+
+const socket = new WebSocket(target.webSocketDebuggerUrl);
+await new Promise((done, fail) => { socket.onopen = done; socket.onerror = fail; });
+let nextId = 0;
+// Cada linha do console registra o passo em execução (#n), para localizar a origem.
+let stepNumber = 0;
+const pending = new Map(), console_ = [];
+socket.onmessage = ({data}) => {
+  const message = JSON.parse(data);
+  if (message.id && pending.has(message.id)) {
+    const {done, fail} = pending.get(message.id);
+    pending.delete(message.id);
+    message.error ? fail(Error(message.error.message)) : done(message.result);
+  } else if (message.method === 'Runtime.consoleAPICalled') {
+    const text = message.params.args.map((a) => a.value ?? a.description ?? '').join(' ');
+    console_.push(`#${stepNumber} [${message.params.type}] ${text}`);
+  } else if (message.method === 'Runtime.exceptionThrown') {
+    const details = message.params.exceptionDetails;
+    console_.push(`#${stepNumber} [exception] ${details.exception?.description ?? details.text}`);
+  } else if (message.method === 'Log.entryAdded') {
+    console_.push(`#${stepNumber} [${message.params.entry.level}] ${message.params.entry.text}`);
+  }
+};
+const cdp = (method, params = {}) => new Promise((done, fail) => {
+  const id = ++nextId;
+  pending.set(id, {done, fail});
+  socket.send(JSON.stringify({id, method, params}));
+});
+const evaluate = async (expression) => {
+  const result = await cdp('Runtime.evaluate', {expression, returnByValue: true, awaitPromise: true});
+  if (result.exceptionDetails) throw Error(result.exceptionDetails.text);
+  return result.result.value;
+};
+for (const domain of ['Page', 'Runtime', 'Log', 'Network']) await cdp(`${domain}.enable`);
+
+// 360 × 640 lógicos com densidade 1,5 equivalem aos 540 × 960 px do AVD de referência.
+let viewport = {width: 360, height: 640, deviceScaleFactor: 1.5, mobile: true};
+const applyViewport = () => cdp('Emulation.setDeviceMetricsOverride', viewport);
+await applyViewport();
+
+// Liga a árvore de acessibilidade do Flutter, que expõe rótulos e campos no DOM.
+async function enableSemantics() {
+  for (let i = 0; i < 120; i++) {
+    const state = await evaluate(`(() => {
+      if (document.querySelector('flt-semantics')) return 'on';
+      const placeholder = document.querySelector('flt-semantics-placeholder');
+      if (placeholder) { placeholder.click(); return 'clicked'; }
+      return 'loading';
+    })()`);
+    if (state === 'on') return;
+    await sleep(500);
+  }
+  throw Error('A árvore de acessibilidade do Flutter não apareceu.');
+}
+
+// Nós semânticos podem ser flt-semantics, h1–h6, links ou campos; todos têm o id prefixado.
+const nodesScript = `(() => [...document.querySelectorAll('[id^="flt-semantic-node-"], input, textarea')].map((el) => {
+  const r = el.getBoundingClientRect();
+  const own = [...el.childNodes].filter((n) => n.nodeType === 3 || (n.nodeType === 1 && n.tagName === 'SPAN'))
+    .map((n) => n.textContent).join(' ').trim();
+  return {tag: el.tagName.toLowerCase(), role: el.getAttribute('role') ?? '', label: (el.getAttribute('aria-label') ?? own).trim(),
+    value: el.type === 'password' ? (el.value ? '***' : '') : el.value ?? '', focused: document.activeElement === el,
+    x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.width), h: Math.round(r.height)};
+}).filter((n) => n.w > 0 && n.h > 0))()`;
+const clean = (text) => text.normalize('NFC').replace(/\s+/g, ' ').trim().toLowerCase();
+async function find(text) {
+  const wanted = clean(text), nodes = await evaluate(nodesScript);
+  const inside = nodes.filter((n) => n.y + n.h > 0 && n.y < viewport.height && n.label);
+  const exact = inside.filter((n) => clean(n.label) === wanted);
+  const partial = inside.filter((n) => clean(n.label).includes(wanted));
+  return (exact.length ? exact : partial).sort((a, b) => a.w * a.h - b.w * b.h)[0];
+}
+async function waitFor(text, timeout = 20000) {
+  for (const end = Date.now() + timeout; Date.now() < end; await sleep(400)) {
+    const node = await find(text);
+    if (node) return node;
+  }
+  throw Error(`Texto não encontrado na tela: "${text}".`);
+}
+async function tapAt(x, y) {
+  for (const type of ['mouseMoved', 'mousePressed', 'mouseReleased']) {
+    await cdp('Input.dispatchMouseEvent', {type, x, y, button: 'left', clickCount: 1});
+  }
+}
+function emulatorOnly() {
+  if (!/^http:\/\/(127\.0\.0\.1|localhost):/.test(base) && !args['allow-emulator-actions']) {
+    throw Error('Ações de conta só podem rodar contra o app servido localmente com emuladores.');
+  }
+}
+async function emulatorFetch(url, init = {}) {
+  const response = await fetch(url, init);
+  if (!response.ok) throw Error(`Emulador respondeu ${response.status} em ${url}.`);
+  return response.headers.get('content-type')?.includes('json') ? response.json() : response.text();
+}
+
+// Remove somente a conta temporária do roteiro e os documentos informados.
+async function cleanup({email, password, documents = []}) {
+  emulatorOnly();
+  const login = await emulatorFetch(`${authEmulator}/identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=demo`, {
+    method: 'POST', headers: {'content-type': 'application/json'},
+    body: JSON.stringify({email, password, returnSecureToken: true})});
+  for (const path of documents) {
+    await emulatorFetch(`${firestoreEmulator}/v1/projects/${emulatorProject}/databases/(default)/documents/${path.replace('{uid}', login.localId)}`,
+      {method: 'DELETE', headers: {authorization: 'Bearer owner'}});
+  }
+  await emulatorFetch(`${authEmulator}/identitytoolkit.googleapis.com/v1/accounts:delete?key=demo`, {
+    method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify({idToken: login.idToken})});
+}
+
+const report = [], cleaned = new Set();
+let failure;
+try {
+  for (const step of steps) {
+    const entry = Object.entries(step).find(([key]) => key !== 'note');
+    stepNumber++;
+    if (!entry) continue;
+    const [action, value] = entry;
+    // Senhas, mesmo de contas temporárias, não vão para os registros.
+    const shown = step.secret ? '***' : action === 'cleanup' ? {...value, password: '***'} : value;
+    report.push(`#${stepNumber} ${action}: ${typeof shown === 'string' ? shown : JSON.stringify(shown)}`);
+    if (action === 'goto' || action === 'reload') {
+      if (action === 'goto') await cdp('Page.navigate', {url: new URL(value, base).href});
+      else await cdp('Page.reload', {ignoreCache: false});
+      await sleep(1500);
+      if (step.semantics !== false) await enableSemantics();
+    } else if (action === 'wait') await sleep(Number(value));
+    else if (action === 'waitText') await waitFor(value, step.timeout);
+    else if (action === 'tap') {
+      const node = await waitFor(value, step.timeout);
+      await tapAt(node.x + node.w / 2, node.y + node.h / 2);
+      await sleep(step.after ?? 600);
+    } else if (action === 'type') {
+      // Confirma o texto digitado, como a conferência do XML no Android. O Flutter
+      // pode recriar o campo ao focar; um campo ainda vazio recebe nova digitação.
+      let typed;
+      for (let attempt = 0; attempt < 2 && typed !== value; attempt++) {
+        await cdp('Input.insertText', {text: value});
+        for (let i = 0; i < 10 && typed !== value; i++) {
+          await sleep(200);
+          typed = await evaluate('document.activeElement?.value ?? null');
+        }
+        if (typed !== '') break;
+      }
+      if (typed !== value) throw Error(`Texto digitado divergente: esperado "${value}", obtido "${typed}".`);
+    } else if (action === 'clear') {
+      await evaluate(`(() => { const el = document.activeElement; if (el && 'value' in el) { el.select(); } })()`);
+      await cdp('Input.dispatchKeyEvent', {type: 'keyDown', key: 'Backspace', code: 'Backspace', windowsVirtualKeyCode: 8});
+      await cdp('Input.dispatchKeyEvent', {type: 'keyUp', key: 'Backspace', code: 'Backspace', windowsVirtualKeyCode: 8});
+    } else if (action === 'scroll') {
+      await cdp('Input.dispatchMouseEvent', {type: 'mouseWheel', x: viewport.width / 2, y: viewport.height / 2, deltaX: 0, deltaY: Number(value)});
+      await sleep(700);
+    } else if (action === 'shot') {
+      const {data} = await cdp('Page.captureScreenshot', {format: 'png'});
+      writeFileSync(join(out, `${args.prefix}-${value}.png`), Buffer.from(data, 'base64'));
+      writeFileSync(join(out, `${args.prefix}-${value}.json`), JSON.stringify(await evaluate(nodesScript), null, 2));
+    } else if (action === 'offline') {
+      await cdp('Network.emulateNetworkConditions', {offline: Boolean(value), latency: 0, downloadThroughput: -1, uploadThroughput: -1});
+    } else if (action === 'textScale') {
+      // O Flutter web calcula a escala pelo tamanho de fonte da raiz (16 px = 1,0).
+      await evaluate(`document.documentElement.style.fontSize = '${16 * Number(value)}px'`);
+      await sleep(800);
+    } else if (action === 'viewport') {
+      viewport = {...viewport, ...value};
+      await applyViewport();
+      await sleep(800);
+    } else if (action === 'confirmEmail') {
+      emulatorOnly();
+      const {oobCodes = []} = await emulatorFetch(`${authEmulator}/emulator/v1/projects/${emulatorProject}/oobCodes`);
+      const code = oobCodes.filter((c) => c.email === value && c.requestType === 'VERIFY_EMAIL').at(-1);
+      if (!code) throw Error(`Nenhum link de confirmação para ${value} no emulador.`);
+      await emulatorFetch(code.oobLink);
+    } else if (action === 'cleanup') {
+      await cleanup(value);
+      cleaned.add(step);
+    } else throw Error(`Passo desconhecido: ${action}.`);
+  }
+} catch (error) {
+  failure = error;
+  try {
+    const {data} = await cdp('Page.captureScreenshot', {format: 'png'});
+    writeFileSync(join(out, `${args.prefix}-falha.png`), Buffer.from(data, 'base64'));
+    writeFileSync(join(out, `${args.prefix}-falha.json`), JSON.stringify(await evaluate(nodesScript), null, 2));
+  } catch { /* página indisponível */ }
+  // A limpeza do roteiro roda mesmo quando um passo anterior falhou.
+  for (const step of steps.filter((s) => s.cleanup && !cleaned.has(s))) {
+    try { await cleanup(step.cleanup); report.push('cleanup após falha: OK'); }
+    catch (problem) { report.push(`cleanup após falha: ${problem.message}`); }
+  }
+} finally {
+  writeFileSync(join(out, `${args.prefix}-console.log`), console_.join('\n') + '\n');
+  writeFileSync(join(out, `${args.prefix}-passos.log`), report.join('\n') + (failure ? `\nFALHA: ${failure.message}\n` : '\nOK\n'));
+  socket.close();
+  browser.kill();
+  server?.close();
+  if (!args.profile) { await sleep(500); try { rmSync(profile, {recursive: true, force: true}); } catch { /* arquivo em uso */ } }
+}
+
+const alerts = console_.filter((line) => /Unhandled Exception|EXCEPTION CAUGHT|RenderFlex|Uncaught|\[exception\]|FATAL/i.test(line));
+console.log(`Passos: ${report.length}/${steps.length}. Evidências em ${out} com prefixo ${args.prefix}.`);
+if (alerts.length) console.log(`Alertas no console (${alerts.length}):\n${alerts.join('\n')}`);
+if (failure) { console.error(`FALHA: ${failure.message}`); process.exit(1); }
+if (alerts.length) process.exit(2);
