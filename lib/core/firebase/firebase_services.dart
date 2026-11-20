@@ -33,13 +33,22 @@ final class FirebaseServices {
     final auth = FirebaseAuth.instanceFor(app: app);
     final firestore = FirebaseFirestore.instanceFor(app: app);
     firestore.settings = const Settings(persistenceEnabled: false);
-    if (CloudConfig.enabled) {
+    // Na web, o App Check só é ativado com a chave do reCAPTCHA configurada.
+    if (CloudConfig.enabled && (!kIsWeb || CloudConfig.webAppCheckEnabled)) {
       await FirebaseAppCheck.instanceFor(app: app).activate(
+        // O token de depuração da web aparece no console do navegador e
+        // precisa ser cadastrado no Firebase antes de o enforcement valer.
+        providerWeb: kIsWeb
+            ? (kDebugMode
+                  ? WebDebugProvider()
+                  : ReCaptchaV3Provider(CloudConfig.webAppCheckSiteKey))
+            : null,
         providerAndroid: kDebugMode
             ? const AndroidDebugProvider()
             : const AndroidPlayIntegrityProvider(),
       );
-    } else {
+    }
+    if (!CloudConfig.enabled) {
       await auth.useAuthEmulator(
         config.host,
         EmulatorConfig.authPort,
