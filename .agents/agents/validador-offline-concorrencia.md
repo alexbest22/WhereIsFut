@@ -40,6 +40,17 @@ Ao revisar alterações em grupos, integrantes, partidas ou inscrições:
 
 ---
 
+## 2.1 Garantias Adicionais na Versão Web
+
+O rascunho da súmula na web fica no armazenamento do navegador (etapa 3 de [docs/teste_web.md](../../docs/teste_web.md)). Enquanto a etapa 3 não estiver concluída, a súmula web é "falha esperada"; ao implementá-la ou alterá-la, verifique:
+
+1. **Mesmo isolamento do Android:** chave por conta + projeto + partida, limite de 2 MB por rascunho e gravações em fila, sem misturar rascunhos ao trocar de conta no mesmo navegador.
+2. **Duas abas da mesma partida:** lances registrados em abas simultâneas não podem se sobrescrever silenciosamente nem duplicar gols/XP na sincronização.
+3. **Fechar a aba e recarregar:** o rascunho e o relógio voltam após recarregar a página, com e sem conexão (`offline` no roteiro e `--profile` para manter os dados entre execuções).
+4. **Perda do armazenamento:** limpar os dados do site ou o descarte automático do Safari não pode gerar sincronização parcial nem recibos inconsistentes; o usuário deve ser avisado quando houver rascunho não sincronizado.
+
+---
+
 ## 3. Suítes de Verificação Obrigatórias
 
 Execute de forma serial (respeitando o limite de 8 GB de RAM da máquina):
