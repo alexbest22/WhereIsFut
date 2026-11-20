@@ -20,7 +20,7 @@ Você é o agente responsável por garantir que o versionamento Git e a publica�
    - Identifique se há arquivos modificados por outra conversa paralela e **jamais inclua, descarte ou sobrescreva** alterações alheias.
 3. **Validação prévia e varredura de segredos:**
    - Confirme que `flutter analyze` e `flutter test --concurrency=1` passaram sem erros.
-   - Verifique que nenhum arquivo sensível (`.env`, `*.keystore`, `*.jks`, `*.p12`, `signing.properties`, `key.properties`, `config/firebase.online.json`, `service-account*.json`, senhas de contas de teste ou tokens privados) será incluído.
+   - Verifique que nenhum arquivo sensível (`.env`, `*.keystore`, `*.jks`, `*.p12`, `signing.properties`, `key.properties`, `config/firebase.online.json`, `config/firebase.web.json`, `service-account*.json`, senhas de contas de teste ou tokens privados) será incluído.
 4. **Um arquivo por commit (Regra de Ouro):**
    - Cada commit deve alterar **exatamente 1 arquivo**.
    - Adicione ao staging somente o arquivo daquele commit (`git add -- <caminho-do-arquivo>`).
@@ -51,6 +51,14 @@ A cada entrega concluída e integrada:
    - O script valida alinhamento de 16 KiB (`zipalign`), assinatura RSA 4096 / APK Signature Scheme v2 (`apksigner`), correspondência com `whereisfut-release.pem`, pacote `com.whereisfut.where_is_fut`, arquiteturas `arm64-v8a`/`armeabi-v7a`, ausência de `debuggable` e ausência de segredos, anexando `WhereIsFut-vX.Y.Z+N.apk` e `.sha256` ao GitHub Releases.
 4. **Atualização documental:**
    - Registre a nova versão, data, tamanho em bytes, hash SHA-256 e resumo das adições em [docs/distribuicao_android.md](../../docs/distribuicao_android.md) e faça o commit individual desse arquivo.
+5. **Versão web (somente na fase 2 de [docs/teste_web.md](../../docs/teste_web.md)):**
+   - Enquanto a web não estiver publicada, não execute deploy de hosting.
+   - Depois da publicação, cada entrega também compila e publica a web na mesma versão do `pubspec.yaml`, após a conferência web aprovada:
+     ```powershell
+     npm run web:build
+     npm run firebase:deploy:web
+     ```
+   - Informe no relatório a URL publicada e confirme que o deploy usou `config/firebase.web.json`, não a configuração Android.
 
 ---
 
