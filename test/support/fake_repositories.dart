@@ -212,13 +212,51 @@ class FakeGroups implements GroupRepository {
     yield await listMembers(groupId);
   }
 
+  /// Códigos vigentes por grupo e tipo.
+  final joinCodes = <(String, JoinCodeKind), GroupJoinCode>{};
+  final joinedWith = <String>[];
+  Object? joinCodeError;
+  Object? joinError;
+  final joinCodeCreates = {for (final kind in JoinCodeKind.values) kind: 0};
+  final joinCodeRevokes = {for (final kind in JoinCodeKind.values) kind: 0};
+  static const _codes = {
+    JoinCodeKind.group: ['K7M2QX9P', 'H4ZR8WNA'],
+    JoinCodeKind.individual: ['P3RT6YBC', 'W8NE5JHD'],
+  };
   @override
-  Future<GroupInvite> createInvite(String groupId) async =>
-      GroupInvite(code: 'A' * 43, expiresAt: DateTime(2030));
+  Future<GroupJoinCode?> getJoinCode(String groupId, JoinCodeKind kind) async {
+    if (joinCodeError != null) throw joinCodeError!;
+    return joinCodes[(groupId, kind)];
+  }
+
   @override
-  Future<void> revokeInvite(String groupId, String code) async {}
+  Future<GroupJoinCode> createJoinCode(
+    String groupId,
+    JoinCodeKind kind,
+  ) async {
+    if (joinCodeError != null) throw joinCodeError!;
+    final count = joinCodeCreates[kind] = joinCodeCreates[kind]! + 1;
+    final code = GroupJoinCode(
+      code: _codes[kind]![(count - 1) % 2],
+      kind: kind,
+      uses: 0,
+    );
+    joinCodes[(groupId, kind)] = code;
+    return code;
+  }
+
   @override
-  Future<PeladaGroup> joinByInvite(String code) async => records.values.first;
+  Future<void> revokeJoinCode(String groupId, JoinCodeKind kind) async {
+    joinCodeRevokes[kind] = joinCodeRevokes[kind]! + 1;
+    joinCodes.remove((groupId, kind));
+  }
+
+  @override
+  Future<PeladaGroup> joinByInvite(String code) async {
+    if (joinError != null) throw joinError!;
+    joinedWith.add(code);
+    return records.values.first;
+  }
 
   @override
   Future<void> updateMemberRole(
