@@ -61,8 +61,25 @@ Evidências: `.dart_tool/verification/convites-v2-local-*.png`, `*.xml`, `convit
   * independência entre os dois tipos;
   * concorrência no convite individual.
 
+## Fechamento das pendências (20/11/2026)
+
+Executado na `main` local `dc25ed2`, que soma a versão web do outro chat aos convites.
+
+* **Auditoria de segurança:** `signed()` exige `email_verified` em `invites` e `private/*`. Foi acrescentado um teste de ataque: conta não confirmada não lê o código, não gera, não revoga e não entra; integrante inativo não volta por código válido; emissor e `criadoEm` falsificados são recusados; a revogação não pode ser desfeita; `usos` não é editável e `invites` não é excluível. `npm run test:backend`: **59 testes aprovados**.
+* **Cotas do Spark:** a entrada por código faz três leituras nas regras (convite, emissor e `getAfter` do convite), além das já existentes do integrante. Cada código substituído permanece em `invites` como revogado; o volume é baixo e não há limpeza automática.
+* **Análise e testes Flutter:** `flutter analyze` sem problemas; `flutter test --concurrency=1` com **86 testes**.
+* **Integração Android** (AVD `WhereIsFut_Leve_API_30`, emuladores com seed): `firebase_emulators_test.dart` e `live_match_test.dart` passaram, este último convidando os atletas pelo convite individual por código. A primeira tentativa falhou por falta do seed e a segunda porque outro trabalho encerrou o AVD; nenhuma das duas foi defeito do código.
+* **Web:**
+  * `roteiro-base` passou com 45/45 passos.
+  * Um roteiro do organizador passou em build release (44/44) e em debug (41/41). Ele cobre o código salvo entre sessões, a substituição com confirmação, o convite individual, a revogação, a fonte 1,3 e a tela larga.
+  * O console ficou sem `RenderFlex` e sem exceções.
+  * Na web, o código não é lido automaticamente da área de transferência; o botão *Colar* continua disponível.
+  * O recarregamento sem conexão é a falha esperada da etapa 6.
+  * Evidências: `convites-web-local-*` e `convites-web-debug-*`.
+* **Site:** publicado pelo chat da versão web na 0.1.7+8 (`da0c1cb`), que já contém os convites.
+
 ## Limitações
 
-* Validação somente local. Antes de publicar o APK, é preciso publicar as regras em `where-is-fut` (`npm run firebase:deploy:rules`) e repetir a conferência online/release em AVD separado.
-* Os arquivos de `integration_test` não foram reexecutados. `live_match_test.dart` passou a usar `createJoinCode(..., JoinCodeKind.individual)`, e as chaves `invite-*` foram preservadas.
+* O fluxo de convites não foi exercitado no Firebase online por falta de uma conta confirmada disponível ao teste; online foi conferida a atualização do APK 0.1.6 sobre a 0.1.5 no AVD de release.
 * O WhatsApp real não foi usado no AVD; o compartilhamento foi conferido até a folha nativa do Android.
+* O Safari do iPhone não foi testado.
