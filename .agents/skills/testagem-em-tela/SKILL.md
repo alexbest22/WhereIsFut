@@ -1,8 +1,8 @@
 ---
 name: testagem-em-tela
 description: >-
-  Executa o protocolo obrigatório de testagem visual em tela no Android (AVD),
-  auditoria de APK release assinado e publicação de release no GitHub com
+  Executa o protocolo obrigatório de testagem visual em tela no Android (AVD)
+  e no navegador (versão web, conforme docs/teste_web.md), auditoria de APK release assinado e publicação de release no GitHub com
   notas do que foi adicionado. Use sempre que qualquer alteração de código,
   interface, fluxo, regra de segurança ou versão for realizada no WhereIsFut.
 ---
@@ -41,6 +41,17 @@ Esta skill define o procedimento passo a passo para validar alterações do **Wh
    - Ausência de `Unhandled Exception`, `RenderFlex`, `EXCEPTION CAUGHT` ou `FATAL EXCEPTION` no `adb logcat`.
 4. Inspecione visualmente os arquivos `.png` gerados e limpe apenas os dados temporários criados pelo teste.
 5. **Exibição obrigatória das screenshots ao final dos testes:** copie todas as capturas `.png` da bateria de testes em tela (`.dart_tool/verification/<prefixo>-*.png`) para o diretório de artefatos ou temporário da conversa, conforme a ferramenta em uso, e apresente ao usuário um artefato visual (página, Markdown com imagens embutidas ou carrossel, conforme o recurso disponível) mostrando todas as telas testadas ao final de cada entrega, organizadas por funcionalidade.
+
+## 2.1 Conferência no Navegador
+
+Siga [docs/teste_web.md](../../../docs/teste_web.md). Na fase 1, execute o teste web completo para alterações próprias da web e a verificação rápida nas demais:
+
+```powershell
+flutter build web --release
+node scripts/web-screen.mjs --steps tests/web/roteiro-base.json --prefix <funcionalidade>-web-local
+```
+
+Para telas alteradas, repita com o app em modo debug (`flutter run -d web-server --web-hostname 127.0.0.1 --web-port 5600` e `--url http://127.0.0.1:5600`), porque `RenderFlex overflowed` só aparece em debug. Registre como "falha esperada (etapa N)" apenas os fluxos da tabela do documento e apresente as capturas web em seção própria junto com as do Android.
 
 ## 3. Atualização do APK e Publicação no GitHub Releases
 
