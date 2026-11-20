@@ -34,7 +34,18 @@ A implementação começa pela etapa 1. Cada etapa deve entregar interface, regr
 
 O sorteio em múltiplas equipes (2 a 6 na interface, até 10 no servidor) e a escolha de jogadores por time foram entregues fora desta sequência, no APK **0.1.4+5**.
 
-**Próxima etapa:** rateio da quadra e convites por link/código.
+### Etapa 3 — Convites por código (rateio adiado)
+
+**Estado:** implementada e validada localmente e em tela na branch `feat/etapa3-convites-codigo`; regras ainda não publicadas em `where-is-fut`. O rateio da quadra e o botão de Pix ficaram para uma etapa futura, por decisão do usuário.
+
+* **Dois tipos de convite no mesmo formato `FUT-XXXX-XXXX`** (8 símbolos sem caracteres ambíguos), na coleção `invites`: o código do grupo, sem limite de entradas, e o convite individual, de uso único. Nenhum dos dois expira: valem até o responsável gerar outro ou revogar.
+* **Compatibilidade:** o token de 43 caracteres do APK 0.1.5 continua aceito nas regras e na tela de entrada, mas o aplicativo não gera mais esse formato.
+* **Sem domínio próprio:** o WhatsApp não torna clicáveis esquemas como `whereisfut://`. A mensagem compartilhada traz o código, e a tela *Entrar por convite* preenche o campo a partir da área de transferência.
+* **Link de download opcional:** `--dart-define=APP_DOWNLOAD_URL=...`; o repositório do GitHub é privado.
+
+**Validação:** consulte o [relatório de teste em tela](teste_convites_codigo.md).
+
+**Próxima etapa:** votação de craque (MVP). App Links com Firebase Hosting e o rateio permanecem como evoluções futuras.
 
 ---
 
@@ -133,7 +144,7 @@ Cobertura existente: `test/features/live_match_store_test.dart`, `test/features/
 | :--- | :--- | :--- |
 | **1** | Painel de estatísticas e histórico | Implementado, validado e publicado (APK 0.1.2+3): totais pessoais, histórico paginado, autorização e testes. |
 | **2** | Ranking por grupo e gestão de integrantes | Implementado e validado: quadros Top 3 por grupo, pódio de cartas, gestão de papéis/remoção nas Security Rules preservando o proprietário e limpeza de fila (APK 0.1.3+4). |
-| **3** | Rateio e convites por link | Rateio por perfil, recálculo e pagamentos/Pix; entrada pelo link com autenticação e proteção de convites. |
+| **3** | Convites por código (rateio adiado) | Implementado e validado localmente: código do grupo e convite individual no formato `FUT-XXXX-XXXX`, sem validade, substituíveis e revogáveis, com preenchimento automático. Rateio, Pix e links clicáveis ficam para depois. |
 | **4** | Votação de craque (MVP) | Janela de 2 horas, participantes elegíveis, proibição de voto próprio e recompensa aplicada uma única vez. |
 | **5** | Rodízio e temporadas | Fila de times, critérios de empate, substituições, fechamento de temporada e Hall da Fama. |
 
