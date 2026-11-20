@@ -81,6 +81,20 @@ service cloud.firestore {
     && issuer.ativo && issuer.papel in ['proprietario','administrador']
     && getAfter(/databases/$(database)/documents/invites/$(h)).data.usadoPorUid==uid;
   }
+  // Códigos FUT-XXXX-XXXX: sem validade; valem até serem substituídos ou revogados.
+  // O do grupo (limiteUsos null) aceita várias entradas; o individual, uma (limiteUsos 1).
+  // O contador é incrementado na mesma transação da entrada.
+  function validCode(h,g) {
+   let i = get(/databases/$(database)/documents/invites/$(h)).data;
+   let issuer = get(/databases/$(database)/documents/groups/$(g)/members/$(i.criadoPorUid)).data;
+   return i.tipo=='codigo' && i.groupId==g && !i.revogado
+    && (i.limiteUsos==null || i.usos < i.limiteUsos) && issuer.ativo && issuer.papel in ['proprietario','administrador']
+    && getAfter(/databases/$(database)/documents/invites/$(h)).data.usos==i.usos+1;
+  }
+  function joinInvite(h,g,uid) {
+   return get(/databases/$(database)/documents/invites/$(h)).data.get('tipo','individual')=='codigo' ? validCode(h,g) : validInvite(h,g,uid);
+  }
+  function codeAlphabet(c) { return c is string && c.matches('[2-9A-HJ-NP-Z]{8}'); }
   match /groups/{g} {
    allow read: if member(g);
    allow update, delete: if false;
@@ -99,7 +113,7 @@ service cloud.firestore {
      && getAfter(/databases/$(database)/documents/users/$(uid)).data.groupIds==get(/databases/$(database)/documents/users/$(uid)).data.groupIds.concat([g])
      && ((request.resource.data.papel=='proprietario' && request.resource.data.inviteHash==null
        && !exists(/databases/$(database)/documents/groups/$(g)) && getAfter(/databases/$(database)/documents/groups/$(g)).data.ownerUid==uid)
-      || (request.resource.data.papel=='jogador' && validInvite(request.resource.data.inviteHash,g,uid)));
+      || (request.resource.data.papel=='jogador' && joinInvite(request.resource.data.inviteHash,g,uid)));
     allow update: if (self(uid) && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['nomeExibicao','fotoUrl'])
      && request.resource.data.nomeExibicao==profileName(uid) && request.resource.data.fotoUrl=='')
      || (admin(g) && resource.data.ativo && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['forcaSorteio']) && (request.resource.data.forcaSorteio==null || (request.resource.data.forcaSorteio is int && request.resource.data.forcaSorteio>=50 && request.resource.data.forcaSorteio<=99)))
@@ -119,6 +133,17 @@ service cloud.firestore {
      && getAfter(/databases/$(database)/documents/invites/$(request.resource.data.tokenHash)).data.criadoPorUid==request.auth.uid
      && !exists(/databases/$(database)/documents/invites/$(request.resource.data.tokenHash))
      && (!exists(/databases/$(database)/documents/groups/$(g)/private/inviteState)
+      || getAfter(/databases/$(database)/documents/invites/$(resource.data.tokenHash)).data.revogado==true);
+    // O código fica legível aos responsáveis para ser compartilhado de novo; o ID público é o hash.
+    // codeState guarda o código do grupo; singleState, o convite individual.
+    allow create, update: if id in ['codeState','singleState'] && admin(g) && request.resource.data.keys().hasOnly(['tokenHash','codigo'])
+     && codeAlphabet(request.resource.data.codigo) && request.resource.data.tokenHash==hashing.sha256(request.resource.data.codigo).toHexString().lower()
+     && getAfter(/databases/$(database)/documents/invites/$(request.resource.data.tokenHash)).data.tipo=='codigo'
+     && getAfter(/databases/$(database)/documents/invites/$(request.resource.data.tokenHash)).data.limiteUsos==(id=='codeState' ? null : 1)
+     && getAfter(/databases/$(database)/documents/invites/$(request.resource.data.tokenHash)).data.groupId==g
+     && getAfter(/databases/$(database)/documents/invites/$(request.resource.data.tokenHash)).data.criadoPorUid==request.auth.uid
+     && !exists(/databases/$(database)/documents/invites/$(request.resource.data.tokenHash))
+     && (!exists(/databases/$(database)/documents/groups/$(g)/private/$(id))
       || getAfter(/databases/$(database)/documents/invites/$(resource.data.tokenHash)).data.revogado==true);
    }
    match /matches/{m} {
@@ -218,13 +243,24 @@ service cloud.firestore {
    allow get: if signed();
    allow list, delete: if false;
    allow create: if signed() && h.matches('[a-f0-9]{64}') && admin(request.resource.data.groupId)
-    && request.resource.data.keys().hasOnly(['groupId','criadoPorUid','criadoEm','revogado','usadoPorUid','usadoEm'])
-    && request.resource.data.criadoPorUid==request.auth.uid && request.resource.data.criadoEm==request.time
-    && request.resource.data.revogado==false && request.resource.data.usadoPorUid==null && request.resource.data.usadoEm==null
-    && getAfter(/databases/$(database)/documents/groups/$(request.resource.data.groupId)/private/inviteState).data.tokenHash==h;
+    && request.resource.data.criadoPorUid==request.auth.uid && request.resource.data.criadoEm==request.time && request.resource.data.revogado==false
+    && ((request.resource.data.keys().hasOnly(['groupId','criadoPorUid','criadoEm','revogado','usadoPorUid','usadoEm'])
+      && request.resource.data.usadoPorUid==null && request.resource.data.usadoEm==null
+      && getAfter(/databases/$(database)/documents/groups/$(request.resource.data.groupId)/private/inviteState).data.tokenHash==h)
+     || (request.resource.data.keys().hasOnly(['tipo','groupId','criadoPorUid','criadoEm','revogado','limiteUsos','usos'])
+      && request.resource.data.tipo=='codigo' && request.resource.data.usos==0
+      && ((request.resource.data.limiteUsos==null
+        && getAfter(/databases/$(database)/documents/groups/$(request.resource.data.groupId)/private/codeState).data.tokenHash==h)
+       || (request.resource.data.limiteUsos==1
+        && getAfter(/databases/$(database)/documents/groups/$(request.resource.data.groupId)/private/singleState).data.tokenHash==h))));
    allow update: if signed() && (
     (admin(resource.data.groupId) && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['revogado']) && request.resource.data.revogado==true)
-    || (!resource.data.revogado && resource.data.usadoPorUid==null && request.time<resource.data.criadoEm+duration.value(24,'h')
+    || (resource.data.get('tipo','individual')=='codigo' && !resource.data.revogado
+     && (resource.data.limiteUsos==null || resource.data.usos<resource.data.limiteUsos)
+     && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['usos']) && request.resource.data.usos==resource.data.usos+1
+     && !exists(/databases/$(database)/documents/groups/$(resource.data.groupId)/members/$(request.auth.uid))
+     && getAfter(/databases/$(database)/documents/groups/$(resource.data.groupId)/members/$(request.auth.uid)).data.inviteHash==h)
+    || (resource.data.get('tipo','individual')=='individual' && !resource.data.revogado && resource.data.usadoPorUid==null && request.time<resource.data.criadoEm+duration.value(24,'h')
      && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['usadoPorUid','usadoEm'])
      && request.resource.data.usadoPorUid==request.auth.uid && request.resource.data.usadoEm==request.time
      && !exists(/databases/$(database)/documents/groups/$(resource.data.groupId)/members/$(request.auth.uid))
