@@ -158,7 +158,10 @@ void main() {
                   : 'ala',
             ),
           );
-          final invite = await groups.createInvite(group.id);
+          final invite = await groups.createJoinCode(
+            group.id,
+            JoinCodeKind.individual,
+          );
           await otherGroups.joinByInvite(invite.code);
           await otherMatches.confirm(
             group.id,
