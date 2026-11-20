@@ -75,3 +75,4 @@ ui-debug.log*
 
 # Configuração local do projeto online
 /config/firebase.online.json
+/config/firebase.web.json
