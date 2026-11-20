@@ -139,7 +139,8 @@ service cloud.firestore {
     allow create, update: if id in ['codeState','singleState'] && admin(g) && request.resource.data.keys().hasOnly(['tokenHash','codigo'])
      && codeAlphabet(request.resource.data.codigo) && request.resource.data.tokenHash==hashing.sha256(request.resource.data.codigo).toHexString().lower()
      && getAfter(/databases/$(database)/documents/invites/$(request.resource.data.tokenHash)).data.tipo=='codigo'
-     && getAfter(/databases/$(database)/documents/invites/$(request.resource.data.tokenHash)).data.limiteUsos==(id=='codeState' ? null : 1)
+     && ((id=='codeState' && getAfter(/databases/$(database)/documents/invites/$(request.resource.data.tokenHash)).data.limiteUsos==null)
+      || (id=='singleState' && getAfter(/databases/$(database)/documents/invites/$(request.resource.data.tokenHash)).data.limiteUsos==1))
      && getAfter(/databases/$(database)/documents/invites/$(request.resource.data.tokenHash)).data.groupId==g
      && getAfter(/databases/$(database)/documents/invites/$(request.resource.data.tokenHash)).data.criadoPorUid==request.auth.uid
      && !exists(/databases/$(database)/documents/invites/$(request.resource.data.tokenHash))
