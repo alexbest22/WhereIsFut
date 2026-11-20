@@ -4,22 +4,23 @@ Este documento define como os agentes conferem o WhereIsFut no navegador. Ele co
 
 ## Fases de exigência
 
-A versão web está em adaptação. As etapas seguem o levantamento da branch `feat/versao-web`:
+A versão web é publicada em <https://where-is-fut.web.app> a cada atualização, junto com o APK ([distribuição web](distribuicao_web.md)). A adaptação ainda está em andamento, nestas etapas:
 
-1. Pasta `web/`, app web no Firebase e App Check com reCAPTCHA v3.
-2. Recuperação da foto restrita ao Android, sem quebrar a tela de grupos na web.
+1. Pasta `web/`, app web no Firebase e App Check com reCAPTCHA v3 opcional. **Concluída.**
+2. Recuperação da foto restrita ao Android, sem quebrar a tela de grupos na web. **Concluída.**
 3. Rascunho da súmula no armazenamento do navegador (IndexedDB).
 4. Seleção, recorte e compressão da foto na web.
 5. Apito de fim de partida, compartilhamento e download da carta.
 6. Abertura do app sem internet (service worker próprio).
 
-**Fase 1 (atual, até a web ser publicada):**
+**Fase 1 (atual, até concluir as etapas 3 a 6):**
 
+* **Publicação:** toda atualização integrada publica a web e confere o site com o [roteiro online](../tests/web/roteiro-online.json), conforme [distribuicao_web.md](distribuicao_web.md).
 * **Teste web completo:** obrigatório quando a alteração tocar `web/`, `config/firebase.web*`, `scripts/configure-web.mjs`, `scripts/web-screen.mjs`, `tests/web/`, a seção `hosting` do `firebase.json`, código com `kIsWeb`, ou plugins e armazenamento que se comportem diferente no navegador.
-* **Verificação rápida web:** nas demais alterações de código ou interface, executar o [roteiro base](../tests/web/roteiro-base.json): cadastro, confirmação de e-mail, perfil, grupos, fonte 1,3, tela larga e recarregamento sem conexão.
+* **Verificação rápida web:** nas demais alterações de código ou interface, executar o [roteiro base](../tests/web/roteiro-base.json): cadastro, confirmação de e-mail, perfil, grupos, entrada por convite, fonte 1,3, recarregamento com e sem conexão e tela larga.
 * **Falhas esperadas:** os fluxos das etapas ainda não concluídas são registrados como "falha esperada (etapa N)" e não bloqueiam a entrega. Uma falha fora dessa lista é defeito e bloqueia.
 
-**Fase 2 (após publicar a web no Firebase Hosting):** cada fluxo alterado precisa da mesma conferência no Android e na web, e a lista de falhas esperadas só pode conter limitações documentadas da plataforma.
+**Fase 2 (após as etapas 3 a 6):** cada fluxo alterado precisa da mesma conferência no Android e na web, e a lista de falhas esperadas só pode conter limitações documentadas da plataforma.
 
 ### Falhas esperadas na fase 1
 
