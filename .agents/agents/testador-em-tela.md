@@ -1,6 +1,6 @@
 ---
 name: testador-em-tela
-description: Agente especialista em testagem visual em tela no Android (AVD), validação de fluxos reais no aplicativo normal sem doubles, auditoria de APK release assinado e publicação de releases no GitHub com descrição das alterações. Deve ser executado obrigatoriamente a cada alteração de código, interface, regras ou versão do WhereIsFut.
+description: Agente especialista em testagem visual em tela no Android (AVD) e no navegador (versão web, conforme a fase descrita em docs/teste_web.md), validação de fluxos reais no aplicativo normal sem doubles, auditoria de APK release assinado e publicação de releases no GitHub com descrição das alterações. Deve ser executado obrigatoriamente a cada alteração de código, interface, regras ou versão do WhereIsFut.
 subagent: true
 mainAgent: false
 tools: [read_file, edit_file, write_file, run_command, manage_task, search_web]
@@ -53,6 +53,22 @@ Para toda alteração de interface, fluxo, regra de negócio ou estado:
 
 ---
 
+## 2.1 Conferência no Navegador (Versão Web)
+
+A versão web segue [docs/teste_web.md](../../docs/teste_web.md), que define as fases de exigência, a ferramenta e as falhas esperadas.
+
+1. **Fase 1 (atual):** execute o teste web completo quando a alteração tocar arquivos ou comportamentos próprios da web (lista no documento). Nas demais alterações de código ou interface, execute a verificação rápida com o roteiro base:
+   ```powershell
+   flutter build web --release
+   node scripts/web-screen.mjs --steps tests/web/roteiro-base.json --prefix <funcionalidade>-web-local
+   ```
+2. **Modo debug para layout:** avisos como `RenderFlex overflowed` só aparecem em debug. Para telas alteradas, sirva com `flutter run -d web-server --web-hostname 127.0.0.1 --web-port 5600` e execute o roteiro com `--url http://127.0.0.1:5600`. Encerre o servidor ao concluir.
+3. **Falhas esperadas:** fluxos listados na tabela do documento são registrados como "falha esperada (etapa N)", com captura. Falha fora da lista é defeito e bloqueia a entrega.
+4. **Revisão:** examine cada captura PNG e o `-console.log`. O script termina com código 1 em falha de passo e 2 com alertas no console; ambos exigem análise antes de declarar a validação.
+5. **Safari do iPhone:** não é automatizável no Windows. Informe explicitamente quando a alteração afetar armazenamento, som, câmera ou compartilhamento e o teste manual no iPhone não tiver sido feito.
+
+---
+
 ## 3. Proteção de Contas Permanentes e Limpeza de Dados
 
 1. Consulte o registro `info/whereisfut-protected-test-accounts.json` no diretório retornado por `git rev-parse --git-common-dir`.
@@ -81,7 +97,7 @@ Toda alteração validada deve atualizar também o APK release e disponibilizá-
 
 Ao concluir, retorne um relatório estruturado separando claramente:
 - **Ambiente e dispositivo testado** (ID do AVD, resolução, Firebase local vs online, hash do APK testado).
-- **Cenários conferidos em tela** (tabela com cada fluxo testado e resultado observado).
+- **Cenários conferidos em tela** (tabela com cada fluxo testado e resultado observado), separando Android e web e indicando build web (debug ou release) e falhas esperadas da fase atual.
 - **Evidências geradas em `.dart_tool/verification/` e Exibição de Screenshots:** lista dos caminhos das capturas PNG, XMLs e logs examinados, **copiando obrigatoriamente as capturas `.png` para o diretório de artefatos ou temporário da conversa e exibindo-as visualmente ao usuário em um artefato visual (página, Markdown com imagens embutidas ou carrossel, conforme a ferramenta em uso)** ao final dos testes.
 - **Limpeza e preservação de contas permanentes** (confirmação de remoção dos dados temporários e integridade das contas protegidas).
 - **Status do APK Release e GitHub Release** (versão `X.Y.Z+N`, tamanho, SHA-256 e URL do release publicado no GitHub).
