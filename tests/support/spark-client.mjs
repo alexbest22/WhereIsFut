@@ -24,6 +24,23 @@ export async function join(db,uid,h) {
  tx.set(ref,member(p,'jogador',h));tx.update(doc(db,'users/'+uid),{groupIds:[...p.groupIds,i.groupId],ultimoGrupo:i.groupId,atualizadoEm:serverTimestamp()});
  tx.update(doc(db,'invites/'+h),{usadoPorUid:uid,usadoEm:serverTimestamp()});return i.groupId;});
 }
+export const codeAlphabet='23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
+export const newCode=()=>Array.from(randomBytes(8),b=>codeAlphabet[b%32]).join('');
+// Sem validade: o código do grupo não tem limite (null); o individual vale para uma entrada.
+export const codeDoc=(uid,g,single=false)=>({tipo:'codigo',groupId:g,criadoPorUid:uid,criadoEm:serverTimestamp(),limiteUsos:single?1:null,usos:0,revogado:false});
+export async function joinCode(db,uid,g,{single=false,code=newCode(),data,state}={}) {
+ const h=hash(code),ref=doc(db,'groups/'+g+'/private/'+(single?'singleState':'codeState'));
+ await runTransaction(db,async tx=>{const old=(await tx.get(ref)).data();if(old)tx.update(doc(db,'invites/'+old.tokenHash),{revogado:true});
+ tx.set(doc(db,'invites/'+h),{...codeDoc(uid,g,single),...data});tx.set(ref,state??{tokenHash:h,codigo:code});});return {code,h};
+}
+// Repete como o app quando a regra nega por disputa do contador `usos`.
+export async function joinWithCode(db,uid,h,{uses=1}={}) {
+ for(let attempt=0;attempt<5;attempt++){let read;try {return await runTransaction(db,async tx=>{const i=(await tx.get(doc(db,'invites/'+h))).data();const p=(await tx.get(doc(db,'users/'+uid))).data();
+ const ref=doc(db,'groups/'+i.groupId+'/members/'+uid),m=await tx.get(ref);if(m.exists()){if(!m.data().ativo)throw Error('inativo');return i.groupId;}
+ read=i.usos;tx.set(ref,member(p,'jogador',h));tx.update(doc(db,'users/'+uid),{groupIds:[...p.groupIds,i.groupId],ultimoGrupo:i.groupId,atualizadoEm:serverTimestamp()});
+ if(uses)tx.update(doc(db,'invites/'+h),{usos:i.usos+uses});return i.groupId;});}
+ catch(e){if(e.code!=='permission-denied'||attempt===4||read===undefined)throw e;if((await getDoc(doc(db,'invites/'+h))).data().usos===read)throw e;}}
+}
 export function matchData(uid,id,total=1,keepers=0) {return {schemaVersion:2,dataHora:Timestamp.fromMillis(Date.now()+86400000),limiteJogadores:total,limiteGoleiros:keepers,status:'aberta',confirmadosLinha:0,confirmadosGoleiros:0,proximaOrdem:1,versaoElenco:0,linha:[],goleiros:[],esperaLinha:[],esperaGoleiros:[],inscricoes:{},ultimaOperacao:null,criadoEm:serverTimestamp(),criadoPorUid:uid,creationOperationId:id,atualizadoEm:serverTimestamp()};}
 export async function match(db,uid,g,total=1,keepers=0,id=op()) {
  const m=hash(uid+g+id).slice(0,32),b=writeBatch(db);b.set(doc(db,'groups/'+g+'/matches/'+m),matchData(uid,id,total,keepers));
