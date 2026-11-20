@@ -1,3 +1,5 @@
+import 'package:flutter/foundation.dart';
+
 final class EmulatorConfig {
   EmulatorConfig({required this.host}) {
     if (!const {'10.0.2.2', '127.0.0.1', 'localhost'}.contains(host)) {
@@ -13,12 +15,14 @@ final class EmulatorConfig {
     }
   }
 
-  factory EmulatorConfig.fromEnvironment() => EmulatorConfig(
-    host: const String.fromEnvironment(
-      'FIREBASE_EMULATOR_HOST',
-      defaultValue: '10.0.2.2',
-    ),
-  );
+  factory EmulatorConfig.fromEnvironment() {
+    const host = String.fromEnvironment('FIREBASE_EMULATOR_HOST');
+    return EmulatorConfig(host: host.isEmpty ? defaultHost(web: kIsWeb) : host);
+  }
+
+  // O AVD acessa o computador por 10.0.2.2; o navegador roda no próprio host.
+  static String defaultHost({required bool web}) =>
+      web ? '127.0.0.1' : '10.0.2.2';
 
   static const projectId = String.fromEnvironment(
     'FIREBASE_EMULATOR_PROJECT_ID',
