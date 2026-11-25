@@ -236,14 +236,14 @@ void main() {
               !controller.syncing,
         );
         await tap(t, 'live-assist-$owner');
-        await waitUntil(
-          t,
-          () => find
-              .textContaining('Gol de ${scorer.name}')
-              .evaluate()
-              .isNotEmpty,
+        // Só a opção da caixa de assistência: o aviso do gol registrado
+        // ("Gol de … · Time A") também pode estar na tela.
+        final goalOption = find.descendant(
+          of: find.byType(SimpleDialog),
+          matching: find.textContaining('Gol de ${scorer.name}'),
         );
-        await t.tap(find.textContaining('Gol de ${scorer.name}'));
+        await waitUntil(t, () => goalOption.evaluate().isNotEmpty);
+        await t.tap(goalOption);
         await settle(t);
         await waitUntil(
           t,
@@ -287,7 +287,7 @@ void main() {
           () => controller.pendingCount > 0 && !controller.syncing,
         );
         expect(controller.score(me.team), 2);
-        await t.pageBack();
+        await t.tap(find.byType(BackButton));
         await settle(t);
         await tap(t, 'match-teams');
         await waitUntil(
