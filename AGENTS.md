@@ -29,6 +29,19 @@ Os subagentes do repositório ficam em `.agents/agents/` e devem ser acionados c
 * **[revisor-ui-ux](.agents/agents/revisor-ui-ux.md)**: acionado em alterações visuais e novas telas. Revisa aderência ao tema escuro e tipografia (`Inter`/`Oswald`), responsividade em `540 × 960` com escala de fonte `1.3` sem `RenderFlex overflowed`, estados de tela (vazio, carregando, erro offline) e pluralização/acentuação em português.
 * **[publicador-commits-release](.agents/agents/publicador-commits-release.md)**: acionado no fechamento de entregas para organizar commits atômicos (exatamente 1 arquivo por commit conforme [padrao_commits_ia.md](docs/padrao_commits_ia.md)) e, somente na integração com a `main`, incrementar a versão em `pubspec.yaml` uma vez, compilar/auditar o APK release assinado e publicar a Release no GitHub.
 
+### Skills de design e animação
+
+As skills de interface e movimento (`animate`, `improve-animations`, `find-animation-opportunities`, `break-ui`, `mobile-native`, `emil-design-eng` e as demais listadas em [skills-lock.json](skills-lock.json)) ficam em `.agents/skills/`. Vêm de [emilkowalski/skills](https://github.com/emilkowalski/skills), no commit registrado no lock, sob licença MIT ([aviso](.agents/skills/LICENSE-emilkowalski-skills.txt)). Foram escritas para web e React; neste projeto, aplique os princípios ao Flutter e ao `web/index.html`.
+
+O Claude Code lê skills de `.claude/skills/`, que fica fora do Git (`.gitignore`) porque só contém atalhos para `.agents/skills/`: com `core.symlinks=false` no Windows, versionar os atalhos gravaria caminhos locais como texto. Depois de clonar, recrie os atalhos como junções, que não exigem modo de desenvolvedor:
+
+```powershell
+New-Item -ItemType Directory -Force .claude\skills | Out-Null
+Get-ChildItem .agents\skills -Directory | ForEach-Object { cmd /c mklink /J ".claude\skills\$($_.Name)" $_.FullName }
+```
+
+Ao atualizar as skills, altere juntos as pastas em `.agents/skills/` e o `skills-lock.json`, e mantenha o aviso de licença.
+
 ## Processo de testagem
 
 O processo estabelecido combina análise estática, testes automatizados, integração Android e conferência visual do aplicativo. **Teste de widget não substitui teste em tela**, e compilar um APK não comprova que o fluxo funciona no Android.
