@@ -9,6 +9,7 @@ import 'package:where_is_fut/features/auth/domain/profile_repository.dart';
 import 'package:where_is_fut/features/auth/presentation/auth_providers.dart';
 import 'package:where_is_fut/features/cards/domain/player_career.dart';
 import 'package:where_is_fut/features/groups/presentation/group_providers.dart';
+import 'package:where_is_fut/features/matches/domain/mvp_vote.dart';
 import 'package:where_is_fut/features/statistics/domain/match_history.dart';
 import 'package:where_is_fut/features/statistics/presentation/statistics_providers.dart';
 import 'package:where_is_fut/features/statistics/presentation/statistics_screen.dart';
@@ -107,6 +108,36 @@ void main() {
     expect(find.byKey(const ValueKey('history-a')), findsOneWidget);
     expect(find.byKey(const ValueKey('history-b')), findsOneWidget);
     expect(find.byKey(const Key('history-load-more')), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('mostrar selo de craque na partida premiada', (tester) async {
+    final other = MatchHistoryEntry(
+      id: 'c',
+      uid: 'u',
+      groupId: 'g',
+      matchId: 'outra',
+      recordedAt: DateTime.utc(2026, 11, 18, 20),
+      before: const PlayerCareer(games: 2, version: 2),
+      after: const PlayerCareer(games: 3, version: 3),
+    );
+    final history = FakeHistory()
+      ..pages[null] = MatchHistoryPage(
+        entries: [entry('a'), other],
+        mvpAwards: {
+          'm': MvpHistoryAward(
+            votes: 3,
+            earnedXp: MvpAward.earnedXp(durationMs: 1200000),
+          ),
+        },
+      );
+    await mount(tester, history);
+    expect(find.byKey(const ValueKey('history-mvp-a')), findsOneWidget);
+    expect(
+      find.text('Craque da partida · 3 votos · +1 XP RIT • +2 XP DRI'),
+      findsOneWidget,
+    );
+    expect(find.byKey(const ValueKey('history-mvp-c')), findsNothing);
     expect(tester.takeException(), isNull);
   });
 
