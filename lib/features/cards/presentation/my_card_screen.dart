@@ -8,6 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/presentation/error_message.dart';
 import '../../../core/presentation/form_page.dart';
+import '../../../core/widgets/player_card_hero.dart';
 import '../../../core/widgets/player_card_widget.dart';
 import '../../auth/presentation/auth_providers.dart';
 import '../../auth/presentation/profile_screen.dart';
@@ -135,14 +136,18 @@ class _MyCardScreenState extends ConsumerState<MyCardScreen> {
                         key: _capture,
                         child: Padding(
                           padding: const EdgeInsets.all(24),
-                          child: PlayerCardWidget(
-                            key: const Key('my-player-card'),
+                          child: PlayerCardHero(
                             uid: person.uid,
-                            name: person.displayName,
-                            position: person.position,
-                            attributes: career?.attributes ?? person.attributes,
-                            photo: avatar.asData?.value,
-                            width: math.min(264, constraints.maxWidth - 48),
+                            child: PlayerCardWidget(
+                              key: const Key('my-player-card'),
+                              uid: person.uid,
+                              name: person.displayName,
+                              position: person.position,
+                              attributes:
+                                  career?.attributes ?? person.attributes,
+                              photo: avatar.asData?.value,
+                              width: math.min(264, constraints.maxWidth - 48),
+                            ),
                           ),
                         ),
                       ),
