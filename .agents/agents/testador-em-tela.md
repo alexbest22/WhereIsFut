@@ -79,7 +79,9 @@ A versão web segue [docs/teste_web.md](../../docs/teste_web.md), que define as 
 
 ## 4. Atualização Obrigatória do APK e Publicação no GitHub Releases
 
-Toda alteração validada deve atualizar também o APK release e disponibilizá-lo para download no GitHub Releases:
+Esta seção vale somente na integração com a `main`, uma vez por integração, conforme a regra "Uma versão por integração" do [AGENTS.md](../../AGENTS.md). Em branch de funcionalidade, termine nas seções 2 e 2.1 sem alterar a versão nem publicar APK, Release ou site.
+
+Na integração, atualize o APK release e disponibilize-o para download no GitHub Releases:
 
 1. **Incremento de versão:** atualize `version: X.Y.Z+N` em `pubspec.yaml` (incrementando a versão semântica e o código de build após `+` para permitir atualização direta no Android mantendo os dados locais).
 2. **Build assinado:** gere o APK release apontando para o Firebase online:
