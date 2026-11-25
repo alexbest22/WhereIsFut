@@ -45,6 +45,31 @@ Placar e contadores mudam junto com o registro da operação. **Desfazer** anula
 
 IDs aleatórios e estáveis identificam as operações. Repetir uma solicitação confirmada retorna seu resultado sem somar novamente. As regras exigem reciprocidade entre partida, jogador e operação; um placar ou contador isolado não pode ser gravado.
 
+## Rodízio "quem ganha fica"
+
+Partidas sorteadas em 3 a 10 equipes iniciam com rodízio, e o critério de empate é escolhido em **Iniciar Fut**. O estado fica em `jogo.rodizio`:
+
+```text
+criterio   saem_ambos | menos_tempo | penaltis
+quadra     [mais antigo, desafiante]        desde   queda em que cada um entrou
+fila       próximos times, em ordem         queda   número da queda atual (até 500)
+placar     placar da queda, paralelo à quadra
+inicioMs   cronômetro no início da queda    base    lances ativos no início da queda
+vitorias / jogos / sofridos   contadores por time (quedas encerradas)
+campeao    definido no encerramento do Fut
+```
+
+- **Lances:** somente jogadores dos dois times em quadra, que não tenham saído. O gol soma no placar da queda (e, para A e B, também no placar A × B legado). Desfazer e dar assistência valem apenas para lances da queda atual (`eventosAtivos` após `base`).
+- **Operação `queda`:** o campo `time` guarda quem fica (`null` quando saem os dois). As regras recalculam o vencedor pelo placar e pelo critério: o vencedor fica (mantém `desde`), o perdedor vai para o fim da fila e entra o primeiro da fila. Quando saem os dois, a fila passa a ser `fila + quadra`. Vitória da queda só por gols ou pênaltis; "fica quem entrou depois" não soma vitória e, na primeira queda, faz saírem os dois.
+- **Encerramento:** `campeao` é o único time com mais quedas vencidas, ou `null`. Na evolução, a vitória vale para o campeão; zero gols sofridos exige queda encerrada (`jogos > 0`) e soma os gols sofridos na queda em andamento.
+- **Substituições (`substituicao`) e saída (`saida`):** alteram somente `time` ou `saiu` do snapshot do jogador, na mesma gravação da operação. Funcionam também sem rodízio. Os números do jogador permanecem e a evolução usa o time final.
+- **Sem conexão:** essas operações entram no mesmo rascunho e na mesma fila idempotente dos lances. O controlador reconstrói o rodízio a partir de todas as operações (servidor, confirmadas e pendentes) e a escalação aplicando as trocas em ordem.
+- **Limite de expressões:** cada requisição das regras avalia no máximo 1.000 expressões. O formato da operação é validado somente na atualização da partida (`operationShape` em `startLive`/`liveStep`), e as gravações vinculadas (jogador e lances) não repetem as verificações de mesário já feitas ali. Os lances são avaliados antes dos demais ramos, por serem os mais frequentes.
+
+Partidas sem `rodizio` (dois times ou APKs anteriores) mantêm o comportamento anterior.
+
+Código: [rodízio](../lib/features/matches/domain/team_rotation.dart), [resultado](../lib/features/matches/domain/match_outcome.dart) e testes de regras em [rotation.test.mjs](../tests/security/rotation.test.mjs).
+
 ## Cronômetro e funcionamento sem conexão
 
 O mesário usa tempo monotônico enquanto a tela está aberta. Atualizações do servidor não reiniciam seu relógio local. Ao reabrir, o tempo é reconstruído por uma âncora UTC, limitada a quatro horas. O servidor limita a duração declarada ao tempo transcorrido desde o início, com pequena tolerância de relógio.
@@ -106,7 +131,9 @@ playerStats/{uid}/results/{proofId}               recibo privado com antes/depoi
  groups/{groupId}/matches/{matchId}               presença, estado, relógio e placar
  groups/{groupId}/matches/{matchId}/lineups/{id}   preparação e publicação do sorteio
  .../lineups/{id}/players/{uid}                   snapshot dos jogadores e contadores
- .../liveOperations/{id}                         histórico de operações
+ .../liveOperations/{id}                         histórico de operações (lances, quedas e substituições)
+ groups/{groupId}/seasons/{n}                     Hall da Fama: temporada encerrada, imutável
+ groups/{groupId}/seasonState/current             número e início da temporada atual
 ```
 
 Atributos do perfil antigo permanecem imutáveis para compatibilidade. A carta atual lê `playerStats`. Perfis antigos sem esse documento começam em 60; o cadastro/edição inicializa sua carreira quando necessário.
@@ -132,4 +159,4 @@ npm run test:backend
 flutter test integration_test/live_match_test.dart -d emulator-5554
 ```
 
-Com a suíte Firebase já aberta, reutilize-a com `node --test --test-concurrency=1 tests/security/spark.test.mjs tests/security/live.test.mjs`.
+Com a suíte Firebase já aberta, reutilize-a com `node --test --test-concurrency=1 tests/security/spark.test.mjs tests/security/live.test.mjs tests/security/rotation.test.mjs`.
