@@ -4,6 +4,9 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../core/presentation/error_message.dart';
 import '../../../core/presentation/form_page.dart';
+import '../../../core/theme/app_colors.dart';
+import '../../../core/widgets/player_card_widget.dart';
+import '../../cards/domain/player_attributes.dart';
 import 'auth_providers.dart';
 
 class AuthScreen extends ConsumerStatefulWidget {
@@ -19,6 +22,10 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
   final _password = TextEditingController();
   final _confirmation = TextEditingController();
   bool _register = false;
+
+  /// Falso nas boas-vindas; verdadeiro depois de escolher criar conta ou
+  /// entrar.
+  bool _showForm = false;
   bool _busy = false;
   bool _obscure = true;
   String? _error;
@@ -127,30 +134,65 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
     });
   }
 
+  void _start({required bool register}) => setState(() {
+    _register = register;
+    _showForm = true;
+    _error = null;
+    _notice = null;
+  });
+
+  void _backToWelcome() {
+    if (_busy) return;
+    setState(() {
+      _showForm = false;
+      _error = null;
+      _notice = null;
+      _password.clear();
+      _confirmation.clear();
+    });
+  }
+
   @override
-  Widget build(BuildContext context) => FormPage(
+  Widget build(BuildContext context) => _showForm
+      // O voltar do aparelho e do navegador retorna às boas-vindas, em vez
+      // de fechar o app.
+      ? PopScope(
+          canPop: false,
+          onPopInvokedWithResult: (didPop, _) {
+            if (!didPop) _backToWelcome();
+          },
+          child: _buildForm(context),
+        )
+      : _Welcome(
+          onRegister: () => _start(register: true),
+          onLogin: () => _start(register: false),
+        );
+
+  Widget _buildForm(BuildContext context) => FormPage(
     title: 'WhereIsFut',
+    leading: IconButton(
+      key: const Key('auth-back'),
+      tooltip: 'Voltar',
+      onPressed: _busy ? null : _backToWelcome,
+      icon: const Icon(Icons.arrow_back),
+    ),
     child: AutofillGroup(
       child: Form(
         key: _form,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Icon(
-              Icons.sports_soccer,
-              size: 64,
-              color: Theme.of(context).colorScheme.primary,
-            ),
-            const SizedBox(height: 24),
             Text(
-              _register ? 'Crie sua conta' : 'Sua turma. Seu futebol.',
-              style: Theme.of(context).textTheme.headlineMedium,
+              _register ? 'Crie sua conta' : 'Entre na sua conta',
+              style: Theme.of(context).textTheme.headlineMedium
+                  ?.copyWith(fontWeight: FontWeight.w800),
             ),
             const SizedBox(height: 8),
             Text(
               _register
                   ? 'Confirme seu e-mail pelo link que enviaremos. Depois, complete seu perfil.'
-                  : 'Entre para organizar suas peladas.',
+                  : 'Use o e-mail e a senha do seu cadastro.',
+              style: const TextStyle(color: AppColors.muted),
             ),
             const SizedBox(height: 28),
             TextFormField(
@@ -166,8 +208,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
               autofillHints: const [AutofillHints.username],
               maxLength: 254,
               autocorrect: false,
-              validator: (value) =>
-                  _emailPattern.hasMatch(value?.trim() ?? '')
+              validator: (value) => _emailPattern.hasMatch(value?.trim() ?? '')
                   ? null
                   : 'Informe um e-mail válido.',
             ),
@@ -279,4 +320,136 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
       ),
     ),
   );
+}
+
+/// Atributos da carta de exemplo das boas-vindas: Overall 95, nível Especial.
+const _sampleOverall = 95;
+const _sampleAttributes = PlayerAttributes(
+  rit: _sampleOverall,
+  fin: _sampleOverall,
+  pas: _sampleOverall,
+  dri: _sampleOverall,
+  def: _sampleOverall,
+  fis: _sampleOverall,
+);
+
+/// Boas-vindas: a pessoa escolhe entre criar uma conta e entrar numa que já
+/// existe, antes de ver qualquer formulário.
+class _Welcome extends StatelessWidget {
+  const _Welcome({required this.onRegister, required this.onLogin});
+  final VoidCallback onRegister, onLogin;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    // A carta de exemplo é uma Especial 95, o topo da evolução, e não a carta
+    // base: mostra até onde a carta de cada um pode chegar.
+    final glow = CardThemeConfig.fromOverall(_sampleOverall).border;
+    return Scaffold(
+      body: SafeArea(
+        child: LayoutBuilder(
+          builder: (context, constraints) => SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(24, 20, 24, 24),
+            child: Center(
+              child: ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxWidth: 420,
+                  minHeight: constraints.maxHeight - 44,
+                ),
+                // A largura é limitada antes de medir a altura. Com altura
+                // definida, os botões ficam no fim da tela quando cabe tudo,
+                // e a tela rola quando não cabe (fonte ampliada).
+                child: IntrinsicHeight(
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      const Text(
+                        'WhereIsFut',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          fontFamily: 'Oswald',
+                          fontSize: 22,
+                          fontWeight: FontWeight.w600,
+                          letterSpacing: .5,
+                        ),
+                      ),
+                      Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 12),
+                        child: Column(
+                          children: [
+                            // Carta ilustrativa no nível Especial.
+                            ExcludeSemantics(
+                              child: DecoratedBox(
+                                decoration: BoxDecoration(
+                                  gradient: RadialGradient(
+                                    colors: [
+                                      glow.withValues(alpha: .3),
+                                      glow.withValues(alpha: .08),
+                                      glow.withValues(alpha: 0),
+                                    ],
+                                    stops: const [0, .45, .72],
+                                  ),
+                                ),
+                                child: Padding(
+                                  padding: const EdgeInsets.all(14),
+                                  child: Transform.rotate(
+                                    angle: -.05,
+                                    child: const PlayerCardWidget(
+                                      uid: 'boas-vindas',
+                                      name: 'Sua carta',
+                                      position: 'ala',
+                                      attributes: _sampleAttributes,
+                                      width: 112,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                            const SizedBox(height: 8),
+                            Text(
+                              'Sua turma. Seu futebol.',
+                              textAlign: TextAlign.center,
+                              style: theme.textTheme.headlineSmall?.copyWith(
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                            const SizedBox(height: 10),
+                            const Text(
+                              'Organize peladas, sorteie times e veja sua carta evoluir a cada jogo.',
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                fontSize: 15,
+                                color: AppColors.muted,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          FilledButton(
+                            key: const Key('auth-start-register'),
+                            onPressed: onRegister,
+                            child: const Text('Criar conta'),
+                          ),
+                          const SizedBox(height: 10),
+                          FilledButton.tonal(
+                            key: const Key('auth-start-login'),
+                            onPressed: onLogin,
+                            child: const Text('Já tenho conta'),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }
