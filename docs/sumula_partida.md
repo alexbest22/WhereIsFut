@@ -61,7 +61,7 @@ campeao    definido no encerramento do Fut
 
 - **Lances:** somente jogadores dos dois times em quadra, que não tenham saído. O gol soma no placar da queda (e, para A e B, também no placar A × B legado). Desfazer e dar assistência valem apenas para lances da queda atual (`eventosAtivos` após `base`).
 - **Operação `queda`:** o campo `time` guarda quem fica (`null` quando saem os dois). As regras recalculam o vencedor pelo placar e pelo critério: o vencedor fica (mantém `desde`), o perdedor vai para o fim da fila e entra o primeiro da fila. Quando saem os dois, a fila passa a ser `fila + quadra`. Vitória da queda só por gols ou pênaltis; "fica quem entrou depois" não soma vitória e, na primeira queda, faz saírem os dois.
-- **Encerramento:** `campeao` é o único time com mais quedas vencidas, ou `null`. Na evolução, a vitória vale para o campeão; zero gols sofridos exige queda encerrada (`jogos > 0`) e soma os gols sofridos na queda em andamento.
+- **Encerramento:** `campeao` é o único time com mais quedas vencidas, ou `null`. Na carreira, a vitória do dia vale para o campeão; no XP, cada queda vencida pelo time conta como vitória (veja [Evolução diferenciada](#evolução-diferenciada)). Zero gols sofridos exige queda encerrada (`jogos > 0`) e soma os gols sofridos na queda em andamento. A queda em andamento no encerramento não entra em quedas jogadas nem vencidas.
 - **Substituições (`substituicao`) e saída (`saida`):** alteram somente `time` ou `saiu` do snapshot do jogador, na mesma gravação da operação. Funcionam também sem rodízio. Os números do jogador permanecem e a evolução usa o time final.
 - **Sem conexão:** essas operações entram no mesmo rascunho e na mesma fila idempotente dos lances. O controlador reconstrói o rodízio a partir de todas as operações (servidor, confirmadas e pendentes) e a escalação aplicando as trocas em ordem.
 - **Limite de expressões:** cada requisição das regras avalia no máximo 1.000 expressões. O formato da operação é validado somente na atualização da partida (`operationShape` em `startLive`/`liveStep`), e as gravações vinculadas (jogador e lances) não repetem as verificações de mesário já feitas ali. Os lances são avaliados antes dos demais ramos, por serem os mais frequentes.
@@ -84,22 +84,26 @@ Código: [controlador](../lib/features/matches/presentation/live_match_controlle
 
 ## Evolução diferenciada
 
-**Todo encerramento contabiliza as estatísticas dos participantes**, independentemente da duração: partidas, gols, assistências, defesas e vitórias. Empates e derrotas não somam vitória. Os totais são aplicados uma única vez por participante/partida; repetir o encerramento ou concluir uma atualização interrompida não duplica os números.
+**Todo encerramento contabiliza as estatísticas dos participantes**, independentemente da duração: partidas, gols, assistências, defesas e vitórias, e, com rodízio, as quedas encerradas jogadas e vencidas pelo time (`quedas` e `quedasVencidas` em `playerStats`). Empates e derrotas não somam vitória. Os totais são aplicados uma única vez por participante/partida; repetir o encerramento ou concluir uma atualização interrompida não duplica os números.
 
-Partidas com **dez minutos ou mais** também concedem XP. A duração mínima afeta somente a evolução dos atributos; partidas menores contam todas as estatísticas sem conceder XP.
+A **partida é o Fut inteiro**, do início ao encerramento da súmula, com todas as quedas do rodízio. Partidas com **dez minutos ou mais** no total também concedem XP; quedas curtas (por exemplo, de 8 minutos) não impedem o XP quando o Fut inteiro passa de dez minutos. A duração mínima afeta somente a evolução dos atributos; partidas menores contam todas as estatísticas sem conceder XP. O XP é calculado uma vez por participante, no encerramento, sobre os totais do Fut.
 
-A tabela concede **XP**, limitado a **4 por atributo por partida**:
+A tabela concede **XP**, limitado a **4 por atributo por partida**. Com rodízio, o teto sobe **1 a cada 2 quedas jogadas pelo time**, até **8**, para quem joga muitas quedas não bater no teto cedo:
 
 | Evento | Linha | Goleiro |
 | --- | --- | --- |
 | Gol | +2 FIN e +1 DRI por gol | +1 FIN por gol |
 | Assistência | +2 PAS | +1 PAS |
 | Duas defesas/desarmes | +1 DEF | +2 DEF e +1 RIT |
-| Vitória | +1 RIT e +1 FIS | +1 DEF e +1 FIS |
+| Vitória (sem rodízio: placar; com rodízio: cada queda vencida) | +1 RIT e +1 FIS | +1 DEF e +1 FIS |
 | Zero gols sofridos | +1 DEF | +3 DEF |
 | Partida concluída | +1 FIS | +1 FIS |
 
-O teto é aplicado **depois de somar** os eventos e bônus. Vitória e partida concluída podem somar 2 FIS. Empate não concede vitória. O bônus de zero gols sofridos considera o placar adversário na súmula final.
+O teto é aplicado **depois de somar** os eventos e bônus. Sem rodízio, vitória e partida concluída somam até 2 FIS; com rodízio, cada queda vencida soma mais 1 FIS, até o teto. Empate não concede vitória. O bônus de zero gols sofridos considera o placar adversário na súmula final.
+
+Exemplo: um ala cujo time venceu 4 de 4 quedas e marcou 4 gols recebe +4 RIT, +6 FIN (8 limitado ao teto 6), +4 DRI, +1 DEF e +5 FIS.
+
+**Compatibilidade:** cartas gravadas antes de `quedas`/`quedasVencidas` contam zero. As regras aceitam recibos no formato anterior (sem esses campos) enquanto APKs antigos circulam; como a fórmula mudou com rodízio, um APK antigo só consegue aplicar resultados de partidas sem rodízio até ser atualizado.
 
 ### Custo dos pontos
 
