@@ -63,6 +63,8 @@ O sorteio em múltiplas equipes (2 a 6 na interface, até 10 no servidor) e a es
 
 **Validação:** 104 testes Flutter (18 novos: domínio do rodízio, controlador offline, tela da súmula, ranking por temporada e Hall da Fama) e 66 testes de regras (7 novos em `tests/security/rotation.test.mjs`) passaram nos emuladores locais. Para caber no limite de 1.000 expressões por requisição das regras, a validação de formato da operação passou a ocorrer somente na atualização da partida, e as gravações vinculadas deixaram de repetir as verificações já feitas por ela.
 
+**Conferência em tela (25/11/2026):** app normal com Firebase local isolado (`demo-whereisfut-rodizio`) e AVD API 30 exclusivo (540 × 960). Foram conferidos sorteio em 3 times com escolha do critério, gols e fim de queda (bloqueio de desfazer da queda anterior), queda empatada sem conexão com sincronização posterior, substituição, saída antecipada, texto ampliado 1.3 sem overflow, encerramento com campeão do dia e XP das cartas, aba de vitórias, encerramento da temporada, Hall da Fama (organizador e jogador) e critério de pênaltis. O logcat não registrou `RenderFlex`, `EXCEPTION` nem `FATAL`. As evidências usam o prefixo `rodizio-local-` em `.dart_tool/verification/`. Na web (fase 1), o roteiro base passou em 40 de 40 passos (`rodizio-web-local-b-`); a recarga sem conexão segue como falha esperada (etapa 6). Nessa execução, o script travou em vez de falhar porque as chamadas ao navegador não têm tempo-limite, e a conta temporária foi removida manualmente. Telas da súmula e da temporada não foram percorridas na web. O teste manual no iPhone não foi feito.
+
 ---
 
 ## 1. Gestão Financeira e Rateio da Quadra
@@ -164,7 +166,7 @@ Cobertura existente: `test/features/live_match_store_test.dart`, `test/features/
 | **2** | Ranking por grupo e gestão de integrantes | Implementado e validado: quadros Top 3 por grupo, pódio de cartas, gestão de papéis/remoção nas Security Rules preservando o proprietário e limpeza de fila (APK 0.1.3+4). |
 | **3** | Convites por código (rateio adiado) | Implementado e validado localmente: código do grupo e convite individual no formato `FUT-XXXX-XXXX`, sem validade, substituíveis e revogáveis, com preenchimento automático. Rateio, Pix e links clicáveis ficam para depois. |
 | **4** | Votação de craque (MVP) | Janela de 2 horas, participantes elegíveis, proibição de voto próprio e recompensa aplicada uma única vez. |
-| **5** | Rodízio e temporadas | Implementado e validado localmente (branch `feat/etapa5-rodizio-temporadas`): fila "quem ganha fica", critérios de empate, campeão do dia, substituições e saída antecipada, fechamento de temporada e Hall da Fama. Pendentes: conferência visual, publicação das regras, APK e site. |
+| **5** | Rodízio e temporadas | Implementado e validado localmente (branch `feat/etapa5-rodizio-temporadas`): fila "quem ganha fica", critérios de empate, campeão do dia, substituições e saída antecipada, fechamento de temporada e Hall da Fama. Conferência visual concluída no Android. Pendentes: integração na main, publicação das regras, APK e site. |
 
 **Offline:** fora deste backlog; manter os cenários da seção 6 na cobertura de testes ao evoluir os módulos.
 
