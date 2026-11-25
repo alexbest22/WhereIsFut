@@ -1,7 +1,7 @@
 [
   {"note": "Conferência do site publicado. Não cria contas: a tentativa de login com senha errada prova que o Firebase online responde."},
   {"goto": "/"},
-  {"waitText": "Entrar", "timeout": 90000},
+  {"waitText": "Já tenho conta", "timeout": 90000}, {"tap": "Já tenho conta", "after": 800},
   {"shot": "01-login"},
   {"tap": "E-mail"}, {"type": "conferencia-web@whereisfut.test"},
   {"tap": "Senha"}, {"type": "SenhaInexistente123", "secret": true},
