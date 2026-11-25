@@ -6,11 +6,19 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:share_plus/share_plus.dart';
 
+import '../../../core/config/distribution_config.dart';
+
 import 'browser_card_exporter_stub.dart'
     if (dart.library.js_interop) 'browser_card_exporter.dart';
 
 const cardFileName = 'minha-carta-whereisfut.png';
 const cardShareTitle = 'Minha carta WhereIsFut';
+
+/// Legenda enviada junto com a imagem (WhatsApp, Instagram etc.), para quem
+/// recebe saber de onde a carta vem e onde montar a sua.
+const cardShareText =
+    'Minha carta no WhereIsFut. Monte a sua e organize sua pelada: '
+    '${DistributionConfig.siteUrl}';
 
 enum CardExportResult {
   /// A folha de compartilhamento foi aberta e concluída.
@@ -53,6 +61,7 @@ final class NativeCardExporter implements CardExporter {
         files: [XFile.fromData(png, mimeType: 'image/png')],
         fileNameOverrides: [cardFileName],
         title: cardShareTitle,
+        text: cardShareText,
         sharePositionOrigin: origin,
       ),
     );
