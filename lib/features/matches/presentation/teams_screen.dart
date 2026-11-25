@@ -3,7 +3,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/presentation/error_message.dart';
 import '../../../core/presentation/form_page.dart';
+import '../../../core/utils/decimal.dart';
 import '../../../core/utils/operation_id.dart';
+import '../../../core/utils/plural.dart';
 import '../domain/live_match_models.dart';
 import '../domain/team_rotation.dart';
 import 'live_providers.dart';
@@ -234,7 +236,7 @@ class _TeamsScreenState extends ConsumerState<TeamsScreen> {
           children: [
             Text('TIME $id', style: Theme.of(context).textTheme.headlineSmall),
             Text(
-              'Força total ${draw.totalStrength(id)} · média ${draw.average(id).toStringAsFixed(1)} · ${players.length} jogadores',
+              'Força total ${draw.totalStrength(id)} · média ${decimal(draw.average(id), 1)} · ${plural(players.length, 'jogador', 'jogadores')}',
             ),
             const SizedBox(height: 8),
             ...players.map(
