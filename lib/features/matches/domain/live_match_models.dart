@@ -1,5 +1,6 @@
 import '../../cards/domain/player_attributes.dart';
 import '../../cards/domain/player_career.dart';
+import 'team_rotation.dart';
 
 const maxMatchMs = 14400000;
 
@@ -11,7 +12,21 @@ enum LiveActionType {
   defesa,
   anular,
   finalizar,
+  queda,
+  substituicao,
+  saida,
 }
+
+/// Tipos exibidos na lista de lances e reaplicados no rascunho local.
+const scoreSheetActions = {
+  LiveActionType.gol,
+  LiveActionType.assistencia,
+  LiveActionType.defesa,
+  LiveActionType.anular,
+  LiveActionType.queda,
+  LiveActionType.substituicao,
+  LiveActionType.saida,
+};
 
 final class TeamPlayer {
   const TeamPlayer({
@@ -25,8 +40,12 @@ final class TeamPlayer {
     this.goals = 0,
     this.assists = 0,
     this.saves = 0,
+    this.left = false,
   });
   final String uid, name, position, team;
+
+  /// Saída antecipada: mantém os números já registrados, sem novos lances.
+  final bool left;
   final PlayerAttributes attributes;
   final int? strengthOverride;
   final int careerVersion, goals, assists, saves;
@@ -44,6 +63,20 @@ final class TeamPlayer {
     goals: goals,
     assists: assists,
     saves: saves,
+    left: left,
+  );
+  TeamPlayer leaving() => TeamPlayer(
+    uid: uid,
+    name: name,
+    position: position,
+    attributes: attributes,
+    strengthOverride: strengthOverride,
+    careerVersion: careerVersion,
+    team: team,
+    goals: goals,
+    assists: assists,
+    saves: saves,
+    left: true,
   );
   TeamPlayer performance({
     int goalDelta = 0,
@@ -60,6 +93,7 @@ final class TeamPlayer {
     goals: goals + goalDelta,
     assists: assists + assistDelta,
     saves: saves + saveDelta,
+    left: left,
   );
   Map<String, dynamic> toMap() => {
     'uid': uid,
@@ -73,6 +107,7 @@ final class TeamPlayer {
     'gols': goals,
     'assistencias': assists,
     'defesas': saves,
+    if (left) 'saiu': true,
   };
   factory TeamPlayer.fromMap(Map<String, dynamic> d) => TeamPlayer(
     uid: d['uid'] as String,
@@ -87,6 +122,7 @@ final class TeamPlayer {
     goals: d['gols'] as int,
     assists: d['assistencias'] as int,
     saves: d['defesas'] as int,
+    left: d['saiu'] as bool? ?? false,
   );
 }
 
@@ -217,6 +253,7 @@ final class LiveMatchState {
     this.eventCount = 0,
     this.applied = const [],
     this.lastOperation,
+    this.rotation,
   });
   final String status;
   final String? drawId, controllerUid, lastOperation;
@@ -224,6 +261,9 @@ final class LiveMatchState {
   final bool running;
   final int elapsedMs, version, scoreA, scoreB, rosterVersion, eventCount;
   final List<String> activeEvents, applied;
+
+  /// Rodízio confirmado no servidor; `null` em partidas de dois times.
+  final TeamRotation? rotation;
   int elapsedAt(DateTime now) =>
       (elapsedMs +
               (running && clockAt != null
@@ -255,10 +295,12 @@ abstract interface class LiveMatchRepository {
     String matchId,
     String drawId,
   );
+  /// Com 3 ou mais equipes, `tieRule` ativa o rodízio "quem ganha fica".
   Future<void> start(
     String groupId,
     String matchId, {
     required String operationId,
+    TieRule? tieRule,
   });
   Future<void> syncClock(
     String groupId,
