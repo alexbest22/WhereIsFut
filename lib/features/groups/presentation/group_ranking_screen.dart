@@ -117,8 +117,8 @@ class _GroupRankingScreenState extends ConsumerState<GroupRankingScreen> {
       count == 1 ? '1 $singular' : '$count $plural';
 
   String _matchesSummary(int count) {
-    if (count == 0) return 'Nenhuma partida finalizada neste grupo.';
-    return '${_plural(count, 'partida finalizada', 'partidas finalizadas')} neste grupo.';
+    if (count == 0) return 'Nenhuma partida finalizada nesta temporada.';
+    return '${_plural(count, 'partida finalizada', 'partidas finalizadas')} nesta temporada.';
   }
 
   Widget _buildTabSelector() => Wrap(
@@ -332,9 +332,9 @@ class _GroupRankingScreenState extends ConsumerState<GroupRankingScreen> {
               RankingTab.scorers => _buildLeaderboardSection(
                 context,
                 title: 'Top 3 Artilheiros',
-                subtitle: 'Maiores marcadores de gols nas partidas finalizadas deste grupo.',
+                subtitle: 'Maiores marcadores de gols nas partidas finalizadas desta temporada.',
                 emptyKey: 'ranking-empty-scorers',
-                emptyMessage: 'Nenhum gol registrado nas partidas finalizadas deste grupo.',
+                emptyMessage: 'Nenhum gol registrado nas partidas finalizadas desta temporada.',
                 itemKeyPrefix: 'ranking-scorers',
                 entries: ranking.topScorers,
                 metricLabel: (entry) =>
@@ -343,9 +343,9 @@ class _GroupRankingScreenState extends ConsumerState<GroupRankingScreen> {
               RankingTab.assists => _buildLeaderboardSection(
                 context,
                 title: 'Top 3 Garçons',
-                subtitle: 'Líderes em assistências nas partidas finalizadas deste grupo.',
+                subtitle: 'Líderes em assistências nas partidas finalizadas desta temporada.',
                 emptyKey: 'ranking-empty-assists',
-                emptyMessage: 'Nenhuma assistência registrada nas partidas finalizadas deste grupo.',
+                emptyMessage: 'Nenhuma assistência registrada nas partidas finalizadas desta temporada.',
                 itemKeyPrefix: 'ranking-assists',
                 entries: ranking.topAssists,
                 metricLabel: (entry) =>
@@ -354,9 +354,9 @@ class _GroupRankingScreenState extends ConsumerState<GroupRankingScreen> {
               RankingTab.keepers => _buildLeaderboardSection(
                 context,
                 title: 'Top 3 Paredões',
-                subtitle: 'Goleiros com mais defesas e jogos sem sofrer gol neste grupo.',
+                subtitle: 'Goleiros com mais defesas e jogos sem sofrer gol nesta temporada.',
                 emptyKey: 'ranking-empty-keepers',
-                emptyMessage: 'Nenhuma defesa ou jogo sem sofrer gol registrado para goleiros deste grupo.',
+                emptyMessage: 'Nenhuma defesa ou jogo sem sofrer gol registrado para goleiros nesta temporada.',
                 itemKeyPrefix: 'ranking-keepers',
                 entries: ranking.topGoalkeepers,
                 metricLabel: (entry) =>
