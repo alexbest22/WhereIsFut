@@ -167,7 +167,14 @@ void main() {
       await auth.signOut();
       await t.pumpAndSettle();
       expect(find.byKey(const Key('my-player-card')), findsNothing);
-      expect(find.byType(AvatarImage), findsNothing);
+      // A carta ilustrativa das boas-vindas não tem foto; nenhuma foto da
+      // conta anterior pode continuar na tela.
+      expect(
+        t
+            .widgetList<AvatarImage>(find.byType(AvatarImage))
+            .where((avatar) => avatar.bytes != null),
+        isEmpty,
+      );
       expect(find.text('Mensagem da conta anterior'), findsNothing);
     },
   );
