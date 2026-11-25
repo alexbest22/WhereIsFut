@@ -247,7 +247,7 @@ void main() {
 
       expect(find.byKey(const Key('ranking-group-name')), findsOneWidget);
       expect(
-        find.text('1 partida finalizada neste grupo.'),
+        find.text('1 partida finalizada nesta temporada.'),
         findsOneWidget,
       );
       expect(find.byKey(const Key('ranking-overall-1')), findsOneWidget);
@@ -372,7 +372,7 @@ void main() {
       groups.rankingError = null;
       await tapKey(tester, 'ranking-retry');
       expect(
-        find.text('Nenhuma partida finalizada neste grupo.'),
+        find.text('Nenhuma partida finalizada nesta temporada.'),
         findsOneWidget,
       );
 
