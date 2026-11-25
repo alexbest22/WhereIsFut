@@ -1,6 +1,6 @@
 import {doc,getDoc,writeBatch,runTransaction,serverTimestamp} from 'firebase/firestore';
 import {op} from './spark-client.mjs';
-export const initial=()=>({xp:{rit:40,fin:40,pas:40,dri:40,def:40,fis:40},partidas:0,gols:0,assistencias:0,defesas:0,vitorias:0,versao:0});
+export const initial=()=>({xp:{rit:40,fin:40,pas:40,dri:40,def:40,fis:40},partidas:0,gols:0,assistencias:0,defesas:0,vitorias:0,quedas:0,quedasVencidas:0,versao:0});
 export const mr=(db,g,m)=>doc(db,'groups/'+g+'/matches/'+m);
 export const dr=(db,g,m,id)=>doc(db,'groups/'+g+'/matches/'+m+'/lineups/'+id);
 export const pr=(db,g,m,id,u)=>doc(db,'groups/'+g+'/matches/'+m+'/lineups/'+id+'/players/'+u);
@@ -8,7 +8,7 @@ export const lr=(db,g,m,id)=>doc(db,'groups/'+g+'/matches/'+m+'/liveOperations/'
 export const sr=(db,u)=>doc(db,'playerStats/'+u);
 export const rr=(db,u,id)=>doc(db,'playerStats/'+u+'/results/'+id);
 export const action=(type,uid,elapsed=0,extra={})=>({id:op(),tipo:type,tempoMs:elapsed,jogadorUid:null,time:null,golId:null,alvoId:null,anulado:false,assistenciaId:null,rodando:null,autorUid:uid,...extra});
-const fields=s=>Object.fromEntries(Object.keys(initial()).map(k=>[k,s[k]]));
+const fields=s=>Object.fromEntries(Object.keys(initial()).map(k=>[k,s[k]??(k.startsWith('quedas')?0:s[k])]));
 const overall=(a,p)=>{const w=p==='pivo'?[20,30,15,25,5,5]:p==='ala'?[25,15,25,25,5,5]:p==='fixo'?[10,5,20,5,35,25]:[10,2,15,3,50,20];return Math.round(['rit','fin','pas','dri','def','fis'].reduce((s,k,i)=>s+a[k]*w[i],0)/100);};
 const value=x=>x<60?50+Math.floor(x/4):x<180?65+Math.floor((x-60)/8):x<340?80+Math.floor((x-180)/16):90+Math.floor((x-340)/32);
 const attributes=c=>Object.fromEntries(Object.entries(c.xp).map(([k,x])=>[k,value(x)]));
@@ -64,9 +64,11 @@ export const cost=v=>v<65?4:v<80?8:v<90?16:32;
 export function evolution(before,p,j){
  const r=j.rodizio,conceded=r?(r.sofridos[p.time]??0)+(r.quadra[0]===p.time?r.placar[1]:r.quadra[1]===p.time?r.placar[0]:0):0;
  const result=structuredClone(before),eligible=j.tempoMs>=600000,k=p.posicao==='goleiro',won=r?r.campeao===p.time:p.time==='A'?j.placarA>j.placarB:(p.time==='B'?j.placarB>j.placarA:false),clean=r?(r.jogos[p.time]??0)>0&&conceded===0:(p.time==='A'?j.placarB:(p.time==='B'?j.placarA:0))===0;
- const xp=eligible?{rit:k?Math.floor(p.defesas/2):(won?1:0),fin:p.gols*(k?1:2),pas:p.assistencias*(k?1:2),dri:k?0:p.gols,def:Math.floor(p.defesas/2)*(k?2:1)+(clean?(k?3:1):0)+(k&&won?1:0),fis:1+(won?1:0)}:{rit:0,fin:0,pas:0,dri:0,def:0,fis:0};
- for(const key of Object.keys(xp)) result.xp[key]=Math.min(628,before.xp[key]+Math.min(4,xp[key]));
- result.partidas++;result.gols+=p.gols;result.assistencias+=p.assistencias;result.defesas+=p.defesas;if(won)result.vitorias++;result.versao++;return result;
+ // Com rodízio cada queda vencida conta como vitória no XP e o teto sobe 1 a cada 2 quedas jogadas, até 8.
+ const played=r?(r.jogos[p.time]??0):0,roundWins=r?(r.vitorias[p.time]??0):0,w=r?roundWins:(won?1:0),cap=r?Math.min(8,4+Math.floor(played/2)):4;
+ const xp=eligible?{rit:k?Math.floor(p.defesas/2):w,fin:p.gols*(k?1:2),pas:p.assistencias*(k?1:2),dri:k?0:p.gols,def:Math.floor(p.defesas/2)*(k?2:1)+(clean?(k?3:1):0)+(k?w:0),fis:1+w}:{rit:0,fin:0,pas:0,dri:0,def:0,fis:0};
+ for(const key of Object.keys(xp)) result.xp[key]=Math.min(628,before.xp[key]+Math.min(cap,xp[key]));
+ result.partidas++;result.gols+=p.gols;result.assistencias+=p.assistencias;result.defesas+=p.defesas;if(won)result.vitorias++;result.quedas+=played;result.quedasVencidas+=roundWins;result.versao++;return result;
 }
 export async function apply(db,actor,g,m,u,mutate){
  const proofId=op();return runTransaction(db,async tx=>{const game=(await tx.get(mr(db,g,m))).data(),oldId=game.jogo.evoluidos[u];if(oldId)return(await tx.get(rr(db,u,oldId))).data();const p=(await tx.get(pr(db,g,m,game.sorteioAtual,u))).data(),before=fields((await tx.get(sr(db,u))).data()??initial()),after=evolution(before,p,game.jogo);const receipt={groupId:g,matchId:m,uid:u,antes:before,depois:after,aplicadaPorUid:actor,criadoEm:serverTimestamp()},stats={...after,ultimaAplicacao:proofId,atualizadoEm:serverTimestamp()},update={jogo:{...game.jogo,evoluidos:{...game.jogo.evoluidos,[u]:proofId},ultimoEvoluido:u},atualizadoEm:serverTimestamp()};if(mutate)mutate(stats,receipt,update);tx.set(sr(db,u),stats);tx.set(rr(db,u,proofId),receipt);tx.update(mr(db,g,m),update);return receipt;});
