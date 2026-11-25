@@ -5,6 +5,7 @@ import '../../../core/presentation/error_message.dart';
 import '../../../core/presentation/form_page.dart';
 import '../../../core/utils/operation_id.dart';
 import '../domain/live_match_models.dart';
+import '../domain/team_rotation.dart';
 import 'live_providers.dart';
 import 'live_match_screen.dart';
 
@@ -55,26 +56,63 @@ class _TeamsScreenState extends ConsumerState<TeamsScreen> {
     }
   }
 
-  Future<void> _start() async {
+  Future<void> _start(TeamDraw draw) async {
+    final rotating = draw.teamIds.length >= 3;
+    var rule = TieRule.saemAmbos;
     final yes = await showDialog<bool>(
       context: context,
       useRootNavigator: false,
-      builder: (c) => AlertDialog(
-        title: const Text('Iniciar Fut?'),
-        content: const Text(
-          'Os times e a lista de presença serão fechados. Você será responsável pelo cronômetro e pelos lances desta súmula.',
+      builder: (c) => StatefulBuilder(
+        builder: (c, set) => AlertDialog(
+          title: const Text('Iniciar Fut?'),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const Text(
+                  'Os times e a lista de presença serão fechados. Você será responsável pelo cronômetro e pelos lances desta súmula.',
+                ),
+                if (rotating) ...[
+                  const SizedBox(height: 16),
+                  Text(
+                    'Rodízio "quem ganha fica"',
+                    style: Theme.of(c).textTheme.titleMedium,
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    'Times A e B começam em quadra; ${draw.teamIds.skip(2).map((t) => 'Time $t').join(', ')} aguarda${draw.teamIds.length > 3 ? 'm' : ''} na fila. Quem vence fica e o perdedor vai para o fim da fila. Em caso de empate:',
+                  ),
+                  for (final option in TieRule.values)
+                    ListTile(
+                      key: Key('tie-rule-${option.id}'),
+                      contentPadding: EdgeInsets.zero,
+                      selected: rule == option,
+                      leading: Icon(
+                        rule == option
+                            ? Icons.radio_button_checked
+                            : Icons.radio_button_off,
+                      ),
+                      title: Text(option.label),
+                      subtitle: Text(option.description),
+                      onTap: () => set(() => rule = option),
+                    ),
+                ],
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(c, false),
+              child: const Text('Voltar'),
+            ),
+            FilledButton(
+              key: const Key('live-start-confirm'),
+              onPressed: () => Navigator.pop(c, true),
+              child: const Text('Iniciar Fut'),
+            ),
+          ],
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(c, false),
-            child: const Text('Voltar'),
-          ),
-          FilledButton(
-            key: const Key('live-start-confirm'),
-            onPressed: () => Navigator.pop(c, true),
-            child: const Text('Iniciar Fut'),
-          ),
-        ],
       ),
     );
     if (yes != true || !mounted) return;
@@ -86,7 +124,12 @@ class _TeamsScreenState extends ConsumerState<TeamsScreen> {
     try {
       await ref
           .read(liveRepositoryProvider(widget.uid))
-          .start(widget.groupId, widget.matchId, operationId: _startOperation!);
+          .start(
+            widget.groupId,
+            widget.matchId,
+            operationId: _startOperation!,
+            tieRule: rotating ? rule : null,
+          );
       if (mounted) {
         await Navigator.of(context).pushReplacement<void, void>(
           MaterialPageRoute(
@@ -388,7 +431,7 @@ class _TeamsScreenState extends ConsumerState<TeamsScreen> {
                               key: const Key('teams-start'),
                               onPressed: _busy || stale || _ratingsChanged
                                   ? null
-                                  : _start,
+                                  : () => _start(draw),
                               icon: const Icon(Icons.play_arrow),
                               label: const Text('Iniciar Fut'),
                             ),
