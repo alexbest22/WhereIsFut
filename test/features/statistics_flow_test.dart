@@ -265,7 +265,7 @@ void main() {
     await tester.pumpAndSettle();
     first.pending!.complete(MatchHistoryPage(entries: [entry('privado')]));
     await tester.pumpAndSettle();
-    expect(find.byKey(const Key('auth-submit')), findsOneWidget);
+    expect(find.byKey(const Key('auth-start-login')), findsOneWidget);
     await auth.signIn(email: 'outro@whereisfut.test', password: 'Teste#2026');
     await tester.pumpAndSettle();
     await tap(tester, 'statistics-open');
