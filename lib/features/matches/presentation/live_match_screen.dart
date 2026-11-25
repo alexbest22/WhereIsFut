@@ -13,6 +13,7 @@ import '../domain/team_rotation.dart';
 import 'live_match_controller.dart';
 import 'live_match_effects.dart';
 import 'live_providers.dart';
+import 'mvp_vote_section.dart';
 
 String matchClockLabel(int ms) {
   final seconds = ms ~/ 1000, minutes = seconds ~/ 60;
@@ -875,7 +876,16 @@ class _LiveMatchScreenState extends ConsumerState<LiveMatchScreen>
                                 const InlineError(
                                   'Limite de quatro horas atingido. Confira e encerre a súmula.',
                                 ),
-                              if (finished) _summary(c),
+                              if (finished) ...[
+                                MvpVoteSection(
+                                  uid: widget.uid,
+                                  groupId: widget.groupId,
+                                  matchId: widget.matchId,
+                                  players: c.players,
+                                ),
+                                const SizedBox(height: 16),
+                                _summary(c),
+                              ],
                               for (final team in _teamOrder(c)) ...[
                                 const SizedBox(height: 16),
                                 Text(
