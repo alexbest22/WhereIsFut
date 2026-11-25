@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:where_is_fut/core/theme/app_theme.dart';
 import 'package:where_is_fut/features/matches/domain/live_match_models.dart';
+import 'package:where_is_fut/features/matches/domain/team_rotation.dart';
 import 'package:where_is_fut/features/matches/presentation/teams_screen.dart';
 import 'package:where_is_fut/features/matches/presentation/live_match_screen.dart';
 import 'package:where_is_fut/features/matches/presentation/live_match_controller.dart';
@@ -258,9 +259,18 @@ void main() {
       );
       expect(find.text('TIME C'), findsOneWidget);
       await tap(t, 'teams-start');
+      expect(find.text('Rodízio "quem ganha fica"'), findsOneWidget);
+      await tap(t, 'tie-rule-penaltis');
       await tap(t, 'live-start-confirm');
       await t.pumpAndSettle();
-      expect(find.byKey(const Key('live-score-C')), findsOneWidget);
+      expect(repo.rotation?.tieRule, TieRule.penaltis);
+      expect(find.text('Próximos: Time C'), findsOneWidget);
+      await t.scrollUntilVisible(
+        find.byKey(const Key('live-team-title-C')),
+        200,
+        scrollable: find.byType(Scrollable).last,
+      );
+      expect(find.text('TIME C · 1º na fila'), findsOneWidget);
       await t.pumpWidget(const SizedBox.shrink());
     },
   );
