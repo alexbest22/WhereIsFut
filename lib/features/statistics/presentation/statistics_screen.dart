@@ -5,7 +5,9 @@ import '../../../core/presentation/error_message.dart';
 import '../../../core/presentation/form_page.dart';
 import '../../auth/presentation/auth_providers.dart';
 import '../../cards/domain/player_career.dart';
+import '../../matches/domain/mvp_vote.dart';
 import '../../matches/presentation/live_match_screen.dart';
+import '../../matches/presentation/mvp_vote_section.dart';
 import '../domain/match_history.dart';
 import 'statistics_providers.dart';
 
@@ -19,6 +21,7 @@ class StatisticsScreen extends ConsumerStatefulWidget {
 
 class _StatisticsScreenState extends ConsumerState<StatisticsScreen> {
   final _entries = <MatchHistoryEntry>[];
+  final _awards = <String, MvpHistoryAward>{};
   String? _nextResultId, _error;
   bool _loading = false, _loaded = false, _retryRefresh = false;
 
@@ -42,7 +45,11 @@ class _StatisticsScreenState extends ConsumerState<StatisticsScreen> {
           .loadPage(afterResultId: refresh ? null : _nextResultId);
       if (!mounted) return;
       setState(() {
-        if (refresh) _entries.clear();
+        if (refresh) {
+          _entries.clear();
+          _awards.clear();
+        }
+        _awards.addAll(page.mvpAwards);
         final known = _entries.map((e) => e.id).toSet();
         _entries.addAll(page.entries.where((e) => known.add(e.id)));
         _nextResultId = page.nextResultId;
@@ -124,7 +131,11 @@ class _StatisticsScreenState extends ConsumerState<StatisticsScreen> {
               ),
             ),
           for (final entry in _entries)
-            _HistoryCard(entry: entry, uid: widget.uid),
+            _HistoryCard(
+              entry: entry,
+              uid: widget.uid,
+              award: _awards[entry.matchId],
+            ),
           if (_error != null) ...[
             InlineError(_error!),
             TextButton(
@@ -194,9 +205,10 @@ class _CareerSummary extends StatelessWidget {
 }
 
 class _HistoryCard extends StatelessWidget {
-  const _HistoryCard({required this.entry, required this.uid});
+  const _HistoryCard({required this.entry, required this.uid, this.award});
   final MatchHistoryEntry entry;
   final String uid;
+  final MvpHistoryAward? award;
 
   @override
   Widget build(BuildContext context) {
@@ -214,6 +226,7 @@ class _HistoryCard extends StatelessWidget {
               entry.won ? 'Vitória' : 'Participação',
               style: Theme.of(context).textTheme.titleMedium,
             ),
+            if (award != null) _MvpBadge(award: award!, id: entry.id),
             Text(
               'Registrado em ${two(date.day)}/${two(date.month)}/${date.year} às ${two(date.hour)}:${two(date.minute)}',
             ),
@@ -254,6 +267,38 @@ class _HistoryCard extends StatelessWidget {
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+class _MvpBadge extends StatelessWidget {
+  const _MvpBadge({required this.award, required this.id});
+  final MvpHistoryAward award;
+  final String id;
+
+  @override
+  Widget build(BuildContext context) {
+    final xp = award.earnedXp.entries
+        .where((e) => e.value > 0)
+        .map((e) => '+${e.value} XP ${e.key.toUpperCase()}')
+        .join(' • ');
+    final bonus = xp.isEmpty ? 'somente o selo' : xp;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 6),
+      child: Row(
+        key: ValueKey('history-mvp-$id'),
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Icon(Icons.emoji_events, color: mvpGold),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              'Craque da partida · ${mvpVotesLabel(award.votes)} · $bonus',
+              style: const TextStyle(color: mvpGold),
+            ),
+          ),
+        ],
       ),
     );
   }
