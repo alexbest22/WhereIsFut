@@ -31,6 +31,7 @@ final class BrowserCardExporter implements CardExporter {
 
   static web.ShareData _data(Uint8List png) => web.ShareData(
     title: cardShareTitle,
+    text: cardShareText,
     files: [
       web.File(
         [png.toJS].toJS,
