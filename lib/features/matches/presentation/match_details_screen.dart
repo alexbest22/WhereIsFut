@@ -269,7 +269,7 @@ class _MatchDetailsScreenState extends ConsumerState<MatchDetailsScreen> {
                     match.status == MatchStatus.aberta
                         ? 'Times e sorteio'
                         : match.status == MatchStatus.finalizada
-                        ? 'Ver súmula e evolução'
+                        ? 'Ver súmula, evolução e craque'
                         : 'Acompanhar partida ao vivo',
                   ),
                 ),
