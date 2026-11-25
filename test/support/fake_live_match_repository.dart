@@ -7,6 +7,8 @@ import 'package:where_is_fut/features/matches/data/live_match_store.dart';
 import 'package:where_is_fut/features/matches/domain/balanced_team_draw.dart';
 import 'package:where_is_fut/features/matches/domain/live_match_models.dart';
 import 'package:where_is_fut/features/matches/domain/match_evolution_engine.dart';
+import 'package:where_is_fut/features/matches/domain/match_outcome.dart';
+import 'package:where_is_fut/features/matches/domain/team_rotation.dart';
 
 class MemoryLiveStore implements LiveMatchStore {
   Map<String, dynamic>? data;
@@ -34,6 +36,7 @@ class FakeLiveMatches implements LiveMatchRepository {
   }
   final DateTime Function() now;
   late LiveMatchState state;
+  TeamRotation? rotation;
   bool delayEventSnapshots = false;
   bool offline = false, loseRecordReply = false, loseFinishReply = false;
   Completer<void>? recordGate;
@@ -106,6 +109,7 @@ class FakeLiveMatches implements LiveMatchRepository {
           .toList(),
       eventCount: journal.length,
       applied: applied ?? state.applied,
+      rotation: rotation,
     );
     _stateChanges.add(state);
     if (!delayEventSnapshots) _eventChanges.add(List.of(journal));
@@ -152,6 +156,7 @@ class FakeLiveMatches implements LiveMatchRepository {
     network();
     if (journal.any((e) => e.id == a.id)) return;
     if (state.status != 'em_andamento') throw StateError('Partida encerrada.');
+    _rotate(a);
     journal.add(a);
     if (a.type == LiveActionType.assistencia) {
       final i = journal.indexWhere((e) => e.id == a.goalId), e = journal[i];
@@ -195,6 +200,52 @@ class FakeLiveMatches implements LiveMatchRepository {
     }
   }
 
+  int get _activeCount => journal
+      .where(
+        (e) =>
+            const {
+              LiveActionType.gol,
+              LiveActionType.assistencia,
+              LiveActionType.defesa,
+            }.contains(e.type) &&
+            !e.cancelled,
+      )
+      .length;
+
+  /// Espelha as transições validadas pelas regras para o rodízio e as trocas.
+  void _rotate(LiveAction a) {
+    final r = rotation;
+    if (a.type == LiveActionType.substituicao || a.type == LiveActionType.saida) {
+      final i = roster.indexWhere((p) => p.uid == a.playerId);
+      if (i < 0 || roster[i].left) throw StateError('Jogador indisponível.');
+      roster[i] = a.type == LiveActionType.saida
+          ? roster[i].leaving()
+          : roster[i].assigned(a.team!);
+      return;
+    }
+    if (r == null) {
+      if (a.type == LiveActionType.queda) throw StateError('Sem rodízio.');
+      return;
+    }
+    if (a.type == LiveActionType.gol) rotation = r.withGoal(a.team!, 1);
+    if (a.type == LiveActionType.anular) {
+      final target = journal.singleWhere((e) => e.id == a.targetId);
+      if (target.type == LiveActionType.gol) {
+        rotation = r.withGoal(target.team!, -1);
+      }
+    }
+    if (a.type == LiveActionType.queda) {
+      if (r.stayingTeam(penaltyWinner: a.team) != a.team) {
+        throw StateError('Placar da queda mudou.');
+      }
+      rotation = r.next(
+        penaltyWinner: a.team,
+        elapsedMs: a.elapsedMs,
+        activeEvents: _activeCount,
+      );
+    }
+  }
+
   @override
   Future<void> finish(
     String g,
@@ -204,6 +255,7 @@ class FakeLiveMatches implements LiveMatchRepository {
   }) async {
     network();
     if (!finishOps.add(operationId)) return;
+    rotation = rotation?.finished();
     update(status: 'finalizada', running: false, elapsedMs: elapsedMs);
     if (loseFinishReply) {
       loseFinishReply = false;
@@ -218,17 +270,20 @@ class FakeLiveMatches implements LiveMatchRepository {
     final p = roster.singleWhere((p) => p.uid == uid),
         e = journal.where((e) => e.playerId == uid && !e.cancelled),
         before = careers[uid] ?? const PlayerCareer(),
-        won = p.team == 'A'
-            ? state.scoreA > state.scoreB
-            : state.scoreB > state.scoreA;
+        outcome = MatchOutcome(
+          scoreA: state.scoreA,
+          scoreB: state.scoreB,
+          rotation: rotation,
+        );
     final after = MatchEvolutionEngine.apply(
       before,
       position: p.position,
       goals: e.where((e) => e.type == LiveActionType.gol).length,
       assists: e.where((e) => e.type == LiveActionType.assistencia).length,
       saves: e.where((e) => e.type == LiveActionType.defesa).length,
-      won: won,
-      conceded: p.team == 'A' ? state.scoreB : state.scoreA,
+      won: outcome.won(p.team),
+      conceded: outcome.conceded(p.team),
+      cleanSheet: outcome.cleanSheet(p.team),
       durationMs: state.elapsedMs,
     );
     final r = EvolutionReceipt(before, after);
@@ -285,7 +340,16 @@ class FakeLiveMatches implements LiveMatchRepository {
   @override
   Future<void> setStrength(String g, String uid, int? strength) async {}
   @override
-  Future<void> start(String g, String m, {required String operationId}) async {
+  Future<void> start(
+    String g,
+    String m, {
+    required String operationId,
+    TieRule? tieRule,
+  }) async {
+    final teams = roster.map((p) => p.team).toSet().length;
+    rotation = tieRule != null && teams >= 3
+        ? TeamRotation.initial(teams, tieRule)
+        : null;
     state = LiveMatchState(
       status: 'em_andamento',
       drawId: 'draw',
