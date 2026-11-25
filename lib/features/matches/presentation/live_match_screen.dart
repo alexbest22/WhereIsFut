@@ -9,12 +9,12 @@ import '../../../core/presentation/error_message.dart';
 import '../../../core/presentation/form_page.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/utils/plural.dart';
-import '../../../core/widgets/player_card_widget.dart';
 import '../../../core/widgets/tabular_digits.dart';
 import '../../cards/domain/player_attributes.dart';
 import '../../cards/domain/player_career.dart';
 import '../domain/live_match_models.dart';
 import '../domain/team_rotation.dart';
+import 'card_evolution_screen.dart';
 import 'live_match_controller.dart';
 import 'live_match_effects.dart';
 import 'live_providers.dart';
@@ -371,31 +371,20 @@ class _LiveMatchScreenState extends ConsumerState<LiveMatchScreen>
     }).toList();
     if (wasLive && upgraded.isNotEmpty && c.error == null) {
       unawaited(HapticFeedback.mediumImpact());
-      await showDialog<void>(
-        context: context,
-        useRootNavigator: false,
-        builder: (ctx) => AlertDialog(
-          title: const Text('As cartas evoluíram!'),
-          content: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                for (final p in upgraded)
-                  CardEvolutionRow(
-                    player: p,
-                    before: c.results[p.uid]!.before.attributes,
-                    after: c.results[p.uid]!.after.attributes,
-                  ),
-              ],
-            ),
+      // Tela cheia no navegador da súmula: o momento raro da partida.
+      await Navigator.of(context).push<void>(
+        MaterialPageRoute(
+          fullscreenDialog: true,
+          builder: (_) => CardEvolutionScreen(
+            entries: [
+              for (final p in upgraded)
+                CardEvolution(
+                  player: p,
+                  before: c.results[p.uid]!.before,
+                  after: c.results[p.uid]!.after,
+                ),
+            ],
           ),
-          actions: [
-            FilledButton(
-              onPressed: () => Navigator.pop(ctx),
-              child: const Text('Ver resumo'),
-            ),
-          ],
         ),
       );
     }
@@ -1134,79 +1123,4 @@ class _AnimatedScore extends StatelessWidget {
       child: Text('$value', key: textKey, style: style),
     ),
   );
-}
-
-/// Uma carta no diálogo "As cartas evoluíram!": a carta nova, o Overall
-/// contando do valor antigo até o novo e o destaque quando muda de nível.
-/// É um momento raro e de comemoração; com animações desativadas, o valor
-/// final aparece direto.
-class CardEvolutionRow extends StatelessWidget {
-  const CardEvolutionRow({
-    super.key,
-    required this.player,
-    required this.before,
-    required this.after,
-  });
-  final TeamPlayer player;
-  final PlayerAttributes before, after;
-  @override
-  Widget build(BuildContext context) {
-    final position = player.position;
-    final from = before.overall(position), to = after.overall(position);
-    final tier = after.tier(position);
-    final tierUp = before.tier(position) != tier;
-    final theme = Theme.of(context);
-    return Padding(
-      key: Key('live-evolution-${player.uid}'),
-      padding: const EdgeInsets.symmetric(vertical: 8),
-      child: Row(
-        children: [
-          PlayerCardWidget(
-            uid: player.uid,
-            name: player.name,
-            position: position,
-            attributes: after,
-            width: 64,
-          ),
-          const SizedBox(width: 16),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(player.name, style: theme.textTheme.titleMedium),
-                Semantics(
-                  label: 'Overall de $from para $to',
-                  excludeSemantics: true,
-                  child: TweenAnimationBuilder<double>(
-                    tween: Tween(begin: from.toDouble(), end: to.toDouble()),
-                    duration: MediaQuery.disableAnimationsOf(context)
-                        ? Duration.zero
-                        : const Duration(milliseconds: 700),
-                    curve: Curves.easeOutCubic,
-                    builder: (_, value, _) => Text(
-                      'OVR $from → ${value.round()}',
-                      style: const TextStyle(
-                        fontFamily: 'Oswald',
-                        fontSize: 22,
-                        color: AppColors.primary,
-                      ),
-                    ),
-                  ),
-                ),
-                Text(
-                  tierUp ? 'Subiu para ${tierLabel(tier)}!' : tierLabel(tier),
-                  style: tierUp
-                      ? theme.textTheme.bodyMedium?.copyWith(
-                          color: AppColors.primary,
-                          fontWeight: FontWeight.w700,
-                        )
-                      : null,
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
 }
