@@ -33,7 +33,9 @@ Você é o agente responsável por garantir que o versionamento Git e a publica�
 
 ## 2. Protocolo de Atualização do APK e Publicação no GitHub Releases
 
-A cada entrega concluída e integrada:
+Somente na integração com a `main`, uma vez por integração, conforme a regra "Uma versão por integração" do [AGENTS.md](../../AGENTS.md). Em branch de funcionalidade, limite-se aos commits atômicos (seção 1): não altere a versão nem publique APK, Release ou site.
+
+Na integração:
 
 1. **Incremento de versão (`pubspec.yaml`):**
    - Atualize `version: X.Y.Z+N` incrementando a versão semântica e o código de build após `+` (ex.: `0.1.3+4` → `0.1.4+5`) para que o Android aceite a atualização direta mantendo a mesma assinatura e os dados locais.
