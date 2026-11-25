@@ -1,4 +1,6 @@
 import '../../cards/domain/player_attributes.dart';
+import '../../matches/domain/match_outcome.dart';
+import '../../matches/domain/team_rotation.dart';
 import 'group_repository.dart';
 
 final class GroupMatchPlayerRecord {
@@ -56,12 +58,19 @@ final class GroupMatchRecord {
     required this.scoreA,
     required this.scoreB,
     required this.players,
+    this.rotation,
   });
 
   final String matchId;
   final int scoreA;
   final int scoreB;
   final List<GroupMatchPlayerRecord> players;
+
+  /// Rodízio "quem ganha fica": vence o campeão do dia.
+  final TeamRotation? rotation;
+
+  MatchOutcome get outcome =>
+      MatchOutcome(scoreA: scoreA, scoreB: scoreB, rotation: rotation);
 }
 
 final class GroupMemberPerformance {
@@ -101,6 +110,9 @@ final class GroupRanking {
     required this.topScorers,
     required this.topAssists,
     required this.topGoalkeepers,
+    this.topWinners = const [],
+    this.seasonNumber = 1,
+    this.seasonStart,
   });
 
   static const int podiumLimit = 3;
@@ -109,6 +121,8 @@ final class GroupRanking {
     required List<GroupMember> members,
     required Map<String, PlayerAttributes> attributesByUid,
     required List<GroupMatchRecord> matches,
+    int seasonNumber = 1,
+    DateTime? seasonStart,
   }) {
     final activeByUid = <String, GroupMember>{
       for (final member in members) member.uid: member,
@@ -137,12 +151,8 @@ final class GroupRanking {
           throw const FormatException('Jogador duplicado na mesma partida.');
         }
         if (!activeByUid.containsKey(player.uid)) continue;
-        final won = player.team == 'A'
-            ? match.scoreA > match.scoreB
-            : (player.team == 'B' ? match.scoreB > match.scoreA : false);
-        final conceded = player.team == 'A'
-            ? match.scoreB
-            : (player.team == 'B' ? match.scoreA : 0);
+        final outcome = match.outcome;
+        final won = outcome.won(player.team);
         matchCounts[player.uid] = (matchCounts[player.uid] ?? 0) + 1;
         if (won) {
           winCounts[player.uid] = (winCounts[player.uid] ?? 0) + 1;
@@ -151,7 +161,7 @@ final class GroupRanking {
         assistCounts[player.uid] =
             (assistCounts[player.uid] ?? 0) + player.assists;
         saveCounts[player.uid] = (saveCounts[player.uid] ?? 0) + player.saves;
-        if (conceded == 0) {
+        if (outcome.cleanSheet(player.team)) {
           cleanSheetCounts[player.uid] =
               (cleanSheetCounts[player.uid] ?? 0) + 1;
         }
@@ -239,8 +249,22 @@ final class GroupRanking {
         return tieBreak(a, b);
       });
 
+    final topWinners = performances.where((p) => p.wins > 0).toList()
+      ..sort((a, b) {
+        final byWins = b.wins.compareTo(a.wins);
+        if (byWins != 0) return byWins;
+        final byMatches = a.matches.compareTo(b.matches);
+        if (byMatches != 0) return byMatches;
+        final byGoals = b.goals.compareTo(a.goals);
+        if (byGoals != 0) return byGoals;
+        return tieBreak(a, b);
+      });
+
     return GroupRanking(
       completedMatches: validMatches,
+      seasonNumber: seasonNumber,
+      seasonStart: seasonStart,
+      topWinners: topWinners.take(podiumLimit).toList(growable: false),
       topOverall: topOverall.take(podiumLimit).toList(growable: false),
       topScorers: topScorers.take(podiumLimit).toList(growable: false),
       topAssists: topAssists.take(podiumLimit).toList(growable: false),
@@ -253,4 +277,9 @@ final class GroupRanking {
   final List<GroupMemberPerformance> topScorers;
   final List<GroupMemberPerformance> topAssists;
   final List<GroupMemberPerformance> topGoalkeepers;
+  final List<GroupMemberPerformance> topWinners;
+
+  /// Temporada em andamento: somente partidas encerradas desde `seasonStart`.
+  final int seasonNumber;
+  final DateTime? seasonStart;
 }
