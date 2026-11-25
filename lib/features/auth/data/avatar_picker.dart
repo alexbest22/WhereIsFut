@@ -4,6 +4,7 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart' show BuildContext;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:image_cropper/image_cropper.dart';
@@ -14,11 +15,17 @@ import '../../../core/config/cloud_config.dart';
 import '../../../core/config/emulator_config.dart';
 import '../../../core/theme/app_colors.dart';
 import '../domain/avatar.dart';
+import '../presentation/avatar_crop_screen.dart';
 
 enum AvatarSource { camera, gallery }
 
 abstract interface class AvatarPicker {
-  Future<Uint8List?> pick(String uid, AvatarSource source);
+  /// [context] abre o recorte em Flutter na web, onde não há editor nativo.
+  Future<Uint8List?> pick(
+    BuildContext context,
+    String uid,
+    AvatarSource source,
+  );
   Future<Uint8List?> recover(String uid);
 }
 
@@ -44,7 +51,11 @@ final class NativeAvatarPicker implements AvatarPicker {
   }
 
   @override
-  Future<Uint8List?> pick(String uid, AvatarSource source) async {
+  Future<Uint8List?> pick(
+    BuildContext context,
+    String uid,
+    AvatarSource source,
+  ) async {
     if (_recoverable) {
       await (await _pending()).writeAsString(
         jsonEncode({'uid': uid, 'project': _project}),
@@ -60,6 +71,12 @@ final class NativeAvatarPicker implements AvatarPicker {
         requestFullMetadata: false,
       );
       if (image == null) return null;
+      if (kIsWeb) {
+        final bytes = await image.readAsBytes();
+        if (!context.mounted) return null;
+        final png = await AvatarCropScreen.open(context, bytes);
+        return png == null ? null : await normalize(png);
+      }
       return await _crop(image.path);
     } finally {
       await _clear();
