@@ -5,6 +5,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/config/cloud_config.dart';
 import '../../../core/config/emulator_config.dart';
 import '../../../core/firebase/firebase_providers.dart';
+import '../data/browser_live_match_store_stub.dart'
+    if (dart.library.js_interop) '../data/browser_live_match_store.dart';
 import '../data/firebase_live_match_repository.dart';
 import '../data/live_match_store.dart';
 import '../domain/live_match_models.dart';
@@ -31,7 +33,11 @@ final liveStoreProvider = Provider.autoDispose
       final project = CloudConfig.enabled
           ? CloudConfig.projectId
           : EmulatorConfig.projectId;
-      return FileLiveMatchStore('$project|${key.$1}|${key.$2}|${key.$3}');
+      final identity = '$project|${key.$1}|${key.$2}|${key.$3}';
+      final store =
+          browserLiveMatchStore(identity) ?? FileLiveMatchStore(identity);
+      if (store is ClosableLiveMatchStore) ref.onDispose(store.close);
+      return store;
     });
 final liveControllerProvider = Provider.autoDispose
     .family<LiveMatchController, LiveMatchKey>((ref, key) {
