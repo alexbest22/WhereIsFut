@@ -196,6 +196,32 @@ SHA-256 do arquivo:
 CD0E8E0CF804C60998E7AC6431B772251ACA960FFA84D6C64EEC30C6AD5FFCA1
 ```
 
+O APK **0.2.0+11**, gerado em **25/11/2026**, integra as branches de acabamento e de estilo novo da interface (commit `9348821`), com **61.300.685 bytes**:
+
+* **Visual novo:** boas-vindas com **Criar conta** e **Já tenho conta**, tela inicial com a carta no topo (anel de Overall e atributos), cards de grupo com capa de campo, **Minha carta** redesenhada e a evolução das cartas em tela cheia.
+* **Compartilhamento:** arte de stories (1080 × 1920) com marca, nível, carta, números e o endereço do site, e legenda com o link.
+* **Súmula:** aviso com **Desfazer** e vibração ao registrar lances, placar animado, relógio estável e retorno ao resumo ao encerrar.
+* **Rodízio:** cada queda vencida conta como vitória no XP e o teto por atributo sobe 1 a cada 2 quedas jogadas, até 8. A carreira registra quedas jogadas e vencidas.
+* **Correções:** textos do Material em português, plurais, decimal com vírgula e carregamento do site sem tela branca.
+
+As regras do Firestore foram publicadas em `where-is-fut` antes da release. Elas aceitam o recibo no formato anterior para APKs antigos em partidas sem rodízio; com rodízio, a atualização é necessária.
+
+O APK passou na auditoria do script de publicação:
+
+* assinatura RSA 4096/v2 com o mesmo certificado;
+* alinhamento de 16 KiB;
+* pacote `com.whereisfut.where_is_fut` e target 36;
+* arquiteturas ARM/ARM64/x86_64;
+* ausência de `debuggable` e de segredos.
+
+Foi instalado como atualização direta da 0.1.8+9 no AVD exclusivo `WhereIsFut_Release_API_30`. Abriu nas boas-vindas conectado ao Firebase online, recusou o login de uma conta inexistente com a mensagem de credenciais e não registrou exceções no logcat. No código integrado, a análise estática, 152 testes Flutter e 75 testes de regras passaram; as integrações Android e a conferência em tela no Android e na web foram feitas com Firebase local na branch, com o mesmo código.
+
+SHA-256 do arquivo:
+
+```text
+FA55558294E5984765A09EDF83AC84F5DC6C3725BF3B7C33367981E2AF53623C
+```
+
 ## Publicar no GitHub Releases
 
 Cada nova alteração validada deve atualizar a versão em `pubspec.yaml`, recompilar o APK release assinado e publicar (ou atualizar) uma release em `https://github.com/alexbest22/WhereIsFut/releases` para download direto do aplicativo, descrevendo em português tudo o que foi adicionado naquela versão:
