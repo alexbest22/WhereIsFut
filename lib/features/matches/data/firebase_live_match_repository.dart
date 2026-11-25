@@ -121,7 +121,8 @@ final class FirebaseLiveMatchRepository implements LiveMatchRepository {
       rosterVersion: d['versaoElenco'] as int,
       players: players,
       published: d['publicado'] as bool,
-      teamCount: d['quantidadeEquipes'] as int? ??
+      teamCount:
+          d['quantidadeEquipes'] as int? ??
           (distinctTeams >= 2 ? distinctTeams : 2),
       playersPerTeam: d['jogadoresPorTime'] as int?,
     );
@@ -209,10 +210,12 @@ final class FirebaseLiveMatchRepository implements LiveMatchRepository {
       2166136261,
       (v, c) => ((v ^ c) * 16777619) & 0x7fffffff,
     );
-    final assigned = await compute(
-      _balance,
-      (sources, seed, effectiveTeams, playersPerTeam),
-    );
+    final assigned = await compute(_balance, (
+      sources,
+      seed,
+      effectiveTeams,
+      playersPerTeam,
+    ));
     await _db.runTransaction((tx) async {
       final old = await tx.get(dr), match = await tx.get(mr);
       if (old.exists) {
@@ -299,14 +302,13 @@ final class FirebaseLiveMatchRepository implements LiveMatchRepository {
     return _loadDraw(g, m, operationId);
   }
 
-  static List<TeamPlayer> _balance(
-    (List<TeamPlayer>, int, int, int?) args,
-  ) => BalancedTeamDraw.split(
-    args.$1,
-    seed: args.$2,
-    teamCount: args.$3,
-    playersPerTeam: args.$4,
-  );
+  static List<TeamPlayer> _balance((List<TeamPlayer>, int, int, int?) args) =>
+      BalancedTeamDraw.split(
+        args.$1,
+        seed: args.$2,
+        teamCount: args.$3,
+        playersPerTeam: args.$4,
+      );
   @override
   Future<void> start(
     String g,
@@ -710,6 +712,8 @@ final class FirebaseLiveMatchRepository implements LiveMatchRepository {
             won: outcome.won(team),
             conceded: outcome.conceded(team),
             cleanSheet: outcome.cleanSheet(team),
+            roundsPlayed: outcome.roundsPlayed(team),
+            roundsWon: outcome.roundsWon(team),
             durationMs: j['tempoMs'] as int,
           );
           tx.set(sr, {
