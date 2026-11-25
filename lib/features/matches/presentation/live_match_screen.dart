@@ -1,11 +1,16 @@
 import 'dart:async';
+import 'dart:math' as math;
 
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/presentation/error_message.dart';
 import '../../../core/presentation/form_page.dart';
 import '../../../core/theme/app_colors.dart';
+import '../../../core/utils/plural.dart';
+import '../../../core/widgets/player_card_widget.dart';
+import '../../../core/widgets/tabular_digits.dart';
 import '../../cards/domain/player_attributes.dart';
 import '../../cards/domain/player_career.dart';
 import '../domain/live_match_models.dart';
@@ -28,8 +33,19 @@ String _teams(Iterable<String> ids) {
   return '${names.sublist(0, names.length - 1).join(', ')} e ${names.last}';
 }
 
-String _count(int n, String singular, String plural) =>
-    n == 1 ? '1 $singular' : '$n $plural';
+/// Nome do lance como aparece na súmula ("Assistência", não "assistencia").
+String liveActionLabel(LiveActionType type) => switch (type) {
+  LiveActionType.gol => 'Gol',
+  LiveActionType.assistencia => 'Assistência',
+  LiveActionType.defesa => 'Defesa',
+  LiveActionType.anular => 'Lance desfeito',
+  LiveActionType.queda => 'Fim de queda',
+  LiveActionType.substituicao => 'Substituição',
+  LiveActionType.saida => 'Saída antecipada',
+  LiveActionType.iniciar => 'Início',
+  LiveActionType.relogio => 'Cronômetro',
+  LiveActionType.finalizar => 'Encerramento',
+};
 
 /// Explica o que acontece ao encerrar a queda atual.
 String roundConsequence(TeamRotation r, {String? penaltyWinner}) {
@@ -118,6 +134,50 @@ class _LiveMatchScreenState extends ConsumerState<LiveMatchScreen>
     }
   }
 
+  /// Registra um lance e confirma na hora: vibração curta e aviso com
+  /// "Desfazer". Na quadra, a lista de lances fica fora da tela e sem esse
+  /// retorno não dá para saber se o toque contou.
+  Future<void> _record(
+    LiveMatchController c,
+    LiveActionType type,
+    TeamPlayer p, {
+    String? goalId,
+  }) async {
+    final before = c.activeEvents.length;
+    await _act(() => c.add(type, p, goalId: goalId));
+    if (!mounted) return;
+    final active = c.activeEvents;
+    // Falha (já avisada por _act) ou toque ignorado: nada a confirmar.
+    if (active.length <= before) return;
+    final id = active.last.id;
+    unawaited(HapticFeedback.lightImpact());
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          key: const Key('live-recorded'),
+          duration: const Duration(seconds: 3),
+          // Com ação, o SnackBar ficaria parado por padrão; na quadra ele
+          // cobriria a lista. O botão Desfazer da tela continua disponível.
+          persist: false,
+          content: Text(
+            '${liveActionLabel(type)} de ${p.name} · Time ${p.team}',
+          ),
+          action: SnackBarAction(
+            label: 'Desfazer',
+            onPressed: () {
+              // Só desfaz se este ainda for o último lance; o botão
+              // "Desfazer" da tela pode já ter anulado outro.
+              final last = c.activeEvents.lastOrNull;
+              if (mounted && c.canUndo && last?.id == id) {
+                unawaited(_act(c.undo));
+              }
+            },
+          ),
+        ),
+      );
+  }
+
   Future<void> _assist(LiveMatchController c, TeamPlayer p) async {
     final goals = c.availableGoals(p);
     if (goals.isEmpty) {
@@ -149,7 +209,7 @@ class _LiveMatchScreenState extends ConsumerState<LiveMatchScreen>
       ),
     );
     if (id != null && mounted) {
-      await _act(() => c.add(LiveActionType.assistencia, p, goalId: id));
+      await _record(c, LiveActionType.assistencia, p, goalId: id);
     }
   }
 
@@ -262,7 +322,7 @@ class _LiveMatchScreenState extends ConsumerState<LiveMatchScreen>
     final pending = r.score[0] + r.score[1] > 0
         ? ' A queda em andamento (${r.score[0]} × ${r.score[1]}) não entra na contagem de vitórias; encerre-a antes se ela valeu.'
         : '';
-    return '${leader == null ? 'Sem campeão do dia: não há time com mais quedas vencidas que os demais.' : 'Campeão do dia: Time $leader, com ${_count(r.wins[leader]!, 'queda vencida', 'quedas vencidas')}.'}$pending';
+    return '${leader == null ? 'Sem campeão do dia: não há time com mais quedas vencidas que os demais.' : 'Campeão do dia: Time $leader, com ${plural(r.wins[leader]!, 'queda vencida', 'quedas vencidas')}.'}$pending';
   }
 
   Future<void> _finish(LiveMatchController c) async {
@@ -294,6 +354,8 @@ class _LiveMatchScreenState extends ConsumerState<LiveMatchScreen>
       );
       if (yes != true || !mounted) return;
     }
+    // O aviso do último lance não deve continuar sobre o resumo.
+    ScaffoldMessenger.of(context).hideCurrentSnackBar();
     await c.finish();
     if (!mounted) return;
     if (wasLive && c.state?.status == 'finalizada') {
@@ -308,6 +370,7 @@ class _LiveMatchScreenState extends ConsumerState<LiveMatchScreen>
               r.before.attributes.overall(p.position);
     }).toList();
     if (wasLive && upgraded.isNotEmpty && c.error == null) {
+      unawaited(HapticFeedback.mediumImpact());
       await showDialog<void>(
         context: context,
         useRootNavigator: false,
@@ -316,16 +379,15 @@ class _LiveMatchScreenState extends ConsumerState<LiveMatchScreen>
           content: SingleChildScrollView(
             child: Column(
               mainAxisSize: MainAxisSize.min,
-              children: upgraded.map((p) {
-                final r = c.results[p.uid]!;
-                final after = r.after.attributes;
-                return ListTile(
-                  title: Text(p.name),
-                  subtitle: Text(
-                    'OVR ${r.before.attributes.overall(p.position)} → ${after.overall(p.position)} · ${tierLabel(after.tier(p.position))}',
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                for (final p in upgraded)
+                  CardEvolutionRow(
+                    player: p,
+                    before: c.results[p.uid]!.before.attributes,
+                    after: c.results[p.uid]!.after.attributes,
                   ),
-                );
-              }).toList(),
+              ],
             ),
           ),
           actions: [
@@ -377,9 +439,9 @@ class _LiveMatchScreenState extends ConsumerState<LiveMatchScreen>
       child: Column(
         children: [
           Text('TIME ${r.court[i]}', textAlign: TextAlign.center),
-          Text(
-            '${r.score[i]}',
-            key: Key('live-round-score-$i'),
+          _AnimatedScore(
+            r.score[i],
+            textKey: Key('live-round-score-$i'),
             style: TextStyle(fontFamily: 'Oswald', fontSize: 40, color: color),
           ),
         ],
@@ -401,11 +463,12 @@ class _LiveMatchScreenState extends ConsumerState<LiveMatchScreen>
           children: [
             Text(
               finished
-                  ? 'Rodízio encerrado após ${_count(r.round - 1, 'queda', 'quedas')} completa${r.round - 1 == 1 ? '' : 's'}'
+                  ? 'Rodízio encerrado após ${plural(r.round - 1, 'queda completa', 'quedas completas')}'
                   : '${r.round}ª QUEDA · ${matchClockLabel((c.clock.elapsedMs - r.roundStartMs).clamp(0, maxMatchMs))}',
               key: const Key('live-round-title'),
               textAlign: TextAlign.center,
-              style: Theme.of(context).textTheme.titleMedium,
+              style: Theme.of(context).textTheme.titleMedium
+                  ?.copyWith(fontFeatures: _tabular),
             ),
             if (!finished)
               Row(
@@ -444,7 +507,8 @@ class _LiveMatchScreenState extends ConsumerState<LiveMatchScreen>
               'Total ${matchClockLabel(c.clock.elapsedMs)}$running · empate: ${r.tieRule.label.toLowerCase()}',
               key: const Key('live-clock'),
               textAlign: TextAlign.center,
-              style: Theme.of(context).textTheme.bodySmall,
+              style: Theme.of(context).textTheme.bodySmall
+                  ?.copyWith(fontFeatures: _tabular),
             ),
             if (finished) _status(c),
           ],
@@ -467,9 +531,9 @@ class _LiveMatchScreenState extends ConsumerState<LiveMatchScreen>
                 Column(
                   children: [
                     const Text('TIME A'),
-                    Text(
-                      '${c.score('A')}',
-                      key: const Key('live-score-a'),
+                    _AnimatedScore(
+                      c.score('A'),
+                      textKey: const Key('live-score-a'),
                       style: const TextStyle(
                         fontFamily: 'Oswald',
                         fontSize: 48,
@@ -482,9 +546,9 @@ class _LiveMatchScreenState extends ConsumerState<LiveMatchScreen>
                 Column(
                   children: [
                     const Text('TIME B'),
-                    Text(
-                      '${c.score('B')}',
-                      key: const Key('live-score-b'),
+                    _AnimatedScore(
+                      c.score('B'),
+                      textKey: const Key('live-score-b'),
                       style: const TextStyle(
                         fontFamily: 'Oswald',
                         fontSize: 48,
@@ -512,17 +576,20 @@ class _LiveMatchScreenState extends ConsumerState<LiveMatchScreen>
                 ],
               ),
             ],
-            Text(
-              matchClockLabel(c.clock.elapsedMs),
-              key: const Key('live-clock'),
-              style: const TextStyle(fontFamily: 'Oswald', fontSize: 32),
-            ),
-            Text(
-              c.state?.status == 'finalizada'
-                  ? 'Partida encerrada'
-                  : c.clock.running
-                  ? 'Bola rolando'
-                  : 'Cronômetro pausado',
+            // Relógio e situação numa linha só, para sobrar espaço para a
+            // lista de jogadores em 540 × 960 com fonte 1,3.
+            Wrap(
+              alignment: WrapAlignment.center,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 10,
+              children: [
+                TabularDigits(
+                  matchClockLabel(c.clock.elapsedMs),
+                  key: const Key('live-clock'),
+                  style: const TextStyle(fontFamily: 'Oswald', fontSize: 28),
+                ),
+                _status(c),
+              ],
             ),
           ],
         ),
@@ -553,7 +620,7 @@ class _LiveMatchScreenState extends ConsumerState<LiveMatchScreen>
                         style: Theme.of(context).textTheme.titleMedium,
                       ),
                       Text(
-                        '${cardPosition(p.position)} · ${_count(p.goals, 'gol', 'gols')} · ${_count(p.assists, 'assistência', 'assistências')} · ${_count(p.saves, 'defesa', 'defesas')}',
+                        '${cardPosition(p.position)} · ${plural(p.goals, 'gol', 'gols')} · ${plural(p.assists, 'assistência', 'assistências')} · ${plural(p.saves, 'defesa', 'defesas')}',
                       ),
                       if (p.left)
                         Text(
@@ -597,7 +664,7 @@ class _LiveMatchScreenState extends ConsumerState<LiveMatchScreen>
                         minimumSize: const Size(0, 48),
                       ),
                       onPressed: enabled
-                          ? () => _act(() => c.add(LiveActionType.gol, p))
+                          ? () => _record(c, LiveActionType.gol, p)
                           : null,
                       icon: const Icon(Icons.sports_soccer, size: 16),
                       label: const _ActionLabel('+Gol'),
@@ -626,7 +693,7 @@ class _LiveMatchScreenState extends ConsumerState<LiveMatchScreen>
                         minimumSize: const Size(0, 48),
                       ),
                       onPressed: enabled
-                          ? () => _act(() => c.add(LiveActionType.defesa, p))
+                          ? () => _record(c, LiveActionType.defesa, p)
                           : null,
                       icon: Icon(
                         Icons.shield_outlined,
@@ -765,217 +832,252 @@ class _LiveMatchScreenState extends ConsumerState<LiveMatchScreen>
               ],
             ),
             body: SafeArea(
-              child: c.loading || c.state == null
-                  ? Column(
-                      children: [
-                        if (c.error != null) InlineError(c.error!),
-                        if (c.error == null)
-                          const Center(child: CircularProgressIndicator()),
-                        TextButton(
-                          onPressed: () =>
-                              ref.invalidate(liveControllerProvider(_key)),
-                          child: const Text('Tentar novamente'),
-                        ),
-                      ],
-                    )
-                  : Column(
-                      children: [
-                        _header(c),
-                        if (c.hasPending)
-                          Padding(
-                            padding: const EdgeInsets.symmetric(horizontal: 16),
-                            child: Row(
-                              children: [
-                                Expanded(
-                                  child: Text(
-                                    '${c.pendingCount} alteração(ões) pendente(s) neste aparelho',
-                                    key: const Key('live-pending'),
-                                  ),
-                                ),
-                                TextButton(
-                                  key: const Key('live-sync'),
-                                  onPressed: c.syncing ? null : c.sync,
-                                  child: Text(
-                                    c.syncing
-                                        ? 'Sincronizando...'
-                                        : 'Sincronizar',
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        if (c.canControl)
-                          Padding(
-                            padding: const EdgeInsets.symmetric(horizontal: 16),
-                            child: Row(
-                              children: [
-                                Expanded(
-                                  child: FilledButton.icon(
-                                    key: const Key('live-pause'),
-                                    onPressed: c.finishing
-                                        ? null
-                                        : () => _act(c.toggleClock),
-                                    icon: Icon(
-                                      c.clock.running
-                                          ? Icons.pause
-                                          : Icons.play_arrow,
+              // Em telas largas a súmula fica numa coluna central, sem
+              // esticar placar, botões e cartões até as bordas.
+              child: Padding(
+                padding: EdgeInsets.symmetric(
+                  horizontal: math.max(
+                    0,
+                    (MediaQuery.sizeOf(context).width - _maxLiveWidth) / 2,
+                  ),
+                ),
+                child: c.loading || c.state == null
+                    // Carregando: só o indicador, centralizado. "Tentar
+                    // novamente" aparece apenas quando houve erro.
+                    ? Center(
+                        child: c.error == null
+                            ? const CircularProgressIndicator()
+                            : Padding(
+                                padding: const EdgeInsets.all(24),
+                                child: Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    InlineError(c.error!),
+                                    TextButton(
+                                      key: const Key('live-load-retry'),
+                                      onPressed: () => ref.invalidate(
+                                        liveControllerProvider(_key),
+                                      ),
+                                      child: const Text('Tentar novamente'),
                                     ),
-                                    label: Text(
-                                      c.clock.running ? 'Pausar' : 'Retomar',
+                                  ],
+                                ),
+                              ),
+                      )
+                    : Column(
+                        children: [
+                          _header(c),
+                          if (c.hasPending)
+                            Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 16,
+                              ),
+                              child: Row(
+                                children: [
+                                  Expanded(
+                                    child: Text(
+                                      '${plural(c.pendingCount, 'alteração pendente', 'alterações pendentes')} neste aparelho',
+                                      key: const Key('live-pending'),
                                     ),
                                   ),
-                                ),
-                                const SizedBox(width: 8),
-                                Expanded(
-                                  child: OutlinedButton.icon(
-                                    key: const Key('live-undo'),
-                                    onPressed: !c.canUndo || c.finishing
-                                        ? null
-                                        : () => _act(c.undo),
-                                    icon: const Icon(Icons.undo),
-                                    label: const Text('Desfazer'),
+                                  TextButton(
+                                    key: const Key('live-sync'),
+                                    onPressed: c.syncing ? null : c.sync,
+                                    child: Text(
+                                      c.syncing
+                                          ? 'Sincronizando...'
+                                          : 'Sincronizar',
+                                    ),
                                   ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        if (c.canControl && c.rotation != null)
-                          Padding(
-                            padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-                            child: SizedBox(
-                              width: double.infinity,
-                              child: FilledButton.tonalIcon(
-                                key: const Key('live-end-round'),
-                                onPressed: c.finishing || _inputBusy
-                                    ? null
-                                    : () => _endRound(c),
-                                icon: const Icon(Icons.sports),
-                                label: const Text('Encerrar queda'),
+                                ],
                               ),
                             ),
-                          ),
-                        Expanded(
-                          child: ListView(
-                            padding: const EdgeInsets.all(16),
-                            children: [
-                              if (c.error != null) ...[
-                                InlineError(c.error!),
-                                if (c.hasPending && !c.syncing)
-                                  TextButton(
-                                    onPressed: () => _discard(c),
-                                    child: const Text(
-                                      'Descartar alterações locais',
+                          if (c.canControl)
+                            Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 16,
+                              ),
+                              child: Row(
+                                children: [
+                                  Expanded(
+                                    child: FilledButton.icon(
+                                      key: const Key('live-pause'),
+                                      onPressed: c.finishing
+                                          ? null
+                                          : () => _act(c.toggleClock),
+                                      icon: Icon(
+                                        c.clock.running
+                                            ? Icons.pause
+                                            : Icons.play_arrow,
+                                      ),
+                                      label: Text(
+                                        c.clock.running ? 'Pausar' : 'Retomar',
+                                      ),
                                     ),
                                   ),
-                              ],
-                              if (!c.canControl && !finished)
-                                const Text(
-                                  'Você está acompanhando a partida. Somente quem iniciou controla esta súmula.',
+                                  const SizedBox(width: 8),
+                                  Expanded(
+                                    child: OutlinedButton.icon(
+                                      key: const Key('live-undo'),
+                                      onPressed: !c.canUndo || c.finishing
+                                          ? null
+                                          : () => _act(c.undo),
+                                      icon: const Icon(Icons.undo),
+                                      label: const Text('Desfazer'),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          if (c.canControl && c.rotation != null)
+                            Padding(
+                              padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+                              child: SizedBox(
+                                width: double.infinity,
+                                child: FilledButton.tonalIcon(
+                                  key: const Key('live-end-round'),
+                                  onPressed: c.finishing || _inputBusy
+                                      ? null
+                                      : () => _endRound(c),
+                                  icon: const Icon(Icons.sports),
+                                  label: const Text('Encerrar queda'),
                                 ),
-                              if (c.clock.elapsedMs >= maxMatchMs && !finished)
-                                const InlineError(
-                                  'Limite de quatro horas atingido. Confira e encerre a súmula.',
-                                ),
-                              if (finished) ...[
-                                MvpVoteSection(
-                                  uid: widget.uid,
-                                  groupId: widget.groupId,
-                                  matchId: widget.matchId,
-                                  players: c.players,
-                                ),
-                                const SizedBox(height: 16),
-                                _summary(c),
-                              ],
-                              for (final team in _teamOrder(c)) ...[
-                                const SizedBox(height: 16),
+                              ),
+                            ),
+                          Expanded(
+                            child: ListView(
+                              // Ao encerrar, a súmula vira outra lista, que
+                              // começa no topo: votação de craque e evolução
+                              // das cartas. Sem a troca, quem encerrou pelo
+                              // botão do fim (ou rolou até um jogador) via só
+                              // o fim da súmula; vale também para quem
+                              // acompanha e recebe o encerramento do servidor.
+                              key: ValueKey('live-list-$finished'),
+                              padding: const EdgeInsets.all(16),
+                              children: [
+                                if (c.error != null) ...[
+                                  InlineError(c.error!),
+                                  if (c.hasPending && !c.syncing)
+                                    TextButton(
+                                      onPressed: () => _discard(c),
+                                      child: const Text(
+                                        'Descartar alterações locais',
+                                      ),
+                                    ),
+                                ],
+                                if (!c.canControl && !finished)
+                                  const Text(
+                                    'Você está acompanhando a partida. Somente quem iniciou controla esta súmula.',
+                                  ),
+                                if (c.clock.elapsedMs >= maxMatchMs &&
+                                    !finished)
+                                  const InlineError(
+                                    'Limite de quatro horas atingido. Confira e encerre a súmula.',
+                                  ),
+                                if (finished) ...[
+                                  MvpVoteSection(
+                                    uid: widget.uid,
+                                    groupId: widget.groupId,
+                                    matchId: widget.matchId,
+                                    players: c.players,
+                                  ),
+                                  const SizedBox(height: 16),
+                                  _summary(c),
+                                ],
+                                for (final team in _teamOrder(c)) ...[
+                                  const SizedBox(height: 16),
+                                  Text(
+                                    _teamTitle(c, team),
+                                    key: Key('live-team-title-$team'),
+                                    style: Theme.of(context)
+                                        .textTheme
+                                        .titleLarge,
+                                  ),
+                                  ...c.players
+                                      .where((p) => p.team == team)
+                                      .map((p) => _player(c, p)),
+                                ],
+                                const SizedBox(height: 24),
                                 Text(
-                                  _teamTitle(c, team),
-                                  key: Key('live-team-title-$team'),
+                                  'Últimos lances',
                                   style: Theme.of(context).textTheme.titleLarge,
                                 ),
-                                ...c.players
-                                    .where((p) => p.team == team)
-                                    .map((p) => _player(c, p)),
-                              ],
-                              const SizedBox(height: 24),
-                              Text(
-                                'Últimos lances',
-                                style: Theme.of(context).textTheme.titleLarge,
-                              ),
-                              ...c.events
-                                  .where(
-                                    (e) => scoreSheetActions.contains(e.type),
-                                  )
-                                  .toList()
-                                  .reversed
-                                  .take(30)
-                                  .map((e) {
-                                    final name =
-                                        c.players
-                                            .where((p) => p.uid == e.playerId)
-                                            .firstOrNull
-                                            ?.name ??
-                                        '';
-                                    return ListTile(
-                                      contentPadding: EdgeInsets.zero,
-                                      leading: Icon(switch (e.type) {
-                                        LiveActionType.gol =>
-                                          Icons.sports_soccer,
-                                        LiveActionType.assistencia =>
-                                          Icons.assistant_direction_outlined,
-                                        LiveActionType.anular => Icons.undo,
-                                        LiveActionType.queda => Icons.sports,
-                                        LiveActionType.substituicao =>
-                                          Icons.swap_horiz,
-                                        LiveActionType.saida => Icons.logout,
-                                        _ => Icons.shield_outlined,
-                                      }),
-                                      title: Text(
-                                        switch (e.type) {
-                                          LiveActionType.anular =>
-                                            'Lance desfeito',
-                                          LiveActionType.queda =>
-                                            e.team == null
-                                                ? 'Fim de queda · saem os dois times'
-                                                : 'Fim de queda · Time ${e.team} fica',
+                                ...c.events
+                                    .where(
+                                      (e) => scoreSheetActions.contains(e.type),
+                                    )
+                                    .toList()
+                                    .reversed
+                                    .take(30)
+                                    .map((e) {
+                                      final name =
+                                          c.players
+                                              .where((p) => p.uid == e.playerId)
+                                              .firstOrNull
+                                              ?.name ??
+                                          '';
+                                      return ListTile(
+                                        contentPadding: EdgeInsets.zero,
+                                        leading: Icon(switch (e.type) {
+                                          LiveActionType.gol =>
+                                            Icons.sports_soccer,
+                                          LiveActionType.assistencia =>
+                                            Icons.assistant_direction_outlined,
+                                          LiveActionType.anular => Icons.undo,
+                                          LiveActionType.queda => Icons.sports,
                                           LiveActionType.substituicao =>
-                                            'Substituição · $name',
-                                          LiveActionType.saida =>
-                                            'Saída antecipada · $name',
-                                          _ => '${e.type.name} · $name',
-                                        },
-                                        style: TextStyle(
-                                          decoration: e.cancelled
-                                              ? TextDecoration.lineThrough
-                                              : null,
+                                            Icons.swap_horiz,
+                                          LiveActionType.saida => Icons.logout,
+                                          _ => Icons.shield_outlined,
+                                        }),
+                                        title: Text(
+                                          switch (e.type) {
+                                            LiveActionType.anular =>
+                                              'Lance desfeito',
+                                            LiveActionType.queda =>
+                                              e.team == null
+                                                  ? 'Fim de queda · saem os dois times'
+                                                  : 'Fim de queda · Time ${e.team} fica',
+                                            LiveActionType.substituicao =>
+                                              'Substituição · $name',
+                                            LiveActionType.saida =>
+                                              'Saída antecipada · $name',
+                                            _ =>
+                                              '${liveActionLabel(e.type)} · $name',
+                                          },
+                                          style: TextStyle(
+                                            decoration: e.cancelled
+                                                ? TextDecoration.lineThrough
+                                                : null,
+                                          ),
                                         ),
-                                      ),
-                                      subtitle: Text(
-                                        '${matchClockLabel(e.elapsedMs)}${e.team == null ? '' : ' · Time ${e.team}'}${e.cancelled ? ' · desfeito' : ''}',
-                                      ),
-                                    );
-                                  }),
-                              if (c.canControl) ...[
-                                const SizedBox(height: 24),
-                                FilledButton.icon(
-                                  key: const Key('live-finish-bottom'),
-                                  onPressed: c.finishing
-                                      ? null
-                                      : () => _finish(c),
-                                  icon: const Icon(Icons.flag_outlined),
-                                  label: Text(
-                                    c.finishing
-                                        ? 'Encerrando e atualizando cartas...'
-                                        : 'Encerrar Fut',
+                                        subtitle: Text(
+                                          '${matchClockLabel(e.elapsedMs)}${e.team == null ? '' : ' · Time ${e.team}'}${e.cancelled ? ' · desfeito' : ''}',
+                                        ),
+                                      );
+                                    }),
+                                if (c.canControl) ...[
+                                  const SizedBox(height: 24),
+                                  FilledButton.icon(
+                                    key: const Key('live-finish-bottom'),
+                                    onPressed: c.finishing
+                                        ? null
+                                        : () => _finish(c),
+                                    icon: const Icon(Icons.flag_outlined),
+                                    label: Text(
+                                      c.finishing
+                                          ? 'Encerrando e atualizando cartas...'
+                                          : 'Encerrar Fut',
+                                    ),
                                   ),
-                                ),
+                                ],
+                                const SizedBox(height: 24),
                               ],
-                              const SizedBox(height: 24),
-                            ],
+                            ),
                           ),
-                        ),
-                      ],
-                    ),
+                        ],
+                      ),
+              ),
             ),
           ),
         );
@@ -994,4 +1096,117 @@ class _ActionLabel extends StatelessWidget {
     fit: BoxFit.scaleDown,
     child: Text(text, maxLines: 1, softWrap: false),
   );
+}
+
+const _tabular = [FontFeature.tabularFigures()];
+
+/// Largura máxima da súmula em telas largas (computador e tablet).
+const _maxLiveWidth = 560.0;
+
+/// Placar que confirma a mudança: o número novo entra com um leve aumento
+/// (de 85% para 100%) e fade, em 180 ms. Com animações desativadas no
+/// aparelho, troca na hora.
+class _AnimatedScore extends StatelessWidget {
+  const _AnimatedScore(
+    this.value, {
+    required this.textKey,
+    required this.style,
+  });
+  final int value;
+  final Key textKey;
+  final TextStyle style;
+  @override
+  Widget build(BuildContext context) => AnimatedSwitcher(
+    duration: MediaQuery.disableAnimationsOf(context)
+        ? Duration.zero
+        : const Duration(milliseconds: 180),
+    switchInCurve: Curves.easeOutCubic,
+    switchOutCurve: Curves.easeOutCubic,
+    transitionBuilder: (child, animation) => FadeTransition(
+      opacity: animation,
+      child: ScaleTransition(
+        scale: Tween<double>(begin: .85, end: 1).animate(animation),
+        child: child,
+      ),
+    ),
+    child: KeyedSubtree(
+      key: ValueKey(value),
+      child: Text('$value', key: textKey, style: style),
+    ),
+  );
+}
+
+/// Uma carta no diálogo "As cartas evoluíram!": a carta nova, o Overall
+/// contando do valor antigo até o novo e o destaque quando muda de nível.
+/// É um momento raro e de comemoração; com animações desativadas, o valor
+/// final aparece direto.
+class CardEvolutionRow extends StatelessWidget {
+  const CardEvolutionRow({
+    super.key,
+    required this.player,
+    required this.before,
+    required this.after,
+  });
+  final TeamPlayer player;
+  final PlayerAttributes before, after;
+  @override
+  Widget build(BuildContext context) {
+    final position = player.position;
+    final from = before.overall(position), to = after.overall(position);
+    final tier = after.tier(position);
+    final tierUp = before.tier(position) != tier;
+    final theme = Theme.of(context);
+    return Padding(
+      key: Key('live-evolution-${player.uid}'),
+      padding: const EdgeInsets.symmetric(vertical: 8),
+      child: Row(
+        children: [
+          PlayerCardWidget(
+            uid: player.uid,
+            name: player.name,
+            position: position,
+            attributes: after,
+            width: 64,
+          ),
+          const SizedBox(width: 16),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(player.name, style: theme.textTheme.titleMedium),
+                Semantics(
+                  label: 'Overall de $from para $to',
+                  excludeSemantics: true,
+                  child: TweenAnimationBuilder<double>(
+                    tween: Tween(begin: from.toDouble(), end: to.toDouble()),
+                    duration: MediaQuery.disableAnimationsOf(context)
+                        ? Duration.zero
+                        : const Duration(milliseconds: 700),
+                    curve: Curves.easeOutCubic,
+                    builder: (_, value, _) => Text(
+                      'OVR $from → ${value.round()}',
+                      style: const TextStyle(
+                        fontFamily: 'Oswald',
+                        fontSize: 22,
+                        color: AppColors.primary,
+                      ),
+                    ),
+                  ),
+                ),
+                Text(
+                  tierUp ? 'Subiu para ${tierLabel(tier)}!' : tierLabel(tier),
+                  style: tierUp
+                      ? theme.textTheme.bodyMedium?.copyWith(
+                          color: AppColors.primary,
+                          fontWeight: FontWeight.w700,
+                        )
+                      : null,
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 }
