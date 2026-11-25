@@ -26,21 +26,33 @@ export async function prepare(db,uid,g,m,teams,mutate,id=op(),options={}){
  }
  const b=writeBatch(db);b.update(dr(db,g,m,id),{publicado:true,publicadoEm:serverTimestamp()});b.update(mr(db,g,m),{sorteioAtual:id,atualizadoEm:serverTimestamp()});await b.commit();return {id,players};
 }
-export async function start(db,uid,g,m,id=op(),mutate){
- const j={mesarioUid:uid,iniciadaEm:serverTimestamp(),relogioEm:serverTimestamp(),rodando:true,tempoMs:0,versao:0,placarA:0,placarB:0,eventosAtivos:[],eventosTotal:0,ultimaOperacao:id,finalizadaEm:null,evoluidos:{},ultimoEvoluido:null};
+export const rotation=(k,criterio='saem_ambos')=>({criterio,quadra:['A','B'],desde:[1,1],fila:'CDEFGHIJ'.split('').slice(0,k-2),queda:1,placar:[0,0],inicioMs:0,base:0,vitorias:{},jogos:{},sofridos:{},campeao:null});
+export function roundWinner(r,penalty){const [a,b]=r.placar;if(a>b)return 0;if(b>a)return 1;if(r.criterio==='penaltis')return r.quadra.indexOf(penalty);if(r.criterio==='menos_tempo'&&r.desde[0]!==r.desde[1])return r.desde[0]>r.desde[1]?0:1;return -1;}
+export function nextRound(r,o,size){
+ const w=roundWinner(r,o.time),q=r.quadra,s=r.placar,n=structuredClone(r);n.queda++;n.placar=[0,0];n.inicioMs=o.tempoMs;n.base=size;n.campeao=null;
+ if(w>=0){n.quadra=[q[w],r.fila[0]];n.desde=[r.desde[w],r.queda+1];n.fila=[...r.fila.slice(1),q[1-w]];if(s[0]!==s[1]||r.criterio==='penaltis')n.vitorias={...r.vitorias,[q[w]]:(r.vitorias[q[w]]??0)+1};}
+ else{const line=[...r.fila,...q];n.quadra=line.slice(0,2);n.desde=[r.queda+1,r.queda+1];n.fila=line.slice(2);}
+ n.jogos={...r.jogos,[q[0]]:(r.jogos[q[0]]??0)+1,[q[1]]:(r.jogos[q[1]]??0)+1};n.sofridos={...r.sofridos,[q[0]]:(r.sofridos[q[0]]??0)+s[1],[q[1]]:(r.sofridos[q[1]]??0)+s[0]};return n;
+}
+export function champion(v){const e=Object.entries(v),max=Math.max(0,...e.map(x=>x[1])),top=e.filter(x=>x[1]===max);return max>0&&top.length===1?top[0][0]:null;}
+export async function start(db,uid,g,m,id=op(),mutate,rodizio){
+ const j={mesarioUid:uid,iniciadaEm:serverTimestamp(),relogioEm:serverTimestamp(),rodando:true,tempoMs:0,versao:0,placarA:0,placarB:0,eventosAtivos:[],eventosTotal:0,ultimaOperacao:id,finalizadaEm:null,evoluidos:{},ultimoEvoluido:null,...(rodizio?{rodizio}:{})};
  const o=action('iniciar',uid,0,{id,rodando:true,versao:0,criadoEm:serverTimestamp()});if(mutate)mutate(j,o);
  const b=writeBatch(db);b.update(mr(db,g,m),{status:'em_andamento',jogo:j,atualizadoEm:serverTimestamp()});b.set(lr(db,g,m,id),o);await b.commit();return id;
 }
 export async function operate(db,uid,g,m,o,mutate){
  for(let attempt=0;attempt<5;attempt++) {let version;try{return await runTransaction(db,async tx=>{
   const existing=await tx.get(lr(db,g,m,o.id));if(existing.exists())return existing.data();
-  const game=(await tx.get(mr(db,g,m))).data(),j={...game.jogo,eventosAtivos:[...game.jogo.eventosAtivos]};version=j.versao;
+  const game=(await tx.get(mr(db,g,m))).data(),j={...game.jogo,eventosAtivos:[...game.jogo.eventosAtivos],...(game.jogo.rodizio?{rodizio:structuredClone(game.jogo.rodizio)}:{})};version=j.versao;
   let effective=o,original=null,target=null,goal=null,goalRef=null,player=null,playerRef=null;
   if(o.tipo==='anular'){target=lr(db,g,m,o.alvoId);original=(await tx.get(target)).data();effective=original;}
   const event=['gol','assistencia','defesa'].includes(effective.tipo),undo=o.tipo==='anular';
   if(event){playerRef=pr(db,g,m,game.sorteioAtual,effective.jogadorUid);player=(await tx.get(playerRef)).data();if(effective.tipo==='assistencia'){goalRef=lr(db,g,m,effective.golId);goal=(await tx.get(goalRef)).data();}}
   const updates=[];
-  if(event){const sign=undo?-1:1,field=effective.tipo==='gol'?'gols':effective.tipo==='assistencia'?'assistencias':'defesas';updates.push([playerRef,{[field]:player[field]+sign}]);if(effective.tipo==='gol'&&(effective.time==='A'||effective.time==='B'))j[effective.time==='A'?'placarA':'placarB']+=sign;if(goal)updates.push([goalRef,{assistenciaId:undo?null:o.id}]);if(undo){updates.push([target,{anulado:true}]);j.eventosAtivos=j.eventosAtivos.filter(x=>x!==o.alvoId);}else j.eventosAtivos.push(o.id);j.eventosTotal++;}
+  if(['substituicao','saida'].includes(o.tipo))updates.push([pr(db,g,m,game.sorteioAtual,o.jogadorUid),o.tipo==='saida'?{saiu:true}:{time:o.time}]);
+  if(o.tipo==='queda'&&j.rodizio)j.rodizio=nextRound(j.rodizio,o,j.eventosAtivos.length);
+  if(o.tipo==='finalizar'&&j.rodizio)j.rodizio.campeao=champion(j.rodizio.vitorias);
+  if(event){const sign=undo?-1:1,field=effective.tipo==='gol'?'gols':effective.tipo==='assistencia'?'assistencias':'defesas';updates.push([playerRef,{[field]:player[field]+sign}]);if(effective.tipo==='gol'&&(effective.time==='A'||effective.time==='B'))j[effective.time==='A'?'placarA':'placarB']+=sign;if(effective.tipo==='gol'&&j.rodizio){const i=j.rodizio.quadra.indexOf(effective.time);if(i>=0)j.rodizio.placar[i]+=sign;}if(goal)updates.push([goalRef,{assistenciaId:undo?null:o.id}]);if(undo){updates.push([target,{anulado:true}]);j.eventosAtivos=j.eventosAtivos.filter(x=>x!==o.alvoId);}else j.eventosAtivos.push(o.id);j.eventosTotal++;}
   if(['relogio','finalizar'].includes(o.tipo)){j.tempoMs=o.tempoMs;j.rodando=o.rodando;j.relogioEm=serverTimestamp();}
   if(o.tipo==='finalizar')j.finalizadaEm=serverTimestamp();j.versao++;j.ultimaOperacao=o.id;
   const receipt={...o,versao:j.versao,criadoEm:serverTimestamp()};
@@ -50,7 +62,8 @@ export async function operate(db,uid,g,m,o,mutate){
 }
 export const cost=v=>v<65?4:v<80?8:v<90?16:32;
 export function evolution(before,p,j){
- const result=structuredClone(before),eligible=j.tempoMs>=600000,k=p.posicao==='goleiro',won=p.time==='A'?j.placarA>j.placarB:(p.time==='B'?j.placarB>j.placarA:false),clean=(p.time==='A'?j.placarB:(p.time==='B'?j.placarA:0))===0;
+ const r=j.rodizio,conceded=r?(r.sofridos[p.time]??0)+(r.quadra[0]===p.time?r.placar[1]:r.quadra[1]===p.time?r.placar[0]:0):0;
+ const result=structuredClone(before),eligible=j.tempoMs>=600000,k=p.posicao==='goleiro',won=r?r.campeao===p.time:p.time==='A'?j.placarA>j.placarB:(p.time==='B'?j.placarB>j.placarA:false),clean=r?(r.jogos[p.time]??0)>0&&conceded===0:(p.time==='A'?j.placarB:(p.time==='B'?j.placarA:0))===0;
  const xp=eligible?{rit:k?Math.floor(p.defesas/2):(won?1:0),fin:p.gols*(k?1:2),pas:p.assistencias*(k?1:2),dri:k?0:p.gols,def:Math.floor(p.defesas/2)*(k?2:1)+(clean?(k?3:1):0)+(k&&won?1:0),fis:1+(won?1:0)}:{rit:0,fin:0,pas:0,dri:0,def:0,fis:0};
  for(const key of Object.keys(xp)) result.xp[key]=Math.min(628,before.xp[key]+Math.min(4,xp[key]));
  result.partidas++;result.gols+=p.gols;result.assistencias+=p.assistencias;result.defesas+=p.defesas;if(won)result.vitorias++;result.versao++;return result;
