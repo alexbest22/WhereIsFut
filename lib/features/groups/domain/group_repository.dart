@@ -1,5 +1,6 @@
 import 'group_ranking.dart';
 import 'invite_code.dart';
+import 'season.dart';
 
 export 'invite_code.dart' show JoinCodeKind;
 
@@ -109,5 +110,12 @@ abstract interface class GroupRepository {
     GroupRole role,
   );
   Future<void> removeMember(String groupId, String memberUid);
+  /// Ranking da temporada em andamento.
   Future<GroupRanking> getGroupRanking(String groupId);
+
+  /// Temporadas encerradas, da mais recente para a mais antiga.
+  Future<List<HallOfFameSeason>> listSeasons(String groupId);
+
+  /// Salva os destaques da temporada atual no Hall da Fama e inicia a próxima.
+  Future<HallOfFameSeason> closeSeason(String groupId, {required String name});
 }
