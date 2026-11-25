@@ -13,6 +13,10 @@ abstract final class AppTheme {
       onPrimary: Color(0xff002411),
       secondary: AppColors.cyan,
       onSecondary: Color(0xff002c31),
+      // Botões tonais (FilledButton.tonal) e seleção de chips: fundo verde
+      // translúcido com texto verde, em vez de mais um bloco verde sólido.
+      secondaryContainer: AppColors.primaryTint,
+      onSecondaryContainer: AppColors.primary,
       surface: AppColors.surface,
       onSurface: AppColors.text,
       error: Color(0xffff7893),
