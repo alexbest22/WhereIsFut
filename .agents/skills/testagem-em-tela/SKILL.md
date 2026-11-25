@@ -55,7 +55,9 @@ Para telas alteradas, repita com o app em modo debug (`flutter run -d web-server
 
 ## 3. Atualização do APK e Publicação no GitHub Releases
 
-A cada alteração concluída e validada:
+Somente na integração com a `main`, uma vez por integração, conforme a regra "Uma versão por integração" do [AGENTS.md](../../../AGENTS.md). Em branch de funcionalidade, não altere a versão nem publique APK, Release ou site.
+
+Na integração:
 
 1. Incremente a versão e o número de build (`+<build>`) em `pubspec.yaml` (ex.: `0.1.2+3`).
 2. Execute a análise estática e as suítes de teste:
