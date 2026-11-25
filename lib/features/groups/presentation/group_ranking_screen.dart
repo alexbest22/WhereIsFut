@@ -5,11 +5,13 @@ import '../../../core/presentation/error_message.dart';
 import '../../../core/presentation/form_page.dart';
 import '../../../core/widgets/player_card_widget.dart';
 import '../../auth/presentation/profile_screen.dart';
+import '../../../core/utils/group_time.dart';
 import '../domain/group_ranking.dart';
 import 'group_labels.dart';
 import 'group_providers.dart';
+import 'hall_of_fame_screen.dart';
 
-enum RankingTab { overall, scorers, assists, keepers }
+enum RankingTab { overall, scorers, assists, keepers, wins }
 
 class GroupRankingScreen extends ConsumerStatefulWidget {
   const GroupRankingScreen({
@@ -17,11 +19,17 @@ class GroupRankingScreen extends ConsumerStatefulWidget {
     required this.uid,
     required this.groupId,
     required this.groupName,
+    this.timeZone = 'America/Bahia',
+    this.canManage = false,
   });
 
   final String uid;
   final String groupId;
   final String groupName;
+  final String timeZone;
+
+  /// Proprietário e administradores podem encerrar a temporada.
+  final bool canManage;
 
   @override
   ConsumerState<GroupRankingScreen> createState() => _GroupRankingScreenState();
@@ -29,6 +37,81 @@ class GroupRankingScreen extends ConsumerStatefulWidget {
 
 class _GroupRankingScreenState extends ConsumerState<GroupRankingScreen> {
   RankingTab _tab = RankingTab.overall;
+  bool _closing = false;
+
+  void _openHall() => Navigator.of(context).push<void>(
+    MaterialPageRoute(
+      builder: (_) => HallOfFameScreen(
+        uid: widget.uid,
+        groupId: widget.groupId,
+        groupName: widget.groupName,
+        timeZone: widget.timeZone,
+      ),
+    ),
+  );
+
+  Future<void> _closeSeason(GroupRanking ranking) async {
+    final title = await showDialog<String>(
+      context: context,
+      useRootNavigator: false,
+      builder: (_) => _CloseSeasonDialog(number: ranking.seasonNumber),
+    );
+    if (title == null || !mounted) return;
+    setState(() => _closing = true);
+    final key = (widget.uid, widget.groupId);
+    try {
+      final saved = await ref
+          .read(groupRepositoryProvider)
+          .closeSeason(widget.groupId, name: title);
+      ref.invalidate(groupRankingProvider(key));
+      ref.invalidate(hallOfFameProvider(key));
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('${saved.name} salva no Hall da Fama.')),
+      );
+      _openHall();
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(errorMessage(error))));
+      }
+    } finally {
+      if (mounted) setState(() => _closing = false);
+    }
+  }
+
+  Widget _seasonBar(GroupRanking ranking) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      Text(
+        ranking.seasonStart == null
+            ? 'Temporada ${ranking.seasonNumber} · desde a criação do grupo'
+            : 'Temporada ${ranking.seasonNumber} · desde ${groupDate(ranking.seasonStart!, widget.timeZone)}',
+        key: const Key('ranking-season'),
+        style: Theme.of(context).textTheme.titleMedium,
+      ),
+      const SizedBox(height: 8),
+      Wrap(
+        spacing: 8,
+        runSpacing: 8,
+        children: [
+          OutlinedButton.icon(
+            key: const Key('ranking-hall'),
+            onPressed: _openHall,
+            icon: const Icon(Icons.military_tech_outlined),
+            label: const Text('Hall da Fama'),
+          ),
+          if (widget.canManage)
+            FilledButton.tonalIcon(
+              key: const Key('ranking-close-season'),
+              onPressed: _closing ? null : () => _closeSeason(ranking),
+              icon: const Icon(Icons.flag_outlined),
+              label: Text(_closing ? 'Encerrando...' : 'Encerrar temporada'),
+            ),
+        ],
+      ),
+    ],
+  );
 
   String _plural(int count, String singular, String plural) =>
       count == 1 ? '1 $singular' : '$count $plural';
@@ -65,6 +148,12 @@ class _GroupRankingScreenState extends ConsumerState<GroupRankingScreen> {
         label: const Text('Paredão'),
         selected: _tab == RankingTab.keepers,
         onSelected: (_) => setState(() => _tab = RankingTab.keepers),
+      ),
+      ChoiceChip(
+        key: const Key('ranking-tab-wins'),
+        label: const Text('Vitórias'),
+        selected: _tab == RankingTab.wins,
+        onSelected: (_) => setState(() => _tab = RankingTab.wins),
       ),
     ],
   );
@@ -230,6 +319,8 @@ class _GroupRankingScreenState extends ConsumerState<GroupRankingScreen> {
               _matchesSummary(ranking.completedMatches),
               key: const Key('ranking-matches-count'),
             ),
+            const SizedBox(height: 12),
+            _seasonBar(ranking),
             const SizedBox(height: 16),
             _buildTabSelector(),
             const SizedBox(height: 20),
@@ -241,11 +332,9 @@ class _GroupRankingScreenState extends ConsumerState<GroupRankingScreen> {
               RankingTab.scorers => _buildLeaderboardSection(
                 context,
                 title: 'Top 3 Artilheiros',
-                subtitle:
-                    'Maiores marcadores de gols nas partidas finalizadas deste grupo.',
+                subtitle: 'Maiores marcadores de gols nas partidas finalizadas deste grupo.',
                 emptyKey: 'ranking-empty-scorers',
-                emptyMessage:
-                    'Nenhum gol registrado nas partidas finalizadas deste grupo.',
+                emptyMessage: 'Nenhum gol registrado nas partidas finalizadas deste grupo.',
                 itemKeyPrefix: 'ranking-scorers',
                 entries: ranking.topScorers,
                 metricLabel: (entry) =>
@@ -254,11 +343,9 @@ class _GroupRankingScreenState extends ConsumerState<GroupRankingScreen> {
               RankingTab.assists => _buildLeaderboardSection(
                 context,
                 title: 'Top 3 Garçons',
-                subtitle:
-                    'Líderes em assistências nas partidas finalizadas deste grupo.',
+                subtitle: 'Líderes em assistências nas partidas finalizadas deste grupo.',
                 emptyKey: 'ranking-empty-assists',
-                emptyMessage:
-                    'Nenhuma assistência registrada nas partidas finalizadas deste grupo.',
+                emptyMessage: 'Nenhuma assistência registrada nas partidas finalizadas deste grupo.',
                 itemKeyPrefix: 'ranking-assists',
                 entries: ranking.topAssists,
                 metricLabel: (entry) =>
@@ -267,15 +354,25 @@ class _GroupRankingScreenState extends ConsumerState<GroupRankingScreen> {
               RankingTab.keepers => _buildLeaderboardSection(
                 context,
                 title: 'Top 3 Paredões',
-                subtitle:
-                    'Goleiros com mais defesas e jogos sem sofrer gol neste grupo.',
+                subtitle: 'Goleiros com mais defesas e jogos sem sofrer gol neste grupo.',
                 emptyKey: 'ranking-empty-keepers',
-                emptyMessage:
-                    'Nenhuma defesa ou jogo sem sofrer gol registrado para goleiros deste grupo.',
+                emptyMessage: 'Nenhuma defesa ou jogo sem sofrer gol registrado para goleiros deste grupo.',
                 itemKeyPrefix: 'ranking-keepers',
                 entries: ranking.topGoalkeepers,
                 metricLabel: (entry) =>
                     '${_plural(entry.saves, 'defesa', 'defesas')} • ${_plural(entry.cleanSheets, 'jogo sem sofrer gol', 'jogos sem sofrer gol')}',
+              ),
+              RankingTab.wins => _buildLeaderboardSection(
+                context,
+                title: 'Top 3 em Vitórias',
+                subtitle: 'Quem mais venceu nesta temporada. No rodízio, vence o campeão do dia.',
+                emptyKey: 'ranking-empty-wins',
+                emptyMessage:
+                    'Nenhuma vitória registrada nas partidas desta temporada.',
+                itemKeyPrefix: 'ranking-wins',
+                entries: ranking.topWinners,
+                metricLabel: (entry) =>
+                    '${_plural(entry.wins, 'vitória', 'vitórias')} • ${_plural(entry.matches, 'partida', 'partidas')}',
               ),
             },
           ],
@@ -295,4 +392,67 @@ class _GroupRankingScreenState extends ConsumerState<GroupRankingScreen> {
       ),
     );
   }
+}
+
+/// Diálogo dono do próprio controlador de texto (descartado após a animação).
+class _CloseSeasonDialog extends StatefulWidget {
+  const _CloseSeasonDialog({required this.number});
+  final int number;
+  @override
+  State<_CloseSeasonDialog> createState() => _CloseSeasonDialogState();
+}
+
+class _CloseSeasonDialogState extends State<_CloseSeasonDialog> {
+  late final _name = TextEditingController(text: 'Temporada ${widget.number}');
+  String? _invalid;
+
+  @override
+  void dispose() {
+    _name.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: Text('Encerrar a temporada ${widget.number}?'),
+    content: SingleChildScrollView(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const Text(
+            'Os líderes atuais (artilheiro, garçom, paredão e mais vitórias) serão salvos no Hall da Fama, que não pode ser alterado. O ranking recomeça do zero com as próximas partidas. Cartas, XP e o histórico pessoal não mudam.',
+          ),
+          const SizedBox(height: 12),
+          TextField(
+            key: const Key('season-name-input'),
+            controller: _name,
+            maxLength: 40,
+            decoration: InputDecoration(
+              labelText: 'Nome da temporada',
+              errorText: _invalid,
+            ),
+          ),
+        ],
+      ),
+    ),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.pop(context),
+        child: const Text('Cancelar'),
+      ),
+      FilledButton(
+        key: const Key('season-close-confirm'),
+        onPressed: () {
+          final value = _name.text.trim();
+          if (value.isEmpty) {
+            setState(() => _invalid = 'Informe um nome.');
+            return;
+          }
+          Navigator.pop(context, value);
+        },
+        child: const Text('Encerrar temporada'),
+      ),
+    ],
+  );
 }
