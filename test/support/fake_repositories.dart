@@ -119,11 +119,16 @@ class FakeAuth implements AuthRepository {
 class FakeProfiles implements ProfileRepository {
   @override
   Stream<PlayerCareer> watchCareer(String uid) => Stream.value(
-    PlayerCareer(
-      attributes: records[uid]?.attributes ?? const PlayerCareer().attributes,
-    ),
+    careers[uid] ??
+        PlayerCareer(
+          attributes:
+              records[uid]?.attributes ?? const PlayerCareer().attributes,
+        ),
   );
   final records = <String, UserProfile>{};
+
+  /// Carreira devolvida para a conta; sem registro, só os atributos do perfil.
+  final careers = <String, PlayerCareer>{};
   int reads = 0;
   final avatars = <String, Uint8List>{};
   final avatarChanges = StreamController<String>.broadcast();
