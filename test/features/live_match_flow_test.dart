@@ -15,6 +15,9 @@ import '../support/fake_live_match_repository.dart';
 class Effects implements LiveMatchEffects {
   @override
   Future<void> awake(bool enabled) async {}
+  int unlocks = 0;
+  @override
+  void unlock() => unlocks++;
   @override
   Future<void> alarm() async {}
   @override
@@ -40,6 +43,7 @@ void main() {
   testWidgets('fechar diálogo privado quando a sessão sair', (t) async {
     final repo = FakeLiveMatches(() => DateTime.utc(2026, 11, 16));
     final signedIn = ValueNotifier(true);
+    final effects = Effects();
     addTearDown(repo.close);
     addTearDown(signedIn.dispose);
     await t.pumpWidget(
@@ -48,7 +52,7 @@ void main() {
           liveRepositoryProvider('owner').overrideWithValue(repo),
           liveStoreProvider(('owner', 'g', 'm'))
               .overrideWithValue(MemoryLiveStore()),
-          liveEffectsProvider.overrideWithValue(Effects()),
+          liveEffectsProvider.overrideWithValue(effects),
         ],
         child: MaterialApp(
           theme: AppTheme.dark,
@@ -70,8 +74,11 @@ void main() {
       ),
     );
     await t.pumpAndSettle();
+    expect(effects.unlocks, 0);
     await tap(t, 'live-finish');
     expect(find.text('Encerrar Fut?'), findsOneWidget);
+    // O toque na súmula libera o apito do navegador.
+    expect(effects.unlocks, greaterThan(0));
     signedIn.value = false;
     await t.pumpAndSettle();
     expect(find.text('Sessão encerrada'), findsOneWidget);
