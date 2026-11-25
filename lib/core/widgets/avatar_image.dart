@@ -1,6 +1,7 @@
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:material_ui/material_ui.dart';
 
 class AvatarImage extends StatefulWidget {
@@ -23,6 +24,21 @@ class _AvatarImageState extends State<AvatarImage> {
     final bytes = widget.bytes;
     if (bytes == null) return false;
     try {
+      // No navegador o ImageDescriptor não informa largura nem altura; a
+      // conferência decodifica a foto (512 px, poucos KB).
+      if (kIsWeb) {
+        final codec = await ui.instantiateImageCodec(bytes);
+        try {
+          final frame = await codec.getNextFrame();
+          try {
+            return frame.image.width == 512 && frame.image.height == 512;
+          } finally {
+            frame.image.dispose();
+          }
+        } finally {
+          codec.dispose();
+        }
+      }
       final buffer = await ui.ImmutableBuffer.fromUint8List(bytes);
       try {
         final descriptor = await ui.ImageDescriptor.encoded(buffer);
