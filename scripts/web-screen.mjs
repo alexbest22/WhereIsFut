@@ -183,7 +183,7 @@ async function waitFor(text, timeout = 20000, last = false) {
   throw Error(`Texto não encontrado na tela: "${text}".`);
 }
 async function tapAt(x, y) {
-  // Sai do ponto antes de tocar: dois toques seguidos no mesmo lugar (como "Back"
+  // Sai do ponto antes de tocar: dois toques seguidos no mesmo lugar (como "Voltar"
   // duas vezes) não chegam ao Flutter sem um movimento entre eles.
   await cdp('Input.dispatchMouseEvent', {type: 'mouseMoved', x: viewport.width - 2, y: viewport.height - 2});
   for (const type of ['mouseMoved', 'mousePressed', 'mouseReleased']) {
