@@ -7,6 +7,8 @@ import '../../cards/domain/player_career.dart';
 import '../domain/balanced_team_draw.dart';
 import '../domain/live_match_models.dart';
 import '../domain/match_evolution_engine.dart';
+import '../domain/match_outcome.dart';
+import '../domain/team_rotation.dart';
 
 final class FirebaseLiveMatchRepository implements LiveMatchRepository {
   FirebaseLiveMatchRepository(this._db, this._auth, this.uid);
@@ -53,6 +55,9 @@ final class FirebaseLiveMatchRepository implements LiveMatchRepository {
           ? Map<String, dynamic>.from(j['evoluidos'] as Map).keys.toList()
           : const [],
       lastOperation: j['ultimaOperacao'] as String?,
+      rotation: j['rodizio'] is Map
+          ? TeamRotation.fromMap(Map<String, dynamic>.from(j['rodizio'] as Map))
+          : null,
     );
   }
 
@@ -83,14 +88,7 @@ final class FirebaseLiveMatchRepository implements LiveMatchRepository {
       .map(
         (s) => s.docs
             .map((d) => LiveAction.fromMap(d.data()))
-            .where(
-              (e) => [
-                LiveActionType.gol,
-                LiveActionType.assistencia,
-                LiveActionType.defesa,
-                LiveActionType.anular,
-              ].contains(e.type),
-            )
+            .where((e) => scoreSheetActions.contains(e.type))
             .toList(),
       );
   @override
@@ -310,7 +308,12 @@ final class FirebaseLiveMatchRepository implements LiveMatchRepository {
     playersPerTeam: args.$4,
   );
   @override
-  Future<void> start(String g, String m, {required String operationId}) async {
+  Future<void> start(
+    String g,
+    String m, {
+    required String operationId,
+    TieRule? tieRule,
+  }) async {
     _session();
     final mr = _match(g, m), op = _operation(g, m, operationId);
     await _db.runTransaction((tx) async {
@@ -329,6 +332,10 @@ final class FirebaseLiveMatchRepository implements LiveMatchRepository {
       if (draw['versaoElenco'] != d['versaoElenco']) {
         throw StateError('As presenças mudaram. Sorteie novamente.');
       }
+      final teamCount = draw['quantidadeEquipes'] as int? ?? 2;
+      final rotation = teamCount >= 3 && tieRule != null
+          ? TeamRotation.initial(teamCount, tieRule)
+          : null;
       final action = LiveAction(
         id: operationId,
         type: LiveActionType.iniciar,
@@ -358,6 +365,7 @@ final class FirebaseLiveMatchRepository implements LiveMatchRepository {
           'finalizadaEm': null,
           'evoluidos': <String, String>{},
           'ultimoEvoluido': null,
+          'rodizio': ?rotation?.toMap(),
         },
         'atualizadoEm': FieldValue.serverTimestamp(),
       });
@@ -434,6 +442,11 @@ final class FirebaseLiveMatchRepository implements LiveMatchRepository {
           }
           final stack = List<String>.from(j['eventosAtivos'] as List);
           final dr = _draw(g, m, d['sorteioAtual'] as String);
+          var rotation = j['rodizio'] is Map
+              ? TeamRotation.fromMap(
+                  Map<String, dynamic>.from(j['rodizio'] as Map),
+                )
+              : null;
           LiveAction effective = action;
           Map<String, dynamic>? original, goal;
           DocumentReference<Map<String, dynamic>>? originalRef, goalRef;
@@ -442,6 +455,11 @@ final class FirebaseLiveMatchRepository implements LiveMatchRepository {
             if (stack.isEmpty || stack.last != action.targetId) {
               throw StateError(
                 'A súmula mudou em outro aparelho. Atualize antes de desfazer.',
+              );
+            }
+            if (rotation != null && stack.length <= rotation.base) {
+              throw StateError(
+                'Lances de quedas encerradas não podem ser desfeitos.',
               );
             }
             originalRef = _operation(g, m, action.targetId!);
@@ -459,8 +477,16 @@ final class FirebaseLiveMatchRepository implements LiveMatchRepository {
           if (isEvent) {
             playerRef = dr.collection('players').doc(effective.playerId);
             player = (await tx.get(playerRef)).data();
-            if (player == null || player['time'] != effective.team) {
+            if (player == null ||
+                (!undo &&
+                    (player['time'] != effective.team ||
+                        player['saiu'] == true))) {
               throw StateError('Jogador não pertence a esse time.');
+            }
+            if (!undo &&
+                rotation != null &&
+                !rotation.onCourt(effective.team!)) {
+              throw StateError('O Time ${effective.team} não está em quadra.');
             }
             if (effective.type == LiveActionType.assistencia) {
               goalRef = _operation(g, m, effective.goalId!);
@@ -475,6 +501,11 @@ final class FirebaseLiveMatchRepository implements LiveMatchRepository {
                 throw StateError(
                   'Escolha um gol válido de outro jogador do mesmo time.',
                 );
+              }
+              if (!undo &&
+                  rotation != null &&
+                  !stack.skip(rotation.base).contains(effective.goalId)) {
+                throw StateError('Escolha um gol da queda em andamento.');
               }
             }
             if (undo &&
@@ -493,6 +524,44 @@ final class FirebaseLiveMatchRepository implements LiveMatchRepository {
             j['tempoMs'] = action.elapsedMs;
             j['rodando'] = running;
             j['relogioEm'] = FieldValue.serverTimestamp();
+            if (action.type == LiveActionType.finalizar && rotation != null) {
+              j['rodizio'] = rotation.finished().toMap();
+            }
+          } else if (action.type == LiveActionType.queda) {
+            if (rotation == null) {
+              throw StateError('Esta partida não usa rodízio.');
+            }
+            if (rotation.stayingTeam(penaltyWinner: action.team) !=
+                action.team) {
+              throw StateError(
+                'O placar da queda mudou em outro aparelho. Confira antes de encerrar.',
+              );
+            }
+            j['rodizio'] = rotation
+                .next(
+                  penaltyWinner: action.team,
+                  elapsedMs: action.elapsedMs,
+                  activeEvents: stack.length,
+                )
+                .toMap();
+          } else if (action.type == LiveActionType.substituicao ||
+              action.type == LiveActionType.saida) {
+            final ref = dr.collection('players').doc(action.playerId);
+            final p = (await tx.get(ref)).data();
+            if (p == null || p['saiu'] == true) {
+              throw StateError('Este jogador já saiu da partida.');
+            }
+            if (action.type == LiveActionType.substituicao) {
+              final teams =
+                  (await tx.get(dr)).data()?['quantidadeEquipes'] as int? ?? 2;
+              final index = rotationTeamIds.indexOf(action.team ?? '');
+              if (index < 0 || index >= teams || p['time'] == action.team) {
+                throw StateError('Escolha outro time desta partida.');
+              }
+              tx.update(ref, {'time': action.team});
+            } else {
+              tx.update(ref, {'saiu': true});
+            }
           } else if (!isEvent) {
             throw StateError('Operação de súmula inválida.');
           }
@@ -516,6 +585,10 @@ final class FirebaseLiveMatchRepository implements LiveMatchRepository {
                 (effective.team == 'A' || effective.team == 'B')) {
               final score = effective.team == 'A' ? 'placarA' : 'placarB';
               j[score] = (j[score] as int) + sign;
+            }
+            if (effective.type == LiveActionType.gol && rotation != null) {
+              rotation = rotation.withGoal(effective.team!, sign);
+              j['rodizio'] = rotation.toMap();
             }
             if (goalRef != null) {
               tx.update(goalRef, {'assistenciaId': undo ? null : action.id});
@@ -625,8 +698,7 @@ final class FirebaseLiveMatchRepository implements LiveMatchRepository {
           )).data();
           if (p == null) throw StateError('Este jogador não participou.');
           final before = PlayerCareer.fromMap((await tx.get(sr)).data()),
-              a = j['placarA'] as int,
-              b = j['placarB'] as int,
+              outcome = MatchOutcome.fromGame(j),
               team = p['time'] as String;
           careerVersion = before.version;
           final after = MatchEvolutionEngine.apply(
@@ -635,12 +707,9 @@ final class FirebaseLiveMatchRepository implements LiveMatchRepository {
             goals: p['gols'] as int,
             assists: p['assistencias'] as int,
             saves: p['defesas'] as int,
-            won: team == 'A'
-                ? a > b
-                : (team == 'B' ? b > a : false),
-            conceded: team == 'A'
-                ? b
-                : (team == 'B' ? a : 0),
+            won: outcome.won(team),
+            conceded: outcome.conceded(team),
+            cleanSheet: outcome.cleanSheet(team),
             durationMs: j['tempoMs'] as int,
           );
           tx.set(sr, {
