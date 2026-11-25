@@ -9,6 +9,7 @@ import '../../../core/theme/app_colors.dart';
 import '../../cards/domain/player_attributes.dart';
 import '../../cards/domain/player_career.dart';
 import '../domain/live_match_models.dart';
+import '../domain/team_rotation.dart';
 import 'live_match_controller.dart';
 import 'live_match_effects.dart';
 import 'live_providers.dart';
@@ -18,6 +19,34 @@ String matchClockLabel(int ms) {
   return minutes >= 60
       ? '${minutes ~/ 60}:${(minutes % 60).toString().padLeft(2, '0')}:${(seconds % 60).toString().padLeft(2, '0')}'
       : '${minutes.toString().padLeft(2, '0')}:${(seconds % 60).toString().padLeft(2, '0')}';
+}
+
+String _teams(Iterable<String> ids) {
+  final names = ids.map((t) => 'Time $t').toList();
+  if (names.length <= 1) return names.join();
+  return '${names.sublist(0, names.length - 1).join(', ')} e ${names.last}';
+}
+
+String _count(int n, String singular, String plural) =>
+    n == 1 ? '1 $singular' : '$n $plural';
+
+/// Explica o que acontece ao encerrar a queda atual.
+String roundConsequence(TeamRotation r, {String? penaltyWinner}) {
+  final w = r.stayingIndex(penaltyWinner: penaltyWinner);
+  if (r.needsPenaltyWinner && w < 0) {
+    return 'Empate. Informe quem venceu nos pênaltis.';
+  }
+  if (w < 0) {
+    final line = [...r.queue, ...r.court];
+    return 'Empate: os dois times vão para o fim da fila. Entram ${_teams(line.take(2))}.';
+  }
+  final stay = r.court[w], out = r.court[1 - w];
+  final reason = r.tied
+      ? (r.tieRule == TieRule.penaltis
+            ? ' (vitória nos pênaltis)'
+            : ' (empate: fica quem entrou depois, sem somar vitória)')
+      : '';
+  return 'Time $stay fica em quadra$reason. Time $out vai para o fim da fila e entra o Time ${r.queue.first}.';
 }
 
 class LiveMatchScreen extends ConsumerStatefulWidget {
@@ -117,6 +146,118 @@ class _LiveMatchScreenState extends ConsumerState<LiveMatchScreen>
     }
   }
 
+  Future<void> _endRound(LiveMatchController c) async {
+    final r = c.rotation;
+    if (r == null) return;
+    String? penalty;
+    final yes = await showDialog<bool>(
+      context: context,
+      useRootNavigator: false,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, set) => AlertDialog(
+          title: Text('Encerrar a ${r.round}ª queda?'),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  'Placar: Time ${r.court[0]} ${r.score[0]} × ${r.score[1]} Time ${r.court[1]}',
+                  style: Theme.of(ctx).textTheme.titleMedium,
+                ),
+                if (r.needsPenaltyWinner) ...[
+                  const SizedBox(height: 12),
+                  const Text('Quem venceu nos pênaltis?'),
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 8,
+                    children: [
+                      for (final t in r.court)
+                        ChoiceChip(
+                          key: Key('live-penalty-$t'),
+                          label: Text('Time $t'),
+                          selected: penalty == t,
+                          onSelected: (_) => set(() => penalty = t),
+                        ),
+                    ],
+                  ),
+                ],
+                const SizedBox(height: 12),
+                Text(
+                  roundConsequence(r, penaltyWinner: penalty),
+                  key: const Key('live-round-consequence'),
+                ),
+                const SizedBox(height: 8),
+                const Text(
+                  'O fim da queda não pode ser desfeito. Os lances desta queda deixam de poder ser desfeitos.',
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('Voltar'),
+            ),
+            FilledButton(
+              key: const Key('live-end-round-confirm'),
+              onPressed: r.needsPenaltyWinner && penalty == null
+                  ? null
+                  : () => Navigator.pop(ctx, true),
+              child: const Text('Encerrar queda'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (yes == true && mounted) {
+      await _act(() => c.endRound(penaltyWinner: penalty));
+    }
+  }
+
+  Future<void> _playerAction(
+    LiveMatchController c,
+    TeamPlayer p,
+    String action,
+  ) async {
+    if (action.startsWith('time:')) {
+      await _act(() => c.movePlayer(p, action.substring(5)));
+      return;
+    }
+    final yes = await showDialog<bool>(
+      context: context,
+      useRootNavigator: false,
+      builder: (ctx) => AlertDialog(
+        title: Text('Registrar saída de ${p.name}?'),
+        content: const Text(
+          'Gols, assistências e defesas já registrados continuam na súmula. Depois da saída, não é possível registrar novos lances para essa pessoa.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Voltar'),
+          ),
+          FilledButton(
+            key: const Key('live-leave-confirm'),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Registrar saída'),
+          ),
+        ],
+      ),
+    );
+    if (yes == true && mounted) await _act(() => c.markLeft(p));
+  }
+
+  String _finishSummary(LiveMatchController c) {
+    final r = c.rotation;
+    if (r == null) return 'Placar: ${c.score('A')} × ${c.score('B')}.';
+    final leader = r.leader;
+    final pending = r.score[0] + r.score[1] > 0
+        ? ' A queda em andamento (${r.score[0]} × ${r.score[1]}) não entra na contagem de vitórias; encerre-a antes se ela valeu.'
+        : '';
+    return '${leader == null ? 'Sem campeão do dia: não há time com mais quedas vencidas que os demais.' : 'Campeão do dia: Time $leader, com ${_count(r.wins[leader]!, 'queda vencida', 'quedas vencidas')}.'}$pending';
+  }
+
   Future<void> _finish(LiveMatchController c) async {
     final wasLive = c.state?.status == 'em_andamento';
     if (wasLive) {
@@ -125,8 +266,10 @@ class _LiveMatchScreenState extends ConsumerState<LiveMatchScreen>
         useRootNavigator: false,
         builder: (ctx) => AlertDialog(
           title: const Text('Encerrar Fut?'),
-          content: Text(
-            'Placar: ${c.score('A')} × ${c.score('B')}. Os lances serão sincronizados e as estatísticas de todos os participantes serão contabilizadas. A súmula ficará fechada. Com menos de 10 minutos, os atributos não recebem XP.',
+          content: SingleChildScrollView(
+            child: Text(
+              '${_finishSummary(c)} Os lances serão sincronizados e as estatísticas de todos os participantes serão contabilizadas. A súmula ficará fechada. Com menos de 10 minutos, os atributos não recebem XP.',
+            ),
           ),
           actions: [
             TextButton(
@@ -212,7 +355,96 @@ class _LiveMatchScreenState extends ConsumerState<LiveMatchScreen>
     if (yes == true && mounted) await _act(c.discardPending);
   }
 
+  Widget _status(LiveMatchController c) => Text(
+    c.state?.status == 'finalizada'
+        ? 'Partida encerrada'
+        : c.clock.running
+        ? 'Bola rolando'
+        : 'Cronômetro pausado',
+  );
+
+  Widget _rotationHeader(LiveMatchController c, TeamRotation r) {
+    final finished = c.state?.status == 'finalizada';
+    Widget side(int i, Color color) => Expanded(
+      child: Column(
+        children: [
+          Text('TIME ${r.court[i]}', textAlign: TextAlign.center),
+          Text(
+            '${r.score[i]}',
+            key: Key('live-round-score-$i'),
+            style: TextStyle(fontFamily: 'Oswald', fontSize: 48, color: color),
+          ),
+        ],
+      ),
+    );
+    final wins = [
+      for (final t in r.teams.toList()..sort())
+        if ((r.wins[t] ?? 0) > 0) '$t ${r.wins[t]}',
+    ];
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          children: [
+            Text(
+              finished
+                  ? 'Rodízio encerrado após ${_count(r.round - 1, 'queda', 'quedas')} completa${r.round - 1 == 1 ? '' : 's'}'
+                  : '${r.round}ª QUEDA · ${matchClockLabel((c.clock.elapsedMs - r.roundStartMs).clamp(0, maxMatchMs))}',
+              key: const Key('live-round-title'),
+              textAlign: TextAlign.center,
+              style: Theme.of(context).textTheme.titleMedium,
+            ),
+            if (!finished)
+              Row(
+                children: [
+                  side(0, AppColors.primary),
+                  const Text('×', style: TextStyle(fontSize: 24)),
+                  side(1, AppColors.cyan),
+                ],
+              ),
+            if (!finished)
+              Text(
+                'Próximos: ${r.queue.map((t) => 'Time $t').join(' → ')}',
+                key: const Key('live-round-queue'),
+                textAlign: TextAlign.center,
+              ),
+            const SizedBox(height: 4),
+            Text(
+              wins.isEmpty
+                  ? 'Nenhuma queda vencida ainda'
+                  : 'Quedas vencidas: ${wins.join(' · ')}',
+              key: const Key('live-round-wins'),
+              textAlign: TextAlign.center,
+            ),
+            if (finished)
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: Text(
+                  r.champion == null
+                      ? 'Sem campeão do dia (empate em quedas vencidas)'
+                      : 'Campeão do dia: Time ${r.champion}',
+                  key: const Key('live-champion'),
+                  textAlign: TextAlign.center,
+                  style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                    color: AppColors.primary,
+                  ),
+                ),
+              ),
+            Text(
+              'Tempo total ${matchClockLabel(c.clock.elapsedMs)} · empate: ${r.tieRule.label.toLowerCase()}',
+              key: const Key('live-clock'),
+              textAlign: TextAlign.center,
+            ),
+            _status(c),
+          ],
+        ),
+      ),
+    );
+  }
+
   Widget _header(LiveMatchController c) {
+    final r = c.rotation;
+    if (r != null) return _rotationHeader(c, r);
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(16),
@@ -288,7 +520,9 @@ class _LiveMatchScreenState extends ConsumerState<LiveMatchScreen>
   }
 
   Widget _player(LiveMatchController c, TeamPlayer p) {
-    final enabled = c.canControl && !c.finishing && !_inputBusy;
+    final control = c.canControl && !c.finishing && !_inputBusy;
+    final enabled = control && c.canRecord(p);
+    final live = c.state?.status == 'em_andamento';
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(12),
@@ -308,14 +542,40 @@ class _LiveMatchScreenState extends ConsumerState<LiveMatchScreen>
                         style: Theme.of(context).textTheme.titleMedium,
                       ),
                       Text(
-                        '${cardPosition(p.position)} · ${p.goals} gol(s) · ${p.assists} assist. · ${p.saves} defesa(s)',
+                        '${cardPosition(p.position)} · ${_count(p.goals, 'gol', 'gols')} · ${_count(p.assists, 'assistência', 'assistências')} · ${_count(p.saves, 'defesa', 'defesas')}',
                       ),
+                      if (p.left)
+                        Text(
+                          'Saiu da partida',
+                          key: Key('live-left-${p.uid}'),
+                          style: const TextStyle(color: Color(0xffffd166)),
+                        ),
                     ],
                   ),
                 ),
+                if (live && c.canControl && !p.left)
+                  PopupMenuButton<String>(
+                    key: Key('live-player-menu-${p.uid}'),
+                    tooltip: 'Substituição ou saída de ${p.name}',
+                    enabled: control,
+                    onSelected: (a) => _playerAction(c, p, a),
+                    itemBuilder: (_) => [
+                      for (final t in c.teamIds.where((t) => t != p.team))
+                        PopupMenuItem(
+                          key: Key('live-move-${p.uid}-$t'),
+                          value: 'time:$t',
+                          child: Text('Trocar para o Time $t'),
+                        ),
+                      PopupMenuItem(
+                        key: Key('live-leave-${p.uid}'),
+                        value: 'saida',
+                        child: const Text('Registrar saída antecipada'),
+                      ),
+                    ],
+                  ),
               ],
             ),
-            if (c.state?.status == 'em_andamento')
+            if (live && c.canRecord(p))
               Row(
                 children: [
                   Expanded(
@@ -443,6 +703,19 @@ class _LiveMatchScreenState extends ConsumerState<LiveMatchScreen>
     );
   }
 
+  List<String> _teamOrder(LiveMatchController c) {
+    final r = c.rotation;
+    if (r == null || c.state?.status == 'finalizada') return c.teamIds;
+    return r.teams;
+  }
+
+  String _teamTitle(LiveMatchController c, String team) {
+    final r = c.rotation;
+    if (r == null || c.state?.status == 'finalizada') return 'TIME $team';
+    if (r.onCourt(team)) return 'TIME $team · em quadra';
+    return 'TIME $team · ${r.queue.indexOf(team) + 1}º na fila';
+  }
+
   @override
   Widget build(BuildContext context) {
     final c = ref.watch(liveControllerProvider(_key));
@@ -540,8 +813,7 @@ class _LiveMatchScreenState extends ConsumerState<LiveMatchScreen>
                               Expanded(
                                 child: OutlinedButton.icon(
                                   key: const Key('live-undo'),
-                                  onPressed:
-                                      c.activeEvents.isEmpty || c.finishing
+                                  onPressed: !c.canUndo || c.finishing
                                       ? null
                                       : () => _act(c.undo),
                                   icon: const Icon(Icons.undo),
@@ -549,6 +821,21 @@ class _LiveMatchScreenState extends ConsumerState<LiveMatchScreen>
                                 ),
                               ),
                             ],
+                          ),
+                        ),
+                      if (c.canControl && c.rotation != null)
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+                          child: SizedBox(
+                            width: double.infinity,
+                            child: FilledButton.tonalIcon(
+                              key: const Key('live-end-round'),
+                              onPressed: c.finishing || _inputBusy
+                                  ? null
+                                  : () => _endRound(c),
+                              icon: const Icon(Icons.sports),
+                              label: const Text('Encerrar queda'),
+                            ),
                           ),
                         ),
                       Expanded(
@@ -574,10 +861,11 @@ class _LiveMatchScreenState extends ConsumerState<LiveMatchScreen>
                                 'Limite de quatro horas atingido. Confira e encerre a súmula.',
                               ),
                             if (finished) _summary(c),
-                            for (final team in c.teamIds) ...[
+                            for (final team in _teamOrder(c)) ...[
                               const SizedBox(height: 16),
                               Text(
-                                'TIME $team',
+                                _teamTitle(c, team),
+                                key: Key('live-team-title-$team'),
                                 style: Theme.of(context).textTheme.titleLarge,
                               ),
                               ...c.players
@@ -590,14 +878,7 @@ class _LiveMatchScreenState extends ConsumerState<LiveMatchScreen>
                               style: Theme.of(context).textTheme.titleLarge,
                             ),
                             ...c.events
-                                .where(
-                                  (e) => [
-                                    LiveActionType.gol,
-                                    LiveActionType.assistencia,
-                                    LiveActionType.defesa,
-                                    LiveActionType.anular,
-                                  ].contains(e.type),
-                                )
+                                .where((e) => scoreSheetActions.contains(e.type))
                                 .toList()
                                 .reversed
                                 .take(30)
@@ -610,19 +891,31 @@ class _LiveMatchScreenState extends ConsumerState<LiveMatchScreen>
                                       '';
                                   return ListTile(
                                     contentPadding: EdgeInsets.zero,
-                                    leading: Icon(
-                                      e.type == LiveActionType.gol
-                                          ? Icons.sports_soccer
-                                          : e.type == LiveActionType.assistencia
-                                          ? Icons.assistant_direction_outlined
-                                          : e.type == LiveActionType.anular
-                                          ? Icons.undo
-                                          : Icons.shield_outlined,
-                                    ),
+                                    leading: Icon(switch (e.type) {
+                                      LiveActionType.gol => Icons.sports_soccer,
+                                      LiveActionType.assistencia =>
+                                        Icons.assistant_direction_outlined,
+                                      LiveActionType.anular => Icons.undo,
+                                      LiveActionType.queda => Icons.sports,
+                                      LiveActionType.substituicao =>
+                                        Icons.swap_horiz,
+                                      LiveActionType.saida => Icons.logout,
+                                      _ => Icons.shield_outlined,
+                                    }),
                                     title: Text(
-                                      e.type == LiveActionType.anular
-                                          ? 'Lance desfeito'
-                                          : '${e.type.name} · $name',
+                                      switch (e.type) {
+                                        LiveActionType.anular =>
+                                          'Lance desfeito',
+                                        LiveActionType.queda =>
+                                          e.team == null
+                                              ? 'Fim de queda · saem os dois times'
+                                              : 'Fim de queda · Time ${e.team} fica',
+                                        LiveActionType.substituicao =>
+                                          'Substituição · $name',
+                                        LiveActionType.saida =>
+                                          'Saída antecipada · $name',
+                                        _ => '${e.type.name} · $name',
+                                      },
                                       style: TextStyle(
                                         decoration: e.cancelled
                                             ? TextDecoration.lineThrough
