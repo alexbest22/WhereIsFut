@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../core/presentation/error_message.dart';
 import '../../../core/presentation/form_page.dart';
 import '../../../core/utils/group_time.dart';
+import '../../../core/utils/plural.dart';
 import '../domain/season.dart';
 import 'group_providers.dart';
 
@@ -18,9 +19,6 @@ class HallOfFameScreen extends ConsumerWidget {
   });
 
   final String uid, groupId, groupName, timeZone;
-
-  static String _plural(int n, String singular, String plural) =>
-      n == 1 ? '1 $singular' : '$n $plural';
 
   Widget _highlight(
     BuildContext context,
@@ -49,7 +47,7 @@ class HallOfFameScreen extends ConsumerWidget {
           Text(s.name, style: Theme.of(context).textTheme.titleLarge),
           const SizedBox(height: 4),
           Text(
-            '${groupDate(s.startedAt, timeZone)} a ${groupDate(s.endedAt, timeZone)} · ${_plural(s.matches, 'partida', 'partidas')}',
+            '${groupDate(s.startedAt, timeZone)} a ${groupDate(s.endedAt, timeZone)} · ${plural(s.matches, 'partida', 'partidas')}',
           ),
           const SizedBox(height: 8),
           if (!s.hasHighlights)
@@ -63,7 +61,7 @@ class HallOfFameScreen extends ConsumerWidget {
               Icons.sports_soccer,
               'Artilheiro',
               s.scorer,
-              (v) => _plural(v, 'gol', 'gols'),
+              (v) => plural(v, 'gol', 'gols'),
             ),
             _highlight(
               context,
@@ -71,7 +69,7 @@ class HallOfFameScreen extends ConsumerWidget {
               Icons.assistant_direction_outlined,
               'Garçom',
               s.assister,
-              (v) => _plural(v, 'assistência', 'assistências'),
+              (v) => plural(v, 'assistência', 'assistências'),
             ),
             _highlight(
               context,
@@ -79,7 +77,7 @@ class HallOfFameScreen extends ConsumerWidget {
               Icons.shield_outlined,
               'Paredão',
               s.keeper,
-              (v) => _plural(v, 'defesa', 'defesas'),
+              (v) => plural(v, 'defesa', 'defesas'),
             ),
             _highlight(
               context,
@@ -87,7 +85,7 @@ class HallOfFameScreen extends ConsumerWidget {
               Icons.emoji_events_outlined,
               'Mais vitórias',
               s.winner,
-              (v) => _plural(v, 'vitória', 'vitórias'),
+              (v) => plural(v, 'vitória', 'vitórias'),
             ),
           ],
         ],
@@ -118,7 +116,7 @@ class HallOfFameScreen extends ConsumerWidget {
             Text(
               list.isEmpty
                   ? 'Nenhuma temporada encerrada ainda.'
-                  : '${_plural(list.length, 'temporada encerrada', 'temporadas encerradas')}.',
+                  : '${plural(list.length, 'temporada encerrada', 'temporadas encerradas')}.',
               key: const Key('hall-count'),
             ),
             const SizedBox(height: 16),
