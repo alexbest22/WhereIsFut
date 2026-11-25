@@ -24,6 +24,8 @@ class Effects implements LiveMatchEffects {
   Future<void> alarm() async {}
   @override
   Future<void> close() async {}
+  @override
+  void unlock() {}
 }
 
 final now = DateTime.utc(2026, 11, 24, 20);
