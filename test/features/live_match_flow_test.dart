@@ -9,8 +9,10 @@ import 'package:where_is_fut/features/matches/presentation/live_match_screen.dar
 import 'package:where_is_fut/features/matches/presentation/live_match_controller.dart';
 import 'package:where_is_fut/features/matches/presentation/live_match_effects.dart';
 import 'package:where_is_fut/features/matches/presentation/live_providers.dart';
+import 'package:where_is_fut/features/matches/presentation/mvp_providers.dart';
 
 import '../support/fake_live_match_repository.dart';
+import '../support/fake_mvp_repository.dart';
 
 class Effects implements LiveMatchEffects {
   @override
@@ -107,6 +109,8 @@ void main() {
       );
       addTearDown(controller.dispose);
       await controller.initialize();
+      final mvp = FakeMvp(uid: 'owner', finishedAt: null);
+      addTearDown(mvp.close);
       await t.pumpWidget(
         ProviderScope(
           overrides: [
@@ -116,6 +120,7 @@ void main() {
             liveStoreProvider(('owner', 'g', 'm'))
                 .overrideWithValue(MemoryLiveStore()),
             liveEffectsProvider.overrideWithValue(Effects()),
+            mvpRepositoryProvider('owner').overrideWithValue(mvp),
           ],
           child: MaterialApp(
             theme: AppTheme.dark,
@@ -141,9 +146,17 @@ void main() {
       await tap(t, 'live-finish-confirm');
       await t.pumpAndSettle();
       expect(find.text('Súmula e evolução'), findsOneWidget);
-      await t.drag(find.byType(ListView).first, const Offset(0, 2000));
+      expect(find.byKey(const Key('mvp-section')), findsOneWidget);
+      mvp
+        ..finishedAt = DateTime.now()
+        ..emit();
       await t.pumpAndSettle();
-      await t.ensureVisible(find.byKey(const Key('live-evolution-count')));
+      expect(find.byKey(const Key('mvp-candidate-b1')), findsOneWidget);
+      await t.scrollUntilVisible(
+        find.byKey(const Key('live-evolution-count')),
+        200,
+        scrollable: find.byType(Scrollable).last,
+      );
       expect(find.text('4 de 4 cartas atualizadas'), findsOneWidget);
       for (final player in repo.roster) {
         final career = repo.careers[player.uid]!;
