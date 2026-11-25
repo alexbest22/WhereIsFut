@@ -2,6 +2,7 @@ import '../../cards/domain/player_attributes.dart';
 import '../../cards/domain/player_career.dart';
 
 /// Todo resultado conta estatísticas; XP exige dez minutos jogados.
+/// `cleanSheet` substitui `conceded == 0` quando informado (rodízio).
 abstract final class MatchEvolutionEngine {
   static Map<String, int> awards({
     required String position,
@@ -11,6 +12,7 @@ abstract final class MatchEvolutionEngine {
     required bool won,
     required int conceded,
     required int durationMs,
+    bool? cleanSheet,
   }) {
     if ([goals, assists, saves, conceded].any((n) => n < 0 || n > 1000) ||
         durationMs < 0 ||
@@ -26,7 +28,7 @@ abstract final class MatchEvolutionEngine {
       'dri': keeper ? 0 : goals,
       'def':
           (saves ~/ 2) * (keeper ? 2 : 1) +
-          (conceded == 0 ? (keeper ? 3 : 1) : 0) +
+          ((cleanSheet ?? conceded == 0) ? (keeper ? 3 : 1) : 0) +
           (keeper && won ? 1 : 0),
       'fis': 1 + (won ? 1 : 0),
     };
@@ -42,6 +44,7 @@ abstract final class MatchEvolutionEngine {
     required bool won,
     required int conceded,
     required int durationMs,
+    bool? cleanSheet,
   }) {
     final xp = awards(
       position: position,
@@ -51,6 +54,7 @@ abstract final class MatchEvolutionEngine {
       won: won,
       conceded: conceded,
       durationMs: durationMs,
+      cleanSheet: cleanSheet,
     );
     final values = before.attributes.toMap(), progress = <String, int>{};
     for (final k in PlayerCareer.keys) {
