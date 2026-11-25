@@ -9,6 +9,7 @@ import 'package:where_is_fut/features/auth/domain/auth_repository.dart';
 import 'package:where_is_fut/features/auth/domain/profile_repository.dart';
 import 'package:where_is_fut/features/groups/domain/group_ranking.dart';
 import 'package:where_is_fut/features/groups/domain/group_repository.dart';
+import 'package:where_is_fut/features/groups/domain/season.dart';
 
 class FakeAuth implements AuthRepository {
   final _changes = StreamController<SessionUser?>.broadcast();
@@ -298,6 +299,11 @@ class FakeGroups implements GroupRepository {
     membersByGroup[groupId] = list;
   }
 
+  /// Hall da Fama em memória; encerrar a temporada zera as partidas do ranking.
+  final seasonsByGroup = <String, List<HallOfFameSeason>>{};
+  final seasonStarts = <String, DateTime>{};
+  DateTime Function() clock = () => DateTime.utc(2026, 11, 24, 12);
+
   @override
   Future<GroupRanking> getGroupRanking(String groupId) async {
     if (rankingError != null) throw rankingError!;
@@ -305,6 +311,43 @@ class FakeGroups implements GroupRepository {
       members: await listMembers(groupId),
       attributesByUid: attributesByUid,
       matches: matchesByGroup[groupId] ?? const [],
+      seasonNumber: (seasonsByGroup[groupId]?.length ?? 0) + 1,
+      seasonStart: seasonStarts[groupId],
     );
+  }
+
+  @override
+  Future<List<HallOfFameSeason>> listSeasons(String groupId) async {
+    if (rankingError != null) throw rankingError!;
+    return (seasonsByGroup[groupId] ?? const []).reversed.toList();
+  }
+
+  @override
+  Future<HallOfFameSeason> closeSeason(
+    String groupId, {
+    required String name,
+  }) async {
+    if (managementError != null) throw managementError!;
+    final ranking = await getGroupRanking(groupId);
+    final h = HallOfFameSeason.highlightsFrom(ranking);
+    SeasonHighlight? read(String k) => h[k] == null
+        ? null
+        : SeasonHighlight.fromMap(Map<String, dynamic>.from(h[k] as Map));
+    final now = clock();
+    final season = HallOfFameSeason(
+      number: ranking.seasonNumber,
+      name: name.trim(),
+      startedAt: seasonStarts[groupId] ?? DateTime.utc(2026, 1, 1),
+      endedAt: now,
+      matches: ranking.completedMatches,
+      scorer: read('artilheiro'),
+      assister: read('garcom'),
+      keeper: read('paredao'),
+      winner: read('vitorias'),
+    );
+    (seasonsByGroup[groupId] ??= []).add(season);
+    seasonStarts[groupId] = now;
+    matchesByGroup[groupId] = [];
+    return season;
   }
 }
