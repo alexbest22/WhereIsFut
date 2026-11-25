@@ -94,7 +94,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     try {
       final bytes = await ref
           .read(avatarPickerProvider)
-          .pick(widget.uid, source);
+          .pick(context, widget.uid, source);
       if (bytes != null && mounted) {
         setState(() {
           _photo = bytes;
