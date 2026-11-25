@@ -34,6 +34,9 @@ A limpeza roda no GitHub Actions a cada dois dias, fora do Firebase, com uma con
 | Recibo de evolução | Titular ou integrantes do grupo envolvido | Criação recíproca com carreira/marcador; imutável |
 | Sorteio e snapshots | Integrantes ativos | Preparação por responsável, com valores canônicos e versão do elenco |
 | Operações da súmula | Integrantes ativos | Mesário responsável ativo; autoria, placar, contadores e anulações validados |
+| Voto de craque | Apenas o eleitor, GET; listagem proibida | Participante ativo, uma vez, em outro participante, nas 2 horas após o encerramento; imutável |
+| Apuração do craque | Integrantes ativos | Incremento recíproco com o voto; concessão do bônus por integrante ativo após o prazo, uma vez por líder |
+| Recibo de prêmio | Titular ou integrantes do grupo envolvido; listagem limitada ao titular | Criação recíproca com carreira/apuração; imutável |
 | Demais caminhos | Bloqueada | Bloqueada |
 
 Conhecer o ID de um grupo não concede acesso. `groupIds` no perfil é descoberta, não autoridade. O vínculo canônico deve existir e estar ativo. `notaHabilidade` legada e posição oficial não podem ser alteradas, nem pelo proprietário. O campo separado `forcaSorteio` pode ser calibrado pelo responsável entre 50 e 99, sem alterar atributos da carta.
@@ -96,6 +99,8 @@ A duração declarada é limitada pelo tempo desde o início no servidor. Toda p
 `playerStats/{uid}` permite GET autenticado por UID conhecido, sem listagem. Contém somente XP, totais competitivos, versão, timestamp e ID opaco; não expõe nome, e-mail, avatar ou grupo. Os detalhes de origem ficam em recibos privados para o titular ou integrantes do grupo. Os atributos não são duplicados como valores oficiais editáveis.
 
 O rascunho é um arquivo privado por projeto/UID/grupo/partida, com gravações serializadas, contexto validado e limite de 2 MiB. Logout descarta o controlador e interrompe novos envios; operações conferem o UID autenticado. O backup Android foi desabilitado. Lances pendentes são preservados após falha; descartá-los exige confirmação na interface.
+
+A votação de craque usa o horário do servidor no encerramento (`jogo.finalizadaEm`) para abrir e fechar o prazo de 2 horas. As regras não percorrem coleções, então cada voto atualiza a apuração na mesma escrita e o servidor confere incremento, total e líderes. O bônus de +2 XP DRI e +1 XP RIT exige prazo encerrado, líder ainda não premiado, carreira com versão seguinte e recibo em `premios` com a mesma origem. `applyMvp` é avaliada antes de `applyCareer` e sem erro quando não há prêmio, porque um erro numa expressão `||` nega a escrita inteira.
 
 A aplicação das cartas é retomável por participante. Uma interrupção não duplica recibos anteriores, mas exige um cliente conectado para concluir os demais. Regras verificam a consistência do relato autorizado; não comprovam a ocorrência física dos lances. Detalhes na [súmula](sumula_partida.md).
 
