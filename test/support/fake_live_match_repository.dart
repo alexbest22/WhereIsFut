@@ -215,7 +215,8 @@ class FakeLiveMatches implements LiveMatchRepository {
   /// Espelha as transições validadas pelas regras para o rodízio e as trocas.
   void _rotate(LiveAction a) {
     final r = rotation;
-    if (a.type == LiveActionType.substituicao || a.type == LiveActionType.saida) {
+    if (a.type == LiveActionType.substituicao ||
+        a.type == LiveActionType.saida) {
       final i = roster.indexWhere((p) => p.uid == a.playerId);
       if (i < 0 || roster[i].left) throw StateError('Jogador indisponível.');
       roster[i] = a.type == LiveActionType.saida
@@ -284,6 +285,8 @@ class FakeLiveMatches implements LiveMatchRepository {
       won: outcome.won(p.team),
       conceded: outcome.conceded(p.team),
       cleanSheet: outcome.cleanSheet(p.team),
+      roundsPlayed: outcome.roundsPlayed(p.team),
+      roundsWon: outcome.roundsWon(p.team),
       durationMs: state.elapsedMs,
     );
     final r = EvolutionReceipt(before, after);
@@ -337,6 +340,7 @@ class FakeLiveMatches implements LiveMatchRepository {
     lastPlayersPerTeam = playersPerTeam;
     return (await draw(g, m))!;
   }
+
   @override
   Future<void> setStrength(String g, String uid, int? strength) async {}
   @override
