@@ -6,6 +6,7 @@ import '../../../core/presentation/form_page.dart';
 import '../../../core/widgets/player_card_widget.dart';
 import '../../auth/presentation/profile_screen.dart';
 import '../../../core/utils/group_time.dart';
+import '../../../core/utils/plural.dart';
 import '../domain/group_ranking.dart';
 import 'group_labels.dart';
 import 'group_providers.dart';
@@ -113,12 +114,9 @@ class _GroupRankingScreenState extends ConsumerState<GroupRankingScreen> {
     ],
   );
 
-  String _plural(int count, String singular, String plural) =>
-      count == 1 ? '1 $singular' : '$count $plural';
-
   String _matchesSummary(int count) {
     if (count == 0) return 'Nenhuma partida finalizada nesta temporada.';
-    return '${_plural(count, 'partida finalizada', 'partidas finalizadas')} nesta temporada.';
+    return '${plural(count, 'partida finalizada', 'partidas finalizadas')} nesta temporada.';
   }
 
   Widget _buildTabSelector() => Wrap(
@@ -212,7 +210,7 @@ class _GroupRankingScreenState extends ConsumerState<GroupRankingScreen> {
                   ),
                   const SizedBox(height: 4),
                   Text(
-                    '${positionLabels[entries[i].position] ?? entries[i].position} • ${roleLabel(entries[i].role)} • ${_plural(entries[i].matches, 'partida', 'partidas')} no grupo (${_plural(entries[i].wins, 'vitória', 'vitórias')})',
+                    '${positionLabels[entries[i].position] ?? entries[i].position} • ${roleLabel(entries[i].role)} • ${plural(entries[i].matches, 'partida', 'partidas')} no grupo (${plural(entries[i].wins, 'vitória', 'vitórias')})',
                   ),
                   const SizedBox(height: 12),
                   Center(
@@ -338,7 +336,7 @@ class _GroupRankingScreenState extends ConsumerState<GroupRankingScreen> {
                 itemKeyPrefix: 'ranking-scorers',
                 entries: ranking.topScorers,
                 metricLabel: (entry) =>
-                    '${_plural(entry.goals, 'gol', 'gols')} • ${_plural(entry.matches, 'partida', 'partidas')} (${_plural(entry.wins, 'vitória', 'vitórias')})',
+                    '${plural(entry.goals, 'gol', 'gols')} • ${plural(entry.matches, 'partida', 'partidas')} (${plural(entry.wins, 'vitória', 'vitórias')})',
               ),
               RankingTab.assists => _buildLeaderboardSection(
                 context,
@@ -349,7 +347,7 @@ class _GroupRankingScreenState extends ConsumerState<GroupRankingScreen> {
                 itemKeyPrefix: 'ranking-assists',
                 entries: ranking.topAssists,
                 metricLabel: (entry) =>
-                    '${_plural(entry.assists, 'assistência', 'assistências')} • ${_plural(entry.matches, 'partida', 'partidas')} (${_plural(entry.wins, 'vitória', 'vitórias')})',
+                    '${plural(entry.assists, 'assistência', 'assistências')} • ${plural(entry.matches, 'partida', 'partidas')} (${plural(entry.wins, 'vitória', 'vitórias')})',
               ),
               RankingTab.keepers => _buildLeaderboardSection(
                 context,
@@ -360,7 +358,7 @@ class _GroupRankingScreenState extends ConsumerState<GroupRankingScreen> {
                 itemKeyPrefix: 'ranking-keepers',
                 entries: ranking.topGoalkeepers,
                 metricLabel: (entry) =>
-                    '${_plural(entry.saves, 'defesa', 'defesas')} • ${_plural(entry.cleanSheets, 'jogo sem sofrer gol', 'jogos sem sofrer gol')}',
+                    '${plural(entry.saves, 'defesa', 'defesas')} • ${plural(entry.cleanSheets, 'jogo sem sofrer gol', 'jogos sem sofrer gol')}',
               ),
               RankingTab.wins => _buildLeaderboardSection(
                 context,
@@ -372,7 +370,7 @@ class _GroupRankingScreenState extends ConsumerState<GroupRankingScreen> {
                 itemKeyPrefix: 'ranking-wins',
                 entries: ranking.topWinners,
                 metricLabel: (entry) =>
-                    '${_plural(entry.wins, 'vitória', 'vitórias')} • ${_plural(entry.matches, 'partida', 'partidas')}',
+                    '${plural(entry.wins, 'vitória', 'vitórias')} • ${plural(entry.matches, 'partida', 'partidas')}',
               ),
             },
           ],
