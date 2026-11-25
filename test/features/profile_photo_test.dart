@@ -19,7 +19,11 @@ class PhotoPicker implements AvatarPicker {
   String? owner;
   final sources = <AvatarSource>[];
   @override
-  Future<Uint8List?> pick(String uid, AvatarSource source) async {
+  Future<Uint8List?> pick(
+    BuildContext context,
+    String uid,
+    AvatarSource source,
+  ) async {
     sources.add(source);
     return next;
   }
