@@ -10,6 +10,7 @@ import '../../cards/domain/player_career.dart';
 import '../data/live_match_store.dart';
 import '../domain/live_match_models.dart';
 import '../domain/match_clock.dart';
+import '../domain/team_rotation.dart';
 
 final class LiveMatchController extends ChangeNotifier {
   LiveMatchController({
@@ -128,8 +129,76 @@ final class LiveMatchController extends ChangeNotifier {
   int score(String team) => activeEvents
       .where((e) => e.type == LiveActionType.gol && e.team == team)
       .length;
+
+  /// Operações na ordem de aplicação: servidor, confirmadas e pendentes.
+  List<LiveAction> get _timeline {
+    final ids = <String>{};
+    return [
+      for (final e in [..._serverEvents, ..._acknowledged, ..._pending])
+        if (ids.add(e.id)) e,
+    ];
+  }
+
+  /// Rodízio reconstruído a partir dos lances, incluindo os pendentes neste
+  /// aparelho. Usa o estado do servidor se a reconstrução não for possível.
+  ({TeamRotation? rotation, Set<String> round}) get _replay {
+    final confirmed = state?.rotation;
+    if (confirmed == null) return (rotation: null, round: const {});
+    var r = TeamRotation.initial(confirmed.teams.length, confirmed.tieRule);
+    final active = <String>[], round = <String>{};
+    final byId = <String, LiveAction>{};
+    try {
+      for (final e in _timeline) {
+        byId[e.id] = e;
+        switch (e.type) {
+          case LiveActionType.gol:
+            r = r.withGoal(e.team!, 1);
+            active.add(e.id);
+            round.add(e.id);
+          case LiveActionType.assistencia || LiveActionType.defesa:
+            active.add(e.id);
+            round.add(e.id);
+          case LiveActionType.anular:
+            final target = byId[e.targetId];
+            if (target?.type == LiveActionType.gol) {
+              r = r.withGoal(target!.team!, -1);
+            }
+            active.remove(e.targetId);
+            round.remove(e.targetId);
+          case LiveActionType.queda:
+            r = r.next(
+              penaltyWinner: e.team,
+              elapsedMs: e.elapsedMs,
+              activeEvents: active.length,
+            );
+            round.clear();
+          default:
+            break;
+        }
+      }
+    } catch (_) {
+      return (
+        rotation: confirmed,
+        round: state!.activeEvents.skip(confirmed.base).toSet(),
+      );
+    }
+    return (rotation: state?.status == 'finalizada' ? confirmed : r, round: round);
+  }
+
+  TeamRotation? get rotation => _replay.rotation;
+
+  /// Na súmula com rodízio, somente lances da queda atual podem ser desfeitos.
+  bool get canUndo {
+    final active = activeEvents;
+    if (active.isEmpty) return false;
+    final replay = _replay;
+    return replay.rotation == null || replay.round.contains(active.last.id);
+  }
+
   List<String> get teamIds {
-    final ids = _players
+    final r = rotation;
+    if (r != null) return rotationTeamIds.take(r.teams.length).toList();
+    final ids = _lineup
         .map((p) => p.team)
         .where((t) => t.isNotEmpty)
         .toSet()
@@ -138,7 +207,22 @@ final class LiveMatchController extends ChangeNotifier {
     return ids.isEmpty ? const ['A', 'B'] : ids;
   }
 
-  List<TeamPlayer> get players => _players.map((p) {
+  /// Escalação com as substituições e saídas, inclusive as pendentes.
+  List<TeamPlayer> get _lineup {
+    final byUid = {for (final p in _players) p.uid: p};
+    for (final e in _timeline) {
+      final p = byUid[e.playerId];
+      if (p == null) continue;
+      if (e.type == LiveActionType.substituicao && e.team != null) {
+        byUid[p.uid] = p.assigned(e.team!);
+      } else if (e.type == LiveActionType.saida) {
+        byUid[p.uid] = p.leaving();
+      }
+    }
+    return [for (final p in _players) byUid[p.uid]!];
+  }
+
+  List<TeamPlayer> get players => _lineup.map((p) {
     final e = activeEvents.where((e) => e.playerId == p.uid);
     return p.performance(
       goalDelta: e.where((e) => e.type == LiveActionType.gol).length - p.goals,
@@ -149,15 +233,23 @@ final class LiveMatchController extends ChangeNotifier {
           e.where((e) => e.type == LiveActionType.defesa).length - p.saves,
     );
   }).toList();
-  List<LiveAction> availableGoals(TeamPlayer p) => activeEvents
-      .where(
-        (e) =>
-            e.type == LiveActionType.gol &&
-            e.team == p.team &&
-            e.playerId != p.uid &&
-            e.assistId == null,
-      )
-      .toList();
+  List<LiveAction> availableGoals(TeamPlayer p) {
+    final replay = _replay;
+    return activeEvents
+        .where(
+          (e) =>
+              e.type == LiveActionType.gol &&
+              e.team == p.team &&
+              e.playerId != p.uid &&
+              e.assistId == null &&
+              (replay.rotation == null || replay.round.contains(e.id)),
+        )
+        .toList();
+  }
+
+  /// O jogador pode receber lances: não saiu e, no rodízio, está em quadra.
+  bool canRecord(TeamPlayer p) =>
+      !p.left && (rotation?.onCourt(p.team) ?? true);
   Future<void> initialize() async {
     try {
       final saved = await store.load();
@@ -267,8 +359,18 @@ final class LiveMatchController extends ChangeNotifier {
     ].contains(type)) {
       throw ArgumentError('Lance inválido.');
     }
-    if (!_players.any((p) => p.uid == player.uid && p.team == player.team)) {
-      throw StateError('Jogador não está nesta partida.');
+    final current = _lineup
+        .where((p) => p.uid == player.uid && p.team == player.team)
+        .firstOrNull;
+    if (current == null) {
+      throw StateError('Jogador não está neste time.');
+    }
+    if (!canRecord(current)) {
+      throw StateError(
+        current.left
+            ? 'Este jogador já saiu da partida.'
+            : 'O Time ${current.team} não está em quadra.',
+      );
     }
     if (type == LiveActionType.assistencia &&
         !availableGoals(player).any((g) => g.id == goalId)) {
@@ -292,13 +394,78 @@ final class LiveMatchController extends ChangeNotifier {
   }
 
   Future<void> undo() async {
-    if (!canControl || finishing || activeEvents.isEmpty) return;
+    if (!canControl || finishing || !canUndo) return;
     await _append(
       LiveAction(
         id: createOperationId(),
         type: LiveActionType.anular,
         elapsedMs: clock.elapsedMs,
         targetId: activeEvents.last.id,
+      ),
+    );
+  }
+
+  void _requireControl() {
+    if (!canControl || finishing) {
+      throw StateError('Esta súmula está somente para leitura.');
+    }
+  }
+
+  /// Encerra a queda: o vencedor fica, o perdedor vai para o fim da fila.
+  /// Em empate com pênaltis, informe `penaltyWinner`.
+  Future<void> endRound({String? penaltyWinner}) async {
+    _requireControl();
+    final r = rotation;
+    if (r == null) throw StateError('Esta partida não usa rodízio.');
+    if (r.needsPenaltyWinner && !r.onCourt(penaltyWinner ?? '')) {
+      throw StateError('Informe quem venceu nos pênaltis.');
+    }
+    if (_pending.length >= 1000) throw StateError('Limite de lances atingido.');
+    final elapsed = clock.elapsedMs;
+    await _append(
+      LiveAction(
+        id: createOperationId(),
+        type: LiveActionType.queda,
+        elapsedMs: elapsed < r.roundStartMs ? r.roundStartMs : elapsed,
+        team: r.stayingTeam(penaltyWinner: penaltyWinner),
+      ),
+    );
+  }
+
+  /// Troca o jogador de time sem perder gols, assistências e defesas.
+  Future<void> movePlayer(TeamPlayer player, String team) async {
+    _requireControl();
+    final current = _lineup.where((p) => p.uid == player.uid).firstOrNull;
+    if (current == null || current.left) {
+      throw StateError('Este jogador não está disponível.');
+    }
+    if (current.team == team || !teamIds.contains(team)) {
+      throw StateError('Escolha outro time desta partida.');
+    }
+    await _append(
+      LiveAction(
+        id: createOperationId(),
+        type: LiveActionType.substituicao,
+        elapsedMs: clock.elapsedMs,
+        playerId: player.uid,
+        team: team,
+      ),
+    );
+  }
+
+  /// Registra a saída antecipada; os números já registrados permanecem.
+  Future<void> markLeft(TeamPlayer player) async {
+    _requireControl();
+    final current = _lineup.where((p) => p.uid == player.uid).firstOrNull;
+    if (current == null || current.left) {
+      throw StateError('Este jogador não está disponível.');
+    }
+    await _append(
+      LiveAction(
+        id: createOperationId(),
+        type: LiveActionType.saida,
+        elapsedMs: clock.elapsedMs,
+        playerId: player.uid,
       ),
     );
   }
@@ -528,7 +695,7 @@ final class LiveMatchController extends ChangeNotifier {
   void _restore(Map<String, dynamic> d) {
     if ((d['pendentes'] as List).length > 1000 ||
         (d['jogadores'] as List).length > 100 ||
-        (d['eventos'] as List).length > 2001) {
+        (d['eventos'] as List).length > 4000) {
       throw const FormatException('Rascunho de súmula inválido.');
     }
     state = d['estado'] == null
@@ -589,6 +756,7 @@ final class LiveMatchController extends ChangeNotifier {
     'total': s.eventCount,
     'aplicados': s.applied,
     'ultima': s.lastOperation,
+    'rodizio': s.rotation?.toMap(),
   };
   static LiveMatchState _decodeState(Map<String, dynamic> d) => LiveMatchState(
     status: d['status'] as String,
@@ -610,6 +778,9 @@ final class LiveMatchController extends ChangeNotifier {
     eventCount: d['total'] as int,
     applied: List<String>.from(d['aplicados'] as List),
     lastOperation: d['ultima'] as String?,
+    rotation: d['rodizio'] is Map
+        ? TeamRotation.fromMap(Map<String, dynamic>.from(d['rodizio'] as Map))
+        : null,
   );
   @override
   void dispose() {
