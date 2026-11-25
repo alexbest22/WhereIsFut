@@ -76,3 +76,6 @@ ui-debug.log*
 # Configuração local do projeto online
 /config/firebase.online.json
 /config/firebase.web.json
+
+# Atalhos locais do Claude Code para .agents/skills (recriados conforme o AGENTS.md)
+/.claude/skills/
