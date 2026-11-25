@@ -47,6 +47,22 @@ O sorteio em múltiplas equipes (2 a 6 na interface, até 10 no servidor) e a es
 
 **Próxima etapa:** votação de craque (MVP). App Links com Firebase Hosting e o rateio permanecem como evoluções futuras.
 
+### Etapa 5 — Rodízio e temporadas
+
+**Estado:** implementada e validada localmente (análise estática, testes Flutter e testes de regras nos emuladores) na branch `feat/etapa5-rodizio-temporadas`, desenvolvida em paralelo à etapa 4 (MVP) por decisão do usuário. Conferência visual em tela, publicação das regras em `where-is-fut`, APK e site ainda pendentes.
+
+* **Rodízio "quem ganha fica":** partidas sorteadas em 3 a 10 equipes iniciam com A e B em quadra e as demais na fila, na ordem do sorteio. O mesário toca em **Encerrar queda**: o vencedor fica, o perdedor vai para o fim da fila e entra o próximo time. Gols, assistências e defesas só podem ser registrados para os dois times em quadra.
+* **Critério de empate,** escolhido ao tocar em **Iniciar Fut**: **saem os dois** (ambos vão para o fim da fila), **fica quem entrou depois** (permanece o time com menos tempo em quadra, sem somar vitória; se os dois entraram juntos, saem os dois) ou **disputa de pênaltis** (o mesário informa o vencedor, que soma a vitória da queda; os gols dos pênaltis não entram nas estatísticas).
+* **Campeão do dia:** único time com mais quedas vencidas. Ele recebe a vitória na carta (XP e total de vitórias). Empate no topo não concede vitória a ninguém. Os jogos sem sofrer gol exigem ao menos uma queda encerrada e somam os gols sofridos também na queda em andamento. A queda em andamento no encerramento do Fut não conta como vitória.
+* **Substituições e saída antecipada:** no menu de cada jogador, o mesário pode trocá-lo de time (por exemplo, para goleiro fixo) ou registrar a saída antecipada. Os números já registrados permanecem; quem saiu não recebe novos lances. Vitória e gols sofridos usam o time final do jogador.
+* **Desfazer:** somente lances da queda em andamento; o fim de uma queda não pode ser desfeito.
+* **Funcionamento sem conexão:** quedas, substituições e saídas entram no rascunho local e na fila de sincronização idempotente. O rodízio é reconstruído a partir dos lances, inclusive dos pendentes.
+* **Temporadas e Hall da Fama:** em **Ranking e pódio do grupo**, proprietário e administradores podem **encerrar a temporada**. Os líderes (artilheiro, garçom, paredão por defesas e mais vitórias) vão para o **Hall da Fama**, imutável. O ranking passa a considerar somente as partidas encerradas desde o início da nova temporada. Cartas, XP e o histórico pessoal não são zerados. Há também a aba **Vitórias** no ranking.
+* **Segurança:** as regras validam a configuração inicial do rodízio, cada transição de queda (vencedor, fila, contadores e base de lances), o placar da queda, o campeão no encerramento, as substituições vinculadas à operação e o XP com vitória e jogos sem sofrer gol do rodízio. As temporadas exigem responsável ativo, numeração sequencial, início igual ao fim da anterior (ou à criação do grupo) e destaques de integrantes ativos. Partidas de dois times e partidas antigas mantêm a regra anterior.
+* **Compatibilidade:** APKs anteriores continuam iniciando partidas sem rodízio. Substituições também funcionam em partidas de dois times.
+
+**Validação:** 104 testes Flutter (18 novos: domínio do rodízio, controlador offline, tela da súmula, ranking por temporada e Hall da Fama) e 66 testes de regras (7 novos em `tests/security/rotation.test.mjs`) passaram nos emuladores locais. Para caber no limite de 1.000 expressões por requisição das regras, a validação de formato da operação passou a ocorrer somente na atualização da partida, e as gravações vinculadas deixaram de repetir as verificações já feitas por ela.
+
 ---
 
 ## 1. Gestão Financeira e Rateio da Quadra
@@ -81,6 +97,8 @@ Módulo voltado para eliminar planilhas manuais e cobranças informais no WhatsA
 Em peladas com 3 ou mais equipes (15 a 24 jogadores), o racha funciona em formato de mini-partidas (ex: 7 a 10 minutos ou 2 gols) com fila de espera de equipes.
 
 ### Regras de Negócio
+**Implementado na etapa 5** em `jogo.rodizio` (quadra, fila, placar da queda, vitórias, jogos e gols sofridos por time). Detalhes em [súmula da partida](sumula_partida.md#rodízio-quem-ganha-fica).
+
 * **Fila de Próximos (`teamQueue`):** Gerenciamento automático da ordem das equipes (`[Time A, Time B, Time C, Time D]`).
 * **Critério de Vitória:** Ao encerrar o tempo de uma queda, o time vencedor permanece na quadra, o perdedor vai para o final da fila e o próximo time da fila assume a vaga.
 * **Critério de Empate:** Configurável pelo administrador (`saem_ambos`, `fica_quem_estava_menos_tempo` ou `disputa_penaltis`).
@@ -121,7 +139,7 @@ Camada de gamificação de longo prazo para manter a competitividade saudável d
   * **Garçom:** Top 3 líderes em assistências.
   * **Paredão:** Top 3 goleiros com mais defesas e *clean sheets*.
   * **Maior Overall:** Pódio exibindo as 3 cartas de maior nível do grupo em destaque.
-* **Fechamento de Temporada (Mensal / Semestral):** Permite ao administrador encerrar uma temporada, salvando os campeões no **Hall da Fama** do grupo e reiniciando as estatísticas acumuladas para um novo ciclo.
+* **Fechamento de Temporada (Mensal / Semestral):** implementado na etapa 5. O administrador encerra a temporada quando quiser; os campeões ficam no **Hall da Fama** (`groups/{g}/seasons/{n}`) e o ranking recomeça a partir de `groups/{g}/seasonState/current`. Cartas e histórico pessoal são preservados.
 
 ---
 
@@ -146,7 +164,7 @@ Cobertura existente: `test/features/live_match_store_test.dart`, `test/features/
 | **2** | Ranking por grupo e gestão de integrantes | Implementado e validado: quadros Top 3 por grupo, pódio de cartas, gestão de papéis/remoção nas Security Rules preservando o proprietário e limpeza de fila (APK 0.1.3+4). |
 | **3** | Convites por código (rateio adiado) | Implementado e validado localmente: código do grupo e convite individual no formato `FUT-XXXX-XXXX`, sem validade, substituíveis e revogáveis, com preenchimento automático. Rateio, Pix e links clicáveis ficam para depois. |
 | **4** | Votação de craque (MVP) | Janela de 2 horas, participantes elegíveis, proibição de voto próprio e recompensa aplicada uma única vez. |
-| **5** | Rodízio e temporadas | Fila de times, critérios de empate, substituições, fechamento de temporada e Hall da Fama. |
+| **5** | Rodízio e temporadas | Implementado e validado localmente (branch `feat/etapa5-rodizio-temporadas`): fila "quem ganha fica", critérios de empate, campeão do dia, substituições e saída antecipada, fechamento de temporada e Hall da Fama. Pendentes: conferência visual, publicação das regras, APK e site. |
 
 **Offline:** fora deste backlog; manter os cenários da seção 6 na cobertura de testes ao evoluir os módulos.
 
