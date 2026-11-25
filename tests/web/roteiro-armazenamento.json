@@ -1,0 +1,7 @@
+[
+  {"note": "Rascunho da súmula no IndexedDB: alvo tests/web/armazenamento_navegador.dart."},
+  {"goto": "/"},
+  {"waitText": "verificações aprovadas", "timeout": 60000},
+  {"shot": "01-resultado"},
+  {"waitText": "4 de 4 verificações aprovadas", "timeout": 2000}
+]
