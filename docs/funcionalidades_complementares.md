@@ -36,7 +36,7 @@ O sorteio em múltiplas equipes (2 a 6 na interface, até 10 no servidor) e a es
 
 ### Etapa 3 — Convites por código (rateio adiado)
 
-**Estado:** implementada e validada localmente e em tela na branch `feat/etapa3-convites-codigo`; regras ainda não publicadas em `where-is-fut`. O rateio da quadra e o botão de Pix ficaram para uma etapa futura, por decisão do usuário.
+**Estado:** implementada, validada em tela e publicada no APK 0.1.6+7, com as regras publicadas em `where-is-fut`. O rateio da quadra e o botão de Pix ficaram para uma etapa futura, por decisão do usuário.
 
 * **Dois tipos de convite no mesmo formato `FUT-XXXX-XXXX`** (8 símbolos sem caracteres ambíguos), na coleção `invites`: o código do grupo, sem limite de entradas, e o convite individual, de uso único. Nenhum dos dois expira: valem até o responsável gerar outro ou revogar.
 * **Compatibilidade:** o token de 43 caracteres do APK 0.1.5 continua aceito nas regras e na tela de entrada, mas o aplicativo não gera mais esse formato.
@@ -49,7 +49,7 @@ App Links com Firebase Hosting e o rateio permanecem como evoluções futuras.
 
 ### Etapa 4 — Votação de craque da partida (MVP)
 
-**Estado:** implementada e validada localmente na branch `feat/etapa4-mvp`; regras ainda não publicadas em `where-is-fut`. Disponível na súmula encerrada (**Ver súmula, evolução e craque**) e no histórico pessoal.
+**Estado:** implementada, validada e publicada no APK e no site 0.1.9+10, com as regras publicadas em `where-is-fut`. Disponível na súmula encerrada (**Ver súmula, evolução e craque**) e no histórico pessoal.
 
 * **Janela de 2 horas** contada a partir do encerramento registrado pelo servidor (`jogo.finalizadaEm`). Antes do encerramento e depois do prazo, as regras recusam novos votos.
 * **Quem vota:** participantes do sorteio publicado que continuam integrantes ativos. Cada um vota uma única vez, em outro participante; o voto não pode ser alterado e só o próprio eleitor o lê.
@@ -62,11 +62,9 @@ App Links com Firebase Hosting e o rateio permanecem como evoluções futuras.
 
 **Validação:** consulte o [relatório de teste](teste_mvp.md).
 
-**Próxima etapa:** rodízio e temporadas.
-
 ### Etapa 5 — Rodízio e temporadas
 
-**Estado:** implementada e validada localmente (análise estática, testes Flutter e testes de regras nos emuladores) na branch `feat/etapa5-rodizio-temporadas`, desenvolvida em paralelo à etapa 4 (MVP) por decisão do usuário. Conferência visual em tela, publicação das regras em `where-is-fut`, APK e site ainda pendentes.
+**Estado:** implementada e validada localmente (análise estática, testes Flutter e testes de regras nos emuladores) na branch `feat/etapa5-rodizio-temporadas`, desenvolvida em paralelo à etapa 4 (MVP) por decisão do usuário. Conferida em tela e publicada no APK e no site 0.1.9+10, com as regras publicadas em `where-is-fut`.
 
 * **Rodízio "quem ganha fica":** partidas sorteadas em 3 a 10 equipes iniciam com A e B em quadra e as demais na fila, na ordem do sorteio. O mesário toca em **Encerrar queda**: o vencedor fica, o perdedor vai para o fim da fila e entra o próximo time. Gols, assistências e defesas só podem ser registrados para os dois times em quadra.
 * **Critério de empate,** escolhido ao tocar em **Iniciar Fut**: **saem os dois** (ambos vão para o fim da fila), **fica quem entrou depois** (permanece o time com menos tempo em quadra, sem somar vitória; se os dois entraram juntos, saem os dois) ou **disputa de pênaltis** (o mesário informa o vencedor, que soma a vitória da queda; os gols dos pênaltis não entram nas estatísticas).
@@ -182,7 +180,7 @@ Cobertura existente: `test/features/live_match_store_test.dart`, `test/features/
 | **1** | Painel de estatísticas e histórico | Implementado, validado e publicado (APK 0.1.2+3): totais pessoais, histórico paginado, autorização e testes. |
 | **2** | Ranking por grupo e gestão de integrantes | Implementado e validado: quadros Top 3 por grupo, pódio de cartas, gestão de papéis/remoção nas Security Rules preservando o proprietário e limpeza de fila (APK 0.1.3+4). |
 | **3** | Convites por código (rateio adiado) | Implementado e validado localmente: código do grupo e convite individual no formato `FUT-XXXX-XXXX`, sem validade, substituíveis e revogáveis, com preenchimento automático. Rateio, Pix e links clicáveis ficam para depois. |
-| **4** | Votação de craque (MVP) | Implementado e validado localmente: janela de 2 horas, participantes elegíveis, voto único e secreto sem voto próprio, empate dividido e bônus de +2 XP DRI e +1 XP RIT aplicado uma única vez, com selo no histórico. || **5** | Rodízio e temporadas | Implementado e validado localmente (branch `feat/etapa5-rodizio-temporadas`): fila "quem ganha fica", critérios de empate, campeão do dia, substituições e saída antecipada, fechamento de temporada e Hall da Fama. Conferência visual concluída no Android. Pendentes: integração na main, publicação das regras, APK e site. |
+| **4** | Votação de craque (MVP) | Implementado e validado localmente: janela de 2 horas, participantes elegíveis, voto único e secreto sem voto próprio, empate dividido e bônus de +2 XP DRI e +1 XP RIT aplicado uma única vez, com selo no histórico. || **5** | Rodízio e temporadas | Implementado e validado localmente (branch `feat/etapa5-rodizio-temporadas`): fila "quem ganha fica", critérios de empate, campeão do dia, substituições e saída antecipada, fechamento de temporada e Hall da Fama. Conferência visual concluída no Android. Publicado na 0.1.9+10. |
 | **5** | Rodízio e temporadas | Implementado e validado localmente (branch `feat/etapa5-rodizio-temporadas`): fila "quem ganha fica", critérios de empate, campeão do dia, substituições e saída antecipada, fechamento de temporada e Hall da Fama. Conferência visual concluída no Android. Pendentes: integração na main, publicação das regras, APK e site. |
 
 **Offline:** fora deste backlog; manter os cenários da seção 6 na cobertura de testes ao evoluir os módulos.
