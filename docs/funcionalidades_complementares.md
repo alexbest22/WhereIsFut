@@ -45,7 +45,24 @@ O sorteio em múltiplas equipes (2 a 6 na interface, até 10 no servidor) e a es
 
 **Validação:** consulte o [relatório de teste em tela](teste_convites_codigo.md).
 
-**Próxima etapa:** votação de craque (MVP). App Links com Firebase Hosting e o rateio permanecem como evoluções futuras.
+App Links com Firebase Hosting e o rateio permanecem como evoluções futuras.
+
+### Etapa 4 — Votação de craque da partida (MVP)
+
+**Estado:** implementada e validada localmente na branch `feat/etapa4-mvp`; regras ainda não publicadas em `where-is-fut`. Disponível na súmula encerrada (**Ver súmula, evolução e craque**) e no histórico pessoal.
+
+* **Janela de 2 horas** contada a partir do encerramento registrado pelo servidor (`jogo.finalizadaEm`). Antes do encerramento e depois do prazo, as regras recusam novos votos.
+* **Quem vota:** participantes do sorteio publicado que continuam integrantes ativos. Cada um vota uma única vez, em outro participante; o voto não pode ser alterado e só o próprio eleitor o lê.
+* **Apuração pública** em `groups/{g}/matches/{m}/mvp/apuracao`: contagem por jogador, total e líderes. Como as regras não percorrem coleções, cada voto atualiza os líderes na mesma transação, e as regras conferem o incremento. Durante a votação a tela mostra só o total de votos, para não influenciar os eleitores.
+* **Empate no topo:** os empatados dividem o título, e cada um recebe o selo e o bônus (decisão do usuário).
+* **Bônus:** +2 XP DRI e +1 XP RIT, na tabela de XP da súmula e fora do teto de 4 XP por partida. Partidas com menos de 10 minutos dão só o selo, sem XP, como já ocorre na evolução. Partidas, gols e vitórias não mudam.
+* **Concessão sem Functions:** depois do prazo, qualquer integrante ativo que abrir a súmula registra o selo e o bônus de cada craque, numa transação com carreira + recibo + marcador na apuração. Repetir não concede de novo, e o bônus independe da ordem em relação à evolução da partida.
+* **Recibos de prêmio** em `playerStats/{uid}/premios/{id}`, separados de `results`, para não alterar o histórico lido pelos APKs anteriores. O histórico consulta os prêmios das partidas exibidas e mostra o selo **Craque da partida**.
+* **Sem escopo nesta etapa:** o sistema anti-furo (seção 3.2), descrito junto da votação mas fora do backlog aprovado.
+
+**Validação:** consulte o [relatório de teste](teste_mvp.md).
+
+**Próxima etapa:** rodízio e temporadas.
 
 ### Etapa 5 — Rodízio e temporadas
 
@@ -115,7 +132,7 @@ Sistema social para engajar os jogadores após o apito final e alimentar diretam
 ### 3.1. Votação de Craque da Partida (MVP)
 * **Janela de Votação:** Abre automaticamente ao encerrar o racha e permanece ativa por **2 horas**.
 * **Regra de Integridade:** Apenas jogadores confirmados que participaram da partida podem votar, sendo proibido votar em si mesmo (`voterUid != targetUid`).
-* **Recompensa na Carta:** O jogador mais votado recebe o selo de MVP no histórico e um bônus de **`+2 DRI`** e **`+1 RIT`** na sua carta.
+* **Recompensa na Carta:** O jogador mais votado recebe o selo de MVP no histórico e um bônus de **`+2 DRI`** e **`+1 RIT`** na sua carta. Implementado na etapa 4 como XP (+2 XP DRI e +1 XP RIT); empatados no topo dividem o título.
 
 ### 3.2. Sistema Anti-Furo ("Cartão Amarelo")
 * **Cancelamento Tardio:** Jogadores que cancelam presença com menos de 2 horas de antecedência ou faltam sem avisar podem ser marcados como *"Furo"* pelo administrador.
@@ -165,7 +182,7 @@ Cobertura existente: `test/features/live_match_store_test.dart`, `test/features/
 | **1** | Painel de estatísticas e histórico | Implementado, validado e publicado (APK 0.1.2+3): totais pessoais, histórico paginado, autorização e testes. |
 | **2** | Ranking por grupo e gestão de integrantes | Implementado e validado: quadros Top 3 por grupo, pódio de cartas, gestão de papéis/remoção nas Security Rules preservando o proprietário e limpeza de fila (APK 0.1.3+4). |
 | **3** | Convites por código (rateio adiado) | Implementado e validado localmente: código do grupo e convite individual no formato `FUT-XXXX-XXXX`, sem validade, substituíveis e revogáveis, com preenchimento automático. Rateio, Pix e links clicáveis ficam para depois. |
-| **4** | Votação de craque (MVP) | Janela de 2 horas, participantes elegíveis, proibição de voto próprio e recompensa aplicada uma única vez. |
+| **4** | Votação de craque (MVP) | Implementado e validado localmente: janela de 2 horas, participantes elegíveis, voto único e secreto sem voto próprio, empate dividido e bônus de +2 XP DRI e +1 XP RIT aplicado uma única vez, com selo no histórico. || **5** | Rodízio e temporadas | Implementado e validado localmente (branch `feat/etapa5-rodizio-temporadas`): fila "quem ganha fica", critérios de empate, campeão do dia, substituições e saída antecipada, fechamento de temporada e Hall da Fama. Conferência visual concluída no Android. Pendentes: integração na main, publicação das regras, APK e site. |
 | **5** | Rodízio e temporadas | Implementado e validado localmente (branch `feat/etapa5-rodizio-temporadas`): fila "quem ganha fica", critérios de empate, campeão do dia, substituições e saída antecipada, fechamento de temporada e Hall da Fama. Conferência visual concluída no Android. Pendentes: integração na main, publicação das regras, APK e site. |
 
 **Offline:** fora deste backlog; manter os cenários da seção 6 na cobertura de testes ao evoluir os módulos.
