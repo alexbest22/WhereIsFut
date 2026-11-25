@@ -6,6 +6,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:where_is_fut/app.dart';
+import 'package:where_is_fut/core/widgets/player_card_widget.dart';
+import 'package:where_is_fut/features/cards/domain/player_attributes.dart';
 import 'package:where_is_fut/features/auth/domain/profile_repository.dart';
 import 'package:where_is_fut/features/auth/presentation/auth_providers.dart';
 import 'package:where_is_fut/features/groups/presentation/group_providers.dart';
@@ -40,6 +42,70 @@ Future<void> mount(
 }
 
 void main() {
+  testWidgets('boas-vindas mostrarem as duas escolhas sem rolar em 540 × 960', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(540, 960);
+    tester.view.devicePixelRatio = 1.5;
+    tester.view.padding = const FakeViewPadding(top: 36, bottom: 72);
+    addTearDown(tester.view.reset);
+    final auth = FakeAuth();
+    addTearDown(auth.close);
+    await mount(tester, auth, FakeProfiles(), FakeGroups(auth));
+    expect(
+      find.byKey(const Key('auth-start-register')).hitTestable(),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const Key('auth-start-login')).hitTestable(),
+      findsOneWidget,
+    );
+  });
+  testWidgets('boas-vindas caberem em 540 × 960 com fonte 1,3', (tester) async {
+    tester.view.physicalSize = const Size(540, 960);
+    tester.view.devicePixelRatio = 1.5;
+    tester.platformDispatcher.textScaleFactorTestValue = 1.3;
+    addTearDown(tester.view.reset);
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    final auth = FakeAuth();
+    addTearDown(auth.close);
+    await mount(tester, auth, FakeProfiles(), FakeGroups(auth));
+    expect(tester.takeException(), isNull);
+    await tapKey(tester, 'auth-start-login');
+    expect(find.byKey(const Key('auth-email')), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+  testWidgets('escolher entre criar conta e entrar e voltar às boas-vindas', (
+    tester,
+  ) async {
+    final auth = FakeAuth();
+    addTearDown(auth.close);
+    await mount(tester, auth, FakeProfiles(), FakeGroups(auth));
+    expect(find.text('Sua turma. Seu futebol.'), findsOneWidget);
+    // A carta de exemplo é a Especial 95, não a carta base.
+    final sample = tester.widget<PlayerCardWidget>(
+      find.byType(PlayerCardWidget),
+    );
+    expect(sample.attributes.overall(sample.position), 95);
+    expect(sample.attributes.tier(sample.position), CardTier.special);
+    expect(find.byKey(const Key('auth-email')), findsNothing);
+
+    await tapKey(tester, 'auth-start-register');
+    expect(find.text('Crie sua conta'), findsOneWidget);
+    expect(find.byKey(const Key('auth-confirm')), findsOneWidget);
+
+    await tapKey(tester, 'auth-back');
+    expect(find.byKey(const Key('auth-start-login')), findsOneWidget);
+
+    await tapKey(tester, 'auth-start-login');
+    expect(find.text('Entre na sua conta'), findsOneWidget);
+    expect(find.byKey(const Key('auth-confirm')), findsNothing);
+    // O voltar do aparelho também retorna às boas-vindas.
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('auth-start-register')), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
   testWidgets('validar formulário e exibir falha de login sem deixar a tela', (
     tester,
   ) async {
@@ -48,6 +114,7 @@ void main() {
     final profiles = FakeProfiles();
     final groups = FakeGroups(auth);
     await mount(tester, auth, profiles, groups);
+    await tapKey(tester, 'auth-start-login');
     await tapKey(tester, 'auth-submit');
     expect(auth.calls, 0);
     expect(find.text('Informe um e-mail válido.'), findsOneWidget);
@@ -72,6 +139,7 @@ void main() {
       final profiles = FakeProfiles();
       final groups = FakeGroups(auth);
       await mount(tester, auth, profiles, groups);
+      await tapKey(tester, 'auth-start-login');
 
       await tapKey(tester, 'auth-forgot-password');
       expect(auth.passwordResetSends, 0);
@@ -88,10 +156,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(resetButton);
       await tester.pump();
-      expect(
-        tester.widget<TextButton>(resetButton).onPressed,
-        isNull,
-      );
+      expect(tester.widget<TextButton>(resetButton).onPressed, isNull);
       auth.passwordResetGate!.complete();
       auth.passwordResetGate = null;
       await tester.pumpAndSettle();
@@ -143,7 +208,7 @@ void main() {
       final profiles = FakeProfiles();
       final groups = FakeGroups(auth);
       await mount(tester, auth, profiles, groups);
-      await tapKey(tester, 'auth-toggle');
+      await tapKey(tester, 'auth-start-register');
       await tester.enterText(
         find.byKey(const Key('auth-email')),
         'novo@whereisfut.test',
@@ -226,7 +291,7 @@ void main() {
     expect(find.byKey(const Key('invite-code')), findsOneWidget);
     await auth.signOut();
     await tester.pumpAndSettle();
-    expect(find.byKey(const Key('auth-submit')), findsOneWidget);
+    expect(find.byKey(const Key('auth-start-login')), findsOneWidget);
     expect(find.text('Grupo reservado'), findsNothing);
     expect(find.byKey(const Key('invite-code')), findsNothing);
     await auth.signIn(email: 'outro@whereisfut.test', password: 'Teste#2026');
