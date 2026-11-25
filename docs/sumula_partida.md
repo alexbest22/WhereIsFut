@@ -146,6 +146,25 @@ O mesário aplica todos os resultados, com progresso e opção de concluir uma a
 
 As regras validam autoria e consistência dos eventos relatados pelo mesário. Elas não comprovam que uma jogada ocorreu fisicamente.
 
+## Craque da partida (MVP)
+
+A súmula encerrada mostra a votação de craque. Ela abre no encerramento registrado pelo servidor e fica disponível por **2 horas**.
+
+- Votam somente os participantes do sorteio publicado que continuam integrantes ativos. Cada um vota uma vez, em outro participante. O voto é imutável e só o eleitor o lê.
+- A apuração pública guarda contagem por jogador, total e líderes. Cada voto atualiza a apuração na mesma transação, e as regras conferem incremento, total e líderes. Maioria estrita troca o líder; empate no topo soma ao grupo de líderes.
+- Durante a votação, a tela mostra apenas o total de votos. Depois do prazo, mostra os craques e os votos recebidos.
+- Empatados no topo dividem o título: cada um recebe o selo e o bônus.
+- O bônus é de **+2 XP DRI e +1 XP RIT**, fora do teto de 4 XP da súmula e limitado ao máximo 99. Partidas com menos de dez minutos concedem só o selo. Partidas, gols e vitórias não mudam.
+- Sem Functions, o bônus é registrado pelo primeiro integrante ativo que abrir a súmula depois do prazo. A transação grava carreira, recibo e marcador na apuração. Repetir não concede de novo, e falhas podem ser repetidas pelo botão **Registrar craque na carta**.
+
+```text
+ groups/{groupId}/matches/{matchId}/mvpVotes/{uid}   voto imutável, lido só pelo eleitor
+ groups/{groupId}/matches/{matchId}/mvp/apuracao     contagem, líderes e prêmios concedidos
+playerStats/{uid}/premios/{proofId}                  recibo do bônus com antes/depois
+```
+
+Os recibos de prêmio ficam fora de `results`, porque o histórico dos APKs anteriores exige que cada recibo some uma partida. O histórico atual consulta os prêmios das partidas exibidas e mostra o selo **Craque da partida**. Código: [votação](../lib/features/matches/domain/mvp_vote.dart), [repositório](../lib/features/matches/data/firebase_mvp_repository.dart) e [tela](../lib/features/matches/presentation/mvp_vote_section.dart).
+
 ## Verificação
 
 Testes cobrem busca exaustiva de divisões pequenas, 100 jogadores, tabelas de XP, faixas, teto 99, relógio, isolamento de rascunhos, recuperação offline, perda de resposta, edição por mesário, assistências, anulações, falsificação e idempotência.
