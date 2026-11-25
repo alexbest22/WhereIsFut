@@ -1,8 +1,8 @@
 [
   {"goto": "/"},
-  {"waitText": "Entrar", "timeout": 60000},
-  {"shot": "01-login"},
-  {"tap": "Criar uma conta"},
+  {"waitText": "Criar conta", "timeout": 60000},
+  {"shot": "01-boas-vindas"},
+  {"tap": "Criar conta", "after": 800},
   {"waitText": "Crie sua conta"},
   {"tap": "E-mail"},
   {"type": "web-base-{ts}@whereisfut.test"},
