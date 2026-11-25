@@ -64,7 +64,7 @@ App Links com Firebase Hosting e o rateio permanecem como evoluções futuras.
 
 ### Etapa 5 — Rodízio e temporadas
 
-**Estado:** implementada e validada localmente (análise estática, testes Flutter e testes de regras nos emuladores) na branch `feat/etapa5-rodizio-temporadas`, desenvolvida em paralelo à etapa 4 (MVP) por decisão do usuário. Conferida em tela e publicada no APK e no site 0.1.9+10, com as regras publicadas em `where-is-fut`.
+**Estado:** implementada e validada localmente (análise estática, testes Flutter e testes de regras nos emuladores), desenvolvida em paralelo à etapa 4 (MVP) por decisão do usuário. Conferida em tela e publicada no APK e no site 0.1.9+10, com as regras publicadas em `where-is-fut`.
 
 * **Rodízio "quem ganha fica":** partidas sorteadas em 3 a 10 equipes iniciam com A e B em quadra e as demais na fila, na ordem do sorteio. O mesário toca em **Encerrar queda**: o vencedor fica, o perdedor vai para o fim da fila e entra o próximo time. Gols, assistências e defesas só podem ser registrados para os dois times em quadra.
 * **Critério de empate,** escolhido ao tocar em **Iniciar Fut**: **saem os dois** (ambos vão para o fim da fila), **fica quem entrou depois** (permanece o time com menos tempo em quadra, sem somar vitória; se os dois entraram juntos, saem os dois) ou **disputa de pênaltis** (o mesário informa o vencedor, que soma a vitória da queda; os gols dos pênaltis não entram nas estatísticas).
@@ -179,9 +179,9 @@ Cobertura existente: `test/features/live_match_store_test.dart`, `test/features/
 | :--- | :--- | :--- |
 | **1** | Painel de estatísticas e histórico | Implementado, validado e publicado (APK 0.1.2+3): totais pessoais, histórico paginado, autorização e testes. |
 | **2** | Ranking por grupo e gestão de integrantes | Implementado e validado: quadros Top 3 por grupo, pódio de cartas, gestão de papéis/remoção nas Security Rules preservando o proprietário e limpeza de fila (APK 0.1.3+4). |
-| **3** | Convites por código (rateio adiado) | Implementado e validado localmente: código do grupo e convite individual no formato `FUT-XXXX-XXXX`, sem validade, substituíveis e revogáveis, com preenchimento automático. Rateio, Pix e links clicáveis ficam para depois. |
-| **4** | Votação de craque (MVP) | Implementado e validado localmente: janela de 2 horas, participantes elegíveis, voto único e secreto sem voto próprio, empate dividido e bônus de +2 XP DRI e +1 XP RIT aplicado uma única vez, com selo no histórico. || **5** | Rodízio e temporadas | Implementado e validado localmente (branch `feat/etapa5-rodizio-temporadas`): fila "quem ganha fica", critérios de empate, campeão do dia, substituições e saída antecipada, fechamento de temporada e Hall da Fama. Conferência visual concluída no Android. Publicado na 0.1.9+10. |
-| **5** | Rodízio e temporadas | Implementado e validado localmente (branch `feat/etapa5-rodizio-temporadas`): fila "quem ganha fica", critérios de empate, campeão do dia, substituições e saída antecipada, fechamento de temporada e Hall da Fama. Conferência visual concluída no Android. Pendentes: integração na main, publicação das regras, APK e site. |
+| **3** | Convites por código (rateio adiado) | Implementado, validado e publicado (APK 0.1.6+7): código do grupo e convite individual no formato `FUT-XXXX-XXXX`, sem validade, substituíveis e revogáveis, com preenchimento automático. Rateio, Pix e links clicáveis ficam para depois. |
+| **4** | Votação de craque (MVP) | Implementado, validado e publicado (APK e site 0.1.9+10): janela de 2 horas, participantes elegíveis, voto único e secreto sem voto próprio, empate dividido e bônus de +2 XP DRI e +1 XP RIT aplicado uma única vez, com selo no histórico. |
+| **5** | Rodízio e temporadas | Implementado, validado e publicado (APK e site 0.1.9+10): fila "quem ganha fica", critérios de empate, campeão do dia, substituições e saída antecipada, fechamento de temporada e Hall da Fama. O XP por queda vencida entrou na 0.2.0+11. |
 
 **Offline:** fora deste backlog; manter os cenários da seção 6 na cobertura de testes ao evoluir os módulos.
 
