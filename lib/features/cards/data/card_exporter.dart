@@ -6,26 +6,64 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:share_plus/share_plus.dart';
 
+import 'browser_card_exporter_stub.dart'
+    if (dart.library.js_interop) 'browser_card_exporter.dart';
+
+const cardFileName = 'minha-carta-whereisfut.png';
+const cardShareTitle = 'Minha carta WhereIsFut';
+
+enum CardExportResult {
+  /// A folha de compartilhamento foi aberta e concluída.
+  shared,
+
+  /// A imagem foi baixada pelo navegador.
+  downloaded,
+
+  /// O usuário fechou a folha de compartilhamento.
+  dismissed,
+
+  /// O navegador exige um novo toque para compartilhar a imagem já pronta.
+  needsTap,
+}
+
 abstract interface class CardExporter {
-  Future<void> share(Uint8List png, ui.Rect origin);
+  /// Se o compartilhamento de arquivos está disponível. No navegador depende
+  /// do suporte à Web Share API com arquivos.
+  bool get canShare;
+
+  /// Se a imagem pode ser baixada como arquivo (somente na web).
+  bool get canDownload;
+  Future<CardExportResult> share(Uint8List png, ui.Rect origin);
+  Future<CardExportResult> download(Uint8List png);
 }
 
 final cardExporterProvider = Provider<CardExporter>(
-  (ref) => NativeCardExporter(),
+  (ref) => browserCardExporter() ?? NativeCardExporter(),
 );
 
 final class NativeCardExporter implements CardExporter {
   @override
-  Future<void> share(Uint8List png, ui.Rect origin) async {
-    await SharePlus.instance.share(
+  bool get canShare => true;
+  @override
+  bool get canDownload => false;
+  @override
+  Future<CardExportResult> share(Uint8List png, ui.Rect origin) async {
+    final result = await SharePlus.instance.share(
       ShareParams(
         files: [XFile.fromData(png, mimeType: 'image/png')],
-        fileNameOverrides: ['minha-carta-whereisfut.png'],
-        title: 'Minha carta WhereIsFut',
+        fileNameOverrides: [cardFileName],
+        title: cardShareTitle,
         sharePositionOrigin: origin,
       ),
     );
+    return result.status == ShareResultStatus.dismissed
+        ? CardExportResult.dismissed
+        : CardExportResult.shared;
   }
+
+  @override
+  Future<CardExportResult> download(Uint8List png) =>
+      throw UnsupportedError('Use o compartilhamento para salvar a carta.');
 }
 
 Future<Uint8List> capturePlayerCard(GlobalKey key) async {
