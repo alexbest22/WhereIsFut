@@ -143,6 +143,8 @@ class _GroupDetailsScreenState extends ConsumerState<GroupDetailsScreen> {
                     uid: widget.uid,
                     groupId: widget.groupId,
                     groupName: group.name,
+                    timeZone: group.timeZone,
+                    canManage: group.role != GroupRole.jogador,
                   ),
                 ),
               ),
