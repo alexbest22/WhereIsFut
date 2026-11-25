@@ -2,6 +2,8 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 
 import '../../../core/firebase/spark_documents.dart';
+import '../../cards/domain/player_career.dart';
+import '../../matches/domain/mvp_vote.dart';
 import '../domain/match_history.dart';
 
 final class FirebaseMatchHistoryRepository implements MatchHistoryRepository {
@@ -53,11 +55,58 @@ final class FirebaseMatchHistoryRepository implements MatchHistoryRepository {
           );
         })
         .toList(growable: false);
+    final awards = await _mvpAwards(
+      entries.map((e) => e.matchId).toSet().toList(growable: false),
+    );
     return MatchHistoryPage(
       entries: entries,
       nextResultId: entries.length == MatchHistoryRepository.pageSize
           ? entries.last.id
           : null,
+      mvpAwards: awards,
     );
+  }
+
+  /// Prêmios ficam em `premios`, separados dos recibos de partida lidos pelos
+  /// APKs anteriores. Uma consulta por página, limitada às partidas exibidas.
+  Future<Map<String, MvpHistoryAward>> _mvpAwards(List<String> matchIds) async {
+    if (matchIds.isEmpty) return const {};
+    try {
+      final snapshot = await _db
+          .collection('playerStats/$uid/premios')
+          .where('matchId', whereIn: matchIds)
+          .limit(MatchHistoryRepository.pageSize)
+          .get(const GetOptions(source: Source.server));
+      _session();
+      final awards = <String, MvpHistoryAward>{};
+      for (final doc in snapshot.docs) {
+        final data = doc.data(), matchId = data['matchId'];
+        if (data['tipo'] != 'mvp' || data['uid'] != uid || matchId is! String) {
+          continue;
+        }
+        final before =
+                PlayerCareer.fromMap(
+                      Map<String, dynamic>.from(data['antes'] as Map),
+                    ).toMap()['xp']
+                    as Map,
+            after =
+                PlayerCareer.fromMap(
+                      Map<String, dynamic>.from(data['depois'] as Map),
+                    ).toMap()['xp']
+                    as Map;
+        awards[matchId] = MvpHistoryAward(
+          votes: data['votos'] as int? ?? 0,
+          earnedXp: {
+            for (final key in PlayerCareer.keys)
+              key: (after[key] as int) - (before[key] as int),
+          },
+        );
+      }
+      return awards;
+    } on FirebaseException catch (e) {
+      // Sem as regras da votação publicadas, o histórico continua sem os selos.
+      if (e.code == 'permission-denied') return const {};
+      rethrow;
+    }
   }
 }
