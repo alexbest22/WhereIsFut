@@ -372,7 +372,7 @@ class _LiveMatchScreenState extends ConsumerState<LiveMatchScreen>
           Text(
             '${r.score[i]}',
             key: Key('live-round-score-$i'),
-            style: TextStyle(fontFamily: 'Oswald', fontSize: 48, color: color),
+            style: TextStyle(fontFamily: 'Oswald', fontSize: 40, color: color),
           ),
         ],
       ),
@@ -381,9 +381,14 @@ class _LiveMatchScreenState extends ConsumerState<LiveMatchScreen>
       for (final t in r.teams.toList()..sort())
         if ((r.wins[t] ?? 0) > 0) '$t ${r.wins[t]}',
     ];
+    // Cabeçalho compacto: em 540 × 960 com fonte 1.3 a lista de jogadores
+    // precisa continuar visível abaixo dos controles.
+    final running = finished
+        ? ''
+        : (c.clock.running ? ' · bola rolando' : ' · pausado');
     return Card(
       child: Padding(
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
         child: Column(
           children: [
             Text(
@@ -408,14 +413,12 @@ class _LiveMatchScreenState extends ConsumerState<LiveMatchScreen>
                 key: const Key('live-round-queue'),
                 textAlign: TextAlign.center,
               ),
-            const SizedBox(height: 4),
-            Text(
-              wins.isEmpty
-                  ? 'Nenhuma queda vencida ainda'
-                  : 'Quedas vencidas: ${wins.join(' · ')}',
-              key: const Key('live-round-wins'),
-              textAlign: TextAlign.center,
-            ),
+            if (wins.isNotEmpty)
+              Text(
+                'Quedas vencidas: ${wins.join(' · ')}',
+                key: const Key('live-round-wins'),
+                textAlign: TextAlign.center,
+              ),
             if (finished)
               Padding(
                 padding: const EdgeInsets.only(top: 8),
@@ -425,17 +428,17 @@ class _LiveMatchScreenState extends ConsumerState<LiveMatchScreen>
                       : 'Campeão do dia: Time ${r.champion}',
                   key: const Key('live-champion'),
                   textAlign: TextAlign.center,
-                  style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                    color: AppColors.primary,
-                  ),
+                  style: Theme.of(context).textTheme.titleLarge
+                      ?.copyWith(color: AppColors.primary),
                 ),
               ),
             Text(
-              'Tempo total ${matchClockLabel(c.clock.elapsedMs)} · empate: ${r.tieRule.label.toLowerCase()}',
+              'Total ${matchClockLabel(c.clock.elapsedMs)}$running · empate: ${r.tieRule.label.toLowerCase()}',
               key: const Key('live-clock'),
               textAlign: TextAlign.center,
+              style: Theme.of(context).textTheme.bodySmall,
             ),
-            _status(c),
+            if (finished) _status(c),
           ],
         ),
       ),
@@ -878,7 +881,9 @@ class _LiveMatchScreenState extends ConsumerState<LiveMatchScreen>
                               style: Theme.of(context).textTheme.titleLarge,
                             ),
                             ...c.events
-                                .where((e) => scoreSheetActions.contains(e.type))
+                                .where(
+                                  (e) => scoreSheetActions.contains(e.type),
+                                )
                                 .toList()
                                 .reversed
                                 .take(30)
