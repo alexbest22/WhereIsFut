@@ -1,6 +1,6 @@
 import {before,after,test} from 'node:test';import assert from 'node:assert/strict';import {readFileSync} from 'node:fs';
 import {initializeTestEnvironment,assertSucceeds,assertFails} from '@firebase/rules-unit-testing';
-import {doc,getDoc,getDocs,collection,query,orderBy,writeBatch,updateDoc,deleteDoc,serverTimestamp,Timestamp} from 'firebase/firestore';
+import {doc,getDoc,getDocs,setDoc,collection,query,orderBy,writeBatch,updateDoc,deleteDoc,serverTimestamp,Timestamp} from 'firebase/firestore';
 import {profile,group,invite,join,match,change,op} from '../support/spark-client.mjs';
 import {prepare,start,operate,action,mr,pr,sr,apply,rotation,roundWinner} from '../support/live-client.mjs';
 let env;const db=u=>u?env.authenticatedContext(u,{email_verified:true}).firestore():env.unauthenticatedContext().firestore();
@@ -53,7 +53,9 @@ test('quem ganha fica: placar da queda, fila, vitórias e campeão do dia',async
  await longGame(s);await operate(s.d,s.owner,s.g,s.m,action('finalizar',s.owner,600000,{rodando:false}));
  assert.equal((await game(s)).rodizio.campeao,'A');
  for(const p of s.draw.players)await apply(s.d,s.owner,s.g,s.m,p.uid);
- for(const p of s.draw.players){const stats=(await getDoc(sr(s.d,p.uid))).data();assert.equal(stats.vitorias,p.time==='A'?1:0);assert.equal(stats.partidas,1);}
+ // Quedas encerradas: A jogou a 1ª e a 2ª (venceu a 1ª), B a 1ª, C a 2ª; a 3ª, em andamento, não conta.
+ const rounds={A:[2,1],B:[1,0],C:[1,0]};
+ for(const p of s.draw.players){const stats=(await getDoc(sr(s.d,p.uid))).data();assert.equal(stats.vitorias,p.time==='A'?1:0);assert.equal(stats.partidas,1);assert.deepEqual([stats.quedas,stats.quedasVencidas],rounds[p.time]);}
  const keeperA=s.team('A').find(p=>p.posicao==='goleiro'),keeperB=s.team('B').find(p=>p.posicao==='goleiro');
  // A sofreu gol na segunda queda e na queda em andamento: só o bônus de campeão (+1 DEF).
  assert.equal((await getDoc(sr(s.d,keeperA.uid))).data().xp.def,40+1);
@@ -172,4 +174,41 @@ test('encerrar temporada salvando Hall da Fama imutável e reiniciar o ciclo',as
  const second=(await getDoc(seasonDoc(d,s.g,'2'))).data();assert.deepEqual(second.inicio,state.inicio);
  const hall=await getDocs(query(collection(db(s.player),'groups/'+s.g+'/seasons'),orderBy('numero','desc')));assert.deepEqual(hall.docs.map(x=>x.id),['2','1']);
  await assertFails(getDocs(collection(db('externo-'+op()),'groups/'+s.g+'/seasons')));
+});
+
+test('quedas vencidas contam no XP e o teto sobe com as quedas jogadas',async()=>{
+ const s=await rotating(),[a,keeperA]=[s.team('A').find(p=>p.posicao!=='goleiro'),s.team('A').find(p=>p.posicao==='goleiro')];
+ // A vence quatro quedas seguidas (contra B, C, B e C): 4 quedas jogadas, teto 4 + 2 = 6.
+ for(let i=0;i<4;i++){await operate(s.d,s.owner,s.g,s.m,goal(s,a));await endRound(s);}
+ const r=(await game(s)).rodizio;assert.deepEqual([r.jogos.A,r.vitorias.A],[4,4]);
+ await longGame(s);await operate(s.d,s.owner,s.g,s.m,action('finalizar',s.owner,600000,{rodando:false}));
+ const strip=c=>{delete c.quedas;delete c.quedasVencidas;return c;};
+ // Fórmula anterior (vitória só do campeão, teto 4) e recibo sem quedas são recusados no rodízio.
+ await assertFails(apply(s.d,s.owner,s.g,s.m,a.uid,(stats,receipt)=>{for(const c of [stats,receipt.depois]){c.xp.fin=44;c.xp.rit=41;c.xp.fis=42;}}));
+ await assertFails(apply(s.d,s.owner,s.g,s.m,a.uid,(stats,receipt)=>{strip(stats);strip(receipt.antes);strip(receipt.depois);}));
+ // Quedas infladas ou com tipo trocado também são recusadas.
+ for(const tamper of [c=>{c.quedas+=1;},c=>{c.quedasVencidas+=1;},c=>{c.quedas=String(c.quedas);}])
+  await assertFails(apply(s.d,s.owner,s.g,s.m,a.uid,(stats,receipt)=>{tamper(stats);tamper(receipt.depois);}));
+ await assertSucceeds(apply(s.d,s.owner,s.g,s.m,a.uid));
+ const stats=(await getDoc(sr(s.d,a.uid))).data();
+ // 4 gols: FIN 8 limitado a 6 (antes era 4); RIT 4 vitórias; FIS 1 + 4; DRI 4.
+ assert.deepEqual(stats.xp,{rit:44,fin:46,pas:40,dri:44,def:41,fis:45});
+ assert.deepEqual([stats.vitorias,stats.quedas,stats.quedasVencidas],[1,4,4]);
+ await assertSucceeds(apply(s.d,s.owner,s.g,s.m,keeperA.uid));
+ // Goleiro sem gols sofridos: 3 + 4 vitórias = 7, limitado a 6.
+ assert.equal((await getDoc(sr(s.d,keeperA.uid))).data().xp.def,46);
+});
+
+test('aceitar recibo no formato anterior às quedas em partida sem rodízio',async()=>{
+ const s=await scenario();s.draw=await prepare(s.d,s.owner,s.g,s.m);await start(s.d,s.owner,s.g,s.m);
+ await longGame(s);await operate(s.d,s.owner,s.g,s.m,action('finalizar',s.owner,600000,{rodando:false}));
+ const strip=c=>{delete c.quedas;delete c.quedasVencidas;return c;};
+ const [p,q]=s.draw.players;
+ // Sem rodízio não há quedas a somar; carta nova também não nasce com quedas.
+ await assertFails(apply(s.d,s.owner,s.g,s.m,q.uid,stats=>{stats.quedas=2;}));
+ const fresh='novo-'+op();await profile(db(fresh),fresh,'ala');
+ await assertFails(setDoc(sr(db(fresh),fresh),{xp:{rit:40,fin:40,pas:40,dri:40,def:40,fis:40},partidas:0,gols:0,assistencias:0,defesas:0,vitorias:0,quedas:5,quedasVencidas:0,versao:0,ultimaAplicacao:null,atualizadoEm:serverTimestamp()}));
+ await assertSucceeds(apply(s.d,s.owner,s.g,s.m,p.uid,(stats,receipt)=>{strip(stats);strip(receipt.antes);strip(receipt.depois);}));
+ await assertSucceeds(apply(s.d,s.owner,s.g,s.m,q.uid));
+ const stats=(await getDoc(sr(s.d,q.uid))).data();assert.deepEqual([stats.quedas,stats.quedasVencidas],[0,0]);
 });
