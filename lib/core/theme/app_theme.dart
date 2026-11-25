@@ -69,6 +69,9 @@ abstract final class AppTheme {
     snackBarTheme: const SnackBarThemeData(
       backgroundColor: Color(0xff263547),
       contentTextStyle: TextStyle(fontFamily: 'Inter', color: AppColors.text),
+      // O padrão do Material 3 (inversePrimary) sai verde-escuro e some
+      // sobre este fundo; ações como "Desfazer" precisam ficar legíveis.
+      actionTextColor: AppColors.primary,
       behavior: SnackBarBehavior.floating,
     ),
   );
