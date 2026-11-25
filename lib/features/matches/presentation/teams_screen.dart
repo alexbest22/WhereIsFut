@@ -408,7 +408,7 @@ class _TeamsScreenState extends ConsumerState<TeamsScreen> {
                                       ),
                               child: Text(
                                 s.status == 'finalizada'
-                                    ? 'Ver súmula e evolução'
+                                    ? 'Ver súmula, evolução e craque'
                                     : 'Acompanhar partida',
                               ),
                             ),
