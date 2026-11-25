@@ -46,16 +46,65 @@
 
   <title>WhereIsFut</title>
   <link rel="manifest" href="manifest.json">
+
+  <!--
+    Carregamento em HTML enquanto o Flutter baixa e inicia. Sem ele a página
+    fica branca por alguns segundos antes de um app escuro. O visual repete
+    lib/core/presentation/app_loading_screen.dart, para a troca não piscar.
+    A fonte é a mesma que o Flutter baixa depois; o navegador reaproveita o
+    download pelo cache.
+  -->
+  <style>
+    @font-face {
+      font-family: "Oswald";
+      src: url("assets/assets/fonts/Oswald.ttf") format("truetype");
+      font-weight: 600;
+      font-display: swap;
+    }
+    html, body {
+      margin: 0;
+      height: 100%;
+      background: #0B0E14;
+      color-scheme: dark;
+    }
+    #splash {
+      position: fixed;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 24px;
+      background: #0B0E14;
+      color: #F3F6FA;
+      font: 600 32px/1.2 "Oswald", "Arial Narrow", sans-serif;
+      letter-spacing: .5px;
+      user-select: none;
+    }
+    #splash .spinner {
+      box-sizing: border-box;
+      width: 28px;
+      height: 28px;
+      border: 3px solid transparent;
+      border-top-color: #00E676;
+      border-right-color: #00E676;
+      border-radius: 50%;
+      animation: girar 0.9s linear infinite;
+    }
+    @keyframes girar {
+      to { transform: rotate(360deg); }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      #splash .spinner { animation-duration: 2.4s; }
+    }
+  </style>
 </head>
 <body>
-  <!--
-    You can customize the "flutter_bootstrap.js" script.
-    This is useful to provide a custom configuration to the Flutter loader
-    or to give the user feedback during the initialization process.
-
-    For more details:
-    * https://docs.flutter.dev/platform-integration/web/initialization
-  -->
+  <div id="splash" role="progressbar" aria-label="Carregando WhereIsFut">
+    <span>WhereIsFut</span>
+    <div class="spinner"></div>
+  </div>
+  <!-- web/flutter_bootstrap.js remove o #splash depois que o app desenha. -->
   <script src="flutter_bootstrap.js" async></script>
 </body>
 </html>
