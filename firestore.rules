@@ -304,10 +304,14 @@ service cloud.firestore {
   function statsPath(u) { return /databases/$(database)/documents/playerStats/$(u); }
   function resultPath(u,id) { return /databases/$(database)/documents/playerStats/$(u)/results/$(id); }
   function zeroProgress() { return {'rit':0,'fin':0,'pas':0,'dri':0,'def':0,'fis':0}; }
-  function initialCareer() { return {'xp':{'rit':40,'fin':40,'pas':40,'dri':40,'def':40,'fis':40},'partidas':0,'gols':0,'assistencias':0,'defesas':0,'vitorias':0,'versao':0}; }
-  function careerFields(d) { return {'xp':d.xp,'partidas':d.partidas,'gols':d.gols,'assistencias':d.assistencias,'defesas':d.defesas,'vitorias':d.vitorias,'versao':d.versao}; }
+  function initialCareer() { return {'xp':{'rit':40,'fin':40,'pas':40,'dri':40,'def':40,'fis':40},'partidas':0,'gols':0,'assistencias':0,'defesas':0,'vitorias':0,'quedas':0,'quedasVencidas':0,'versao':0}; }
+  // Quedas jogadas e vencidas entraram depois: cartas e APKs anteriores não as gravam e contam zero.
+  function careerFields(d) { return {'xp':d.xp,'partidas':d.partidas,'gols':d.gols,'assistencias':d.assistencias,'defesas':d.defesas,'vitorias':d.vitorias,'quedas':d.get('quedas',0),'quedasVencidas':d.get('quedasVencidas',0),'versao':d.versao}; }
+  // Recibo no formato dos APKs anteriores às quedas, aceito enquanto eles circulam.
+  function legacyCareer(c) { return {'xp':c.xp,'partidas':c.partidas,'gols':c.gols,'assistencias':c.assistencias,'defesas':c.defesas,'vitorias':c.vitorias,'versao':c.versao}; }
+  function careerProof(r,c) { return r==c || r==legacyCareer(c); }
   function currentCareer(u) { return exists(statsPath(u)) ? careerFields(get(statsPath(u)).data) : initialCareer(); }
-  function careerEnvelope(d) { return d.keys().hasOnly(['xp','partidas','gols','assistencias','defesas','vitorias','versao','ultimaAplicacao','atualizadoEm']) && d.atualizadoEm==request.time && d.versao is int && d.versao<1000000000 && d.partidas is int && d.gols is int && d.assistencias is int && d.defesas is int && d.vitorias is int && d.xp.rit is int && d.xp.fin is int && d.xp.pas is int && d.xp.dri is int && d.xp.def is int && d.xp.fis is int; }
+  function careerEnvelope(d) { return d.keys().hasOnly(['xp','partidas','gols','assistencias','defesas','vitorias','quedas','quedasVencidas','versao','ultimaAplicacao','atualizadoEm']) && d.atualizadoEm==request.time && d.versao is int && d.versao<1000000000 && d.partidas is int && d.gols is int && d.assistencias is int && d.defesas is int && d.vitorias is int && d.xp.rit is int && d.xp.fin is int && d.xp.pas is int && d.xp.dri is int && d.xp.def is int && d.xp.fis is int; }
   function xpValue(x) { return x<60 ? 50+int(x / 4) : (x<180 ? 65+int((x-60) / 8) : (x<340 ? 80+int((x-180) / 16) : 90+int((x-340) / 32))); }
   function statsAttributes(c) { let x=c.xp; return {'rit':xpValue(x.rit),'fin':xpValue(x.fin),'pas':xpValue(x.pas),'dri':xpValue(x.dri),'def':xpValue(x.def),'fis':xpValue(x.fis)}; }
   function overall(a,p) {
@@ -468,19 +472,28 @@ service cloud.firestore {
   function linkedWrite(g,m) { let before=get(matchPath(g,m)).data; let after=getAfter(matchPath(g,m)).data; return before.status=='em_andamento' && after.jogo.versao==before.jogo.versao+1; }
   function linkedPlayer(g,m,d,u,a,b) { let game=getAfter(matchPath(g,m)).data; let o=getAfter(livePath(g,m,game.jogo.ultimaOperacao)).data; let actual=o.tipo=='anular'?get(livePath(g,m,o.alvoId)).data:o; return linkedWrite(g,m) && game.sorteioAtual==d && actual.jogadorUid==u && ((actual.tipo in ['gol','assistencia','defesa'] && a.diff(b).affectedKeys().hasOnly([actual.tipo=='gol'?'gols':(actual.tipo=='assistencia'?'assistencias':'defesas')])) || (actual.tipo=='substituicao' && a.diff(b).affectedKeys().hasOnly(['time'])) || (actual.tipo=='saida' && a.diff(b).affectedKeys().hasOnly(['saiu']))); }
   function linkedEventUpdate(g,m,id,a,b) { let game=getAfter(matchPath(g,m)).data; let o=getAfter(livePath(g,m,game.jogo.ultimaOperacao)).data; return linkedWrite(g,m) && ((o.tipo=='assistencia' && o.golId==id && a.diff(b).affectedKeys().hasOnly(['assistenciaId'])) || (o.tipo=='anular' && ((o.alvoId==id && a.diff(b).affectedKeys().hasOnly(['anulado'])) || (get(livePath(g,m,o.alvoId)).data.tipo=='assistencia' && get(livePath(g,m,o.alvoId)).data.golId==id && a.diff(b).affectedKeys().hasOnly(['assistenciaId']))))); }
-  function capXp(v) { return v>4 ? 4 : v; }
+  function capTo(v,c) { return v>c ? c : v; }
   function rotationConceded(r,t) { return r.sofridos.get(t,0)+(r.quadra[0]==t ? r.placar[1] : (r.quadra[1]==t ? r.placar[0] : 0)); }
-  function wonGame(p,j) { let r=j.get('rodizio',null); return r==null ? (p.time=='A'?j.placarA>j.placarB:(p.time=='B'?j.placarB>j.placarA:false)) : r.campeao==p.time; }
-  function cleanGame(p,j) { let r=j.get('rodizio',null); return r==null ? (p.time=='A'?j.placarB:(p.time=='B'?j.placarA:0))==0 : (r.jogos.get(p.time,0)>0 && rotationConceded(r,p.time)==0); }
-  function xpAwards(p,j) {
+  // Resultado do time do jogador, lido uma vez (limite de 1000 expressões por avaliação):
+  // vitória do dia, zero gols sofridos e quedas encerradas jogadas e vencidas (zero sem rodízio).
+  // Com rodízio cada queda vencida conta como vitória no XP e o teto sobe 1 a cada 2 quedas jogadas, até 8.
+  function teamResult(p,j) {
+   let r=j.get('rodizio',null);
+   let t=p.time;
+   let won=r==null ? (t=='A'?j.placarA>j.placarB:(t=='B'?j.placarB>j.placarA:false)) : r.campeao==t;
+   let played=r==null ? 0 : r.jogos.get(t,0);
+   let wins=r==null ? 0 : r.vitorias.get(t,0);
+   return {'won':won,'clean':r==null ? (t=='A'?j.placarB:(t=='B'?j.placarA:0))==0 : (played>0 && rotationConceded(r,t)==0),'played':played,'wins':wins,'xpWins':r==null ? (won?1:0) : wins,'cap':r==null ? 4 : capTo(4+int(played / 2),8)};
+  }
+  function xpAwards(p,j,k) {
    let keeper=p.posicao=='goleiro';
-   let won=wonGame(p,j);
-   let clean=cleanGame(p,j);
+   let w=k.xpWins;
+   let c=k.cap;
    let saves=int(p.defesas / 2);
-   return j.tempoMs<600000 ? zeroProgress() : {'rit':capXp(keeper?saves:(won?1:0)),'fin':capXp(p.gols*(keeper?1:2)),'pas':capXp(p.assistencias*(keeper?1:2)),'dri':capXp(keeper?0:p.gols),'def':capXp(saves*(keeper?2:1)+(clean?(keeper?3:1):0)+(keeper&&won?1:0)),'fis':1+(won?1:0)};
+   return j.tempoMs<600000 ? zeroProgress() : {'rit':capTo(keeper?saves:w,c),'fin':capTo(p.gols*(keeper?1:2),c),'pas':capTo(p.assistencias*(keeper?1:2),c),'dri':capTo(keeper?0:p.gols,c),'def':capTo(saves*(keeper?2:1)+(k.clean?(keeper?3:1):0)+(keeper?w:0),c),'fis':capTo(1+w,c)};
   }
   function limitXp(v) { return v>628 ? 628 : v; }
-  function expectedCareer(before,p,j) { let x=xpAwards(p,j); let win=wonGame(p,j); let v=before.xp; return {'xp':{'rit':limitXp(v.rit+x.rit),'fin':limitXp(v.fin+x.fin),'pas':limitXp(v.pas+x.pas),'dri':limitXp(v.dri+x.dri),'def':limitXp(v.def+x.def),'fis':limitXp(v.fis+x.fis)},'partidas':before.partidas+1,'gols':before.gols+p.gols,'assistencias':before.assistencias+p.assistencias,'defesas':before.defesas+p.defesas,'vitorias':before.vitorias+(win?1:0),'versao':before.versao+1}; }
+  function expectedCareer(before,p,j) { let k=teamResult(p,j); let x=xpAwards(p,j,k); let v=before.xp; return {'xp':{'rit':limitXp(v.rit+x.rit),'fin':limitXp(v.fin+x.fin),'pas':limitXp(v.pas+x.pas),'dri':limitXp(v.dri+x.dri),'def':limitXp(v.def+x.def),'fis':limitXp(v.fis+x.fis)},'partidas':before.partidas+1,'gols':before.gols+p.gols,'assistencias':before.assistencias+p.assistencias,'defesas':before.defesas+p.defesas,'vitorias':before.vitorias+(k.won?1:0),'quedas':before.quedas+k.played,'quedasVencidas':before.quedasVencidas+k.wins,'versao':before.versao+1}; }
   function resultActor(g,j,u) { return (self(u) && member(g)) || (j.mesarioUid==request.auth.uid && admin(g)); }
   function appendedResult(a,b,u,id) { return a.evoluidos is map && b.evoluidos is map && !b.evoluidos.keys().hasAny([u]) && a.evoluidos.diff(b.evoluidos).affectedKeys().hasOnly([u]) && a.evoluidos.size()==b.evoluidos.size()+1 && a.evoluidos[u]==id && a.ultimoEvoluido==u; }
   function applyCareer(u,after,before) {
@@ -494,12 +507,13 @@ service cloud.firestore {
   }
   function evolutionMarker(g,m,a,b) {
    let u=a.jogo.ultimoEvoluido;
-   let before=currentCareer(u);
+   // Só a versão anterior importa aqui; montar a carreira inteira gastaria o limite de expressões da requisição.
+   let beforeVersion=exists(statsPath(u)) ? get(statsPath(u)).data.versao : 0;
    let after=getAfter(statsPath(u)).data;
    let proof=getAfter(resultPath(u,after.ultimaAplicacao)).data;
    return b.status=='finalizada' && a.status=='finalizada' && resultActor(g,b.jogo,u) && a.atualizadoEm==request.time
     && a.diff(b).affectedKeys().hasOnly(['jogo','atualizadoEm']) && a.jogo.diff(b.jogo).affectedKeys().hasOnly(['evoluidos','ultimoEvoluido'])
-    && appendedResult(a.jogo,b.jogo,u,after.ultimaAplicacao) && after.versao==before.versao+1
+    && appendedResult(a.jogo,b.jogo,u,after.ultimaAplicacao) && after.versao==beforeVersion+1
     && !exists(resultPath(u,after.ultimaAplicacao)) && proof.uid==u && proof.groupId==g && proof.matchId==m;
   }
   function resultCreate(u,id,r) {
@@ -509,7 +523,7 @@ service cloud.firestore {
    let changed=getAfter(matchPath(r.groupId,r.matchId)).data;
    return signed() && opId(id) && r.keys().hasOnly(['groupId','matchId','uid','antes','depois','aplicadaPorUid','criadoEm'])
     && r.uid==u && r.aplicadaPorUid==request.auth.uid && r.criadoEm==request.time
-    && r.antes==before && r.depois==careerFields(after) && after.versao==before.versao+1 && after.ultimaAplicacao==id
+    && careerProof(r.antes,before) && careerProof(r.depois,careerFields(after)) && after.versao==before.versao+1 && after.ultimaAplicacao==id
     && appendedResult(changed.jogo,game.jogo,u,id);
   }
   // Craque da partida (MVP): votação aberta por 2 horas após o encerramento, um voto imutável por participante,
@@ -548,7 +562,7 @@ service cloud.firestore {
   function mvpCareer(before,j) {
    let bonus=j.tempoMs>=600000;
    let v=before.xp;
-   return {'xp':{'rit':limitXp(v.rit+(bonus?1:0)),'fin':v.fin,'pas':v.pas,'dri':limitXp(v.dri+(bonus?2:0)),'def':v.def,'fis':v.fis},'partidas':before.partidas,'gols':before.gols,'assistencias':before.assistencias,'defesas':before.defesas,'vitorias':before.vitorias,'versao':before.versao+1};
+   return {'xp':{'rit':limitXp(v.rit+(bonus?1:0)),'fin':v.fin,'pas':v.pas,'dri':limitXp(v.dri+(bonus?2:0)),'def':v.def,'fis':v.fis},'partidas':before.partidas,'gols':before.gols,'assistencias':before.assistencias,'defesas':before.defesas,'vitorias':before.vitorias,'quedas':before.quedas,'quedasVencidas':before.quedasVencidas,'versao':before.versao+1};
   }
   function tallyAward(g,m,a,b) {
    let w=a.ultimoPremiado;
@@ -562,6 +576,8 @@ service cloud.firestore {
     && after.versao==before.versao+1 && !exists(awardPath(w,after.ultimaAplicacao)) && proof.tipo=='mvp' && proof.uid==w && proof.groupId==g && proof.matchId==m;
   }
   // Avaliada antes de applyCareer e sem erro quando não há prêmio: um erro em `||` nega a escrita inteira.
+  // Prêmio de craque ou evolução da partida: o recibo gravado junto decide qual regra avaliar.
+  function careerApplication(u,after,before) { return existsAfter(awardPath(u,after.ultimaAplicacao)) ? applyMvp(u,after,before) : applyCareer(u,after,before); }
   function applyMvp(u,after,before) {
    return signed() && opId(after.ultimaAplicacao) && existsAfter(awardPath(u,after.ultimaAplicacao))
     && !exists(awardPath(u,after.ultimaAplicacao)) && !existsAfter(resultPath(u,after.ultimaAplicacao)) && mvpProof(u,after,before);
@@ -578,14 +594,18 @@ service cloud.firestore {
    let tally=getAfter(tallyPath(r.groupId,r.matchId)).data;
    return signed() && opId(id) && r.keys().hasOnly(['tipo','groupId','matchId','uid','votos','antes','depois','aplicadaPorUid','criadoEm'])
     && r.tipo=='mvp' && r.uid==u && r.aplicadaPorUid==request.auth.uid && r.criadoEm==request.time
-    && r.antes==before && r.depois==mvpCareer(before,game.jogo) && careerFields(after)==r.depois && after.ultimaAplicacao==id
+    && careerProof(r.antes,before) && careerFields(after)==mvpCareer(before,game.jogo) && careerProof(r.depois,careerFields(after)) && after.ultimaAplicacao==id
     && r.votos==tally.liderVotos && tally.premiados[u]==id && tally.ultimoPremiado==u;
   }
   match /playerStats/{u} {
    allow get: if signed();
    allow list, delete: if false;
-   allow create: if careerEnvelope(request.resource.data) && ((self(u) && existsAfter(/databases/$(database)/documents/users/$(u)) && careerFields(request.resource.data)==initialCareer() && request.resource.data.ultimaAplicacao==null) || applyMvp(u,request.resource.data,initialCareer()) || applyCareer(u,request.resource.data,initialCareer()));
-   allow update: if careerEnvelope(request.resource.data) && (applyMvp(u,request.resource.data,careerFields(resource.data)) || applyCareer(u,request.resource.data,careerFields(resource.data)));
+   // Carta nova (sem aplicação) ou aplicação de resultado/prêmio, decidida antes de montar as carreiras:
+   // a evolução grava três documentos numa requisição e o limite é de 1000 expressões para todos.
+   allow create: if careerEnvelope(request.resource.data) && (request.resource.data.ultimaAplicacao==null
+    ? (self(u) && existsAfter(/databases/$(database)/documents/users/$(u)) && careerFields(request.resource.data)==initialCareer())
+    : careerApplication(u,request.resource.data,initialCareer()));
+   allow update: if careerEnvelope(request.resource.data) && careerApplication(u,request.resource.data,careerFields(resource.data));
    match /results/{id} {
     allow get: if self(u) || (signed() && (resource==null || member(resource.data.groupId)));
     allow list: if self(u) && request.query.limit != null && request.query.limit > 0 && request.query.limit <= 20;
