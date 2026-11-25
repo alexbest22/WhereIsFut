@@ -18,10 +18,18 @@ const page = (database, uid, size = 20) => query(
   results(database, uid), orderBy('criadoEm', 'desc'), orderBy(documentId(), 'desc'), limit(size),
 );
 
+// Mesmo contrato das demais suítes: emulador local e projeto demo, configuráveis para execuções isoladas.
+const endpoint = (process.env.FIRESTORE_EMULATOR_HOST || '127.0.0.1:8080').split(':');
+const projectId = process.env.FIREBASE_EMULATOR_PROJECT_ID || 'demo-whereisfut';
+if (endpoint.length !== 2 || endpoint[0] !== '127.0.0.1' || !Number.isInteger(Number(endpoint[1]))
+  || Number(endpoint[1]) < 1 || Number(endpoint[1]) > 65535 || !projectId.startsWith('demo-')) {
+  throw Error('Use somente emuladores locais em projeto demo.');
+}
+
 before(async () => {
   env = await initializeTestEnvironment({
-    projectId: 'demo-whereisfut',
-    firestore: {host: '127.0.0.1', port: 8080, rules: readFileSync('firestore.rules', 'utf8')},
+    projectId,
+    firestore: {host: endpoint[0], port: Number(endpoint[1]), rules: readFileSync('firestore.rules', 'utf8')},
   });
 });
 after(async () => env?.cleanup());
