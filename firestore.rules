@@ -417,16 +417,92 @@ service cloud.firestore {
     && r.antes==before && r.depois==careerFields(after) && after.versao==before.versao+1 && after.ultimaAplicacao==id
     && appendedResult(changed.jogo,game.jogo,u,id);
   }
+  // Craque da partida (MVP): votação aberta por 2 horas após o encerramento, um voto imutável por participante,
+  // sem voto próprio. A apuração mantém os líderes a cada voto, pois as regras não percorrem coleções;
+  // empatados no topo dividem o título. Depois do prazo, qualquer integrante ativo concede o bônus uma vez.
+  function tallyPath(g,m) { return /databases/$(database)/documents/groups/$(g)/matches/$(m)/mvp/apuracao; }
+  function votePath(g,m,u) { return /databases/$(database)/documents/groups/$(g)/matches/$(m)/mvpVotes/$(u); }
+  function awardPath(u,id) { return /databases/$(database)/documents/playerStats/$(u)/premios/$(id); }
+  function emptyTally() { return {'votos':{},'total':0,'lideres':[],'liderVotos':0,'premiados':{},'ultimoEleitor':null,'ultimoPremiado':null}; }
+  function votingEnds(game) { return game.jogo.finalizadaEm+duration.value(2,'h'); }
+  function votingOpen(game) { return game.status=='finalizada' && game.jogo.finalizadaEm is timestamp && request.time<votingEnds(game); }
+  function votingClosed(game) { return game.status=='finalizada' && game.jogo.finalizadaEm is timestamp && request.time>=votingEnds(game); }
+  function tallyShape(a) {
+   return a.keys().hasOnly(['votos','total','lideres','liderVotos','premiados','ultimoEleitor','ultimoPremiado','atualizadoEm'])
+    && a.votos is map && a.votos.size()<=100 && a.total is int && a.lideres is list && a.liderVotos is int && a.premiados is map && a.atualizadoEm==request.time;
+  }
+  function tallyVote(g,m,a,b) {
+   let v=a.ultimoEleitor;
+   let t=getAfter(votePath(g,m,v)).data.votadoUid;
+   let n=b.votos.get(t,0)+1;
+   return self(v) && !exists(votePath(g,m,v)) && a.diff(b).affectedKeys().hasOnly(['votos','total','lideres','liderVotos','ultimoEleitor','atualizadoEm'])
+    && a.votos.diff(b.votos).affectedKeys().hasOnly([t]) && a.votos[t]==n && a.total==b.total+1
+    && (n>b.liderVotos ? (a.lideres==[t] && a.liderVotos==n)
+     : (n==b.liderVotos ? (a.lideres==b.lideres.concat([t]) && a.liderVotos==n) : (a.lideres==b.lideres && a.liderVotos==b.liderVotos)));
+  }
+  function validVote(g,m,u,d) {
+   let game=get(matchPath(g,m)).data;
+   let before=exists(tallyPath(g,m)) ? get(tallyPath(g,m)).data : emptyTally();
+   let after=getAfter(tallyPath(g,m)).data;
+   return self(u) && member(g) && d.keys().hasOnly(['eleitorUid','votadoUid','criadoEm']) && d.eleitorUid==u && d.criadoEm==request.time
+    && d.votadoUid is string && d.votadoUid!=u && votingOpen(game)
+    && exists(playerPath(g,m,game.sorteioAtual,u)) && exists(playerPath(g,m,game.sorteioAtual,d.votadoUid))
+    && after.ultimoEleitor==u && after.total==before.total+1;
+  }
+  // O bônus segue a tabela de XP: +2 DRI e +1 RIT, somente em partidas de 10 minutos ou mais.
+  function mvpCareer(before,j) {
+   let bonus=j.tempoMs>=600000;
+   let v=before.xp;
+   return {'xp':{'rit':limitXp(v.rit+(bonus?1:0)),'fin':v.fin,'pas':v.pas,'dri':limitXp(v.dri+(bonus?2:0)),'def':v.def,'fis':v.fis},'partidas':before.partidas,'gols':before.gols,'assistencias':before.assistencias,'defesas':before.defesas,'vitorias':before.vitorias,'versao':before.versao+1};
+  }
+  function tallyAward(g,m,a,b) {
+   let w=a.ultimoPremiado;
+   let game=get(matchPath(g,m)).data;
+   let before=currentCareer(w);
+   let after=getAfter(statsPath(w)).data;
+   let proof=getAfter(awardPath(w,after.ultimaAplicacao)).data;
+   return member(g) && votingClosed(game) && b.total>0 && w in b.lideres && !b.premiados.keys().hasAny([w])
+    && a.diff(b).affectedKeys().hasOnly(['premiados','ultimoPremiado','atualizadoEm'])
+    && a.premiados.diff(b.premiados).affectedKeys().hasOnly([w]) && a.premiados[w]==after.ultimaAplicacao
+    && after.versao==before.versao+1 && !exists(awardPath(w,after.ultimaAplicacao)) && proof.tipo=='mvp' && proof.uid==w && proof.groupId==g && proof.matchId==m;
+  }
+  // Avaliada antes de applyCareer e sem erro quando não há prêmio: um erro em `||` nega a escrita inteira.
+  function applyMvp(u,after,before) {
+   return signed() && opId(after.ultimaAplicacao) && existsAfter(awardPath(u,after.ultimaAplicacao))
+    && !exists(awardPath(u,after.ultimaAplicacao)) && !existsAfter(resultPath(u,after.ultimaAplicacao)) && mvpProof(u,after,before);
+  }
+  function mvpProof(u,after,before) {
+   let proof=getAfter(awardPath(u,after.ultimaAplicacao)).data;
+   let game=get(matchPath(proof.groupId,proof.matchId)).data;
+   return proof.tipo=='mvp' && proof.uid==u && member(proof.groupId) && careerFields(after)==mvpCareer(before,game.jogo);
+  }
+  function awardCreate(u,id,r) {
+   let before=currentCareer(u);
+   let after=getAfter(statsPath(u)).data;
+   let game=get(matchPath(r.groupId,r.matchId)).data;
+   let tally=getAfter(tallyPath(r.groupId,r.matchId)).data;
+   return signed() && opId(id) && r.keys().hasOnly(['tipo','groupId','matchId','uid','votos','antes','depois','aplicadaPorUid','criadoEm'])
+    && r.tipo=='mvp' && r.uid==u && r.aplicadaPorUid==request.auth.uid && r.criadoEm==request.time
+    && r.antes==before && r.depois==mvpCareer(before,game.jogo) && careerFields(after)==r.depois && after.ultimaAplicacao==id
+    && r.votos==tally.liderVotos && tally.premiados[u]==id && tally.ultimoPremiado==u;
+  }
   match /playerStats/{u} {
    allow get: if signed();
    allow list, delete: if false;
-   allow create: if careerEnvelope(request.resource.data) && ((self(u) && existsAfter(/databases/$(database)/documents/users/$(u)) && careerFields(request.resource.data)==initialCareer() && request.resource.data.ultimaAplicacao==null) || applyCareer(u,request.resource.data,initialCareer()));
-   allow update: if careerEnvelope(request.resource.data) && applyCareer(u,request.resource.data,careerFields(resource.data));
+   allow create: if careerEnvelope(request.resource.data) && ((self(u) && existsAfter(/databases/$(database)/documents/users/$(u)) && careerFields(request.resource.data)==initialCareer() && request.resource.data.ultimaAplicacao==null) || applyMvp(u,request.resource.data,initialCareer()) || applyCareer(u,request.resource.data,initialCareer()));
+   allow update: if careerEnvelope(request.resource.data) && (applyMvp(u,request.resource.data,careerFields(resource.data)) || applyCareer(u,request.resource.data,careerFields(resource.data)));
    match /results/{id} {
     allow get: if self(u) || (signed() && (resource==null || member(resource.data.groupId)));
     allow list: if self(u) && request.query.limit != null && request.query.limit > 0 && request.query.limit <= 20;
     allow update, delete: if false;
     allow create: if resultCreate(u,id,request.resource.data);
+   }
+   // Recibos de prêmios ficam fora de results para não alterar o histórico lido pelos APKs anteriores.
+   match /premios/{id} {
+    allow get: if self(u) || (signed() && (resource==null || member(resource.data.groupId)));
+    allow list: if self(u) && request.query.limit != null && request.query.limit > 0 && request.query.limit <= 20;
+    allow update, delete: if false;
+    allow create: if awardCreate(u,id,request.resource.data);
    }
   }
   match /groups/{g}/matches/{m} {
@@ -459,6 +535,19 @@ service cloud.firestore {
     allow create: if admin(g) && operationShape(request.resource.data,id,getAfter(matchPath(g,m)).data.jogo.versao) && getAfter(matchPath(g,m)).data.jogo.ultimaOperacao==id
      && ((get(matchPath(g,m)).data.status=='aberta' && getAfter(matchPath(g,m)).data.status=='em_andamento' && request.resource.data.tipo=='iniciar') || linkedWrite(g,m));
     allow update: if linkedEventUpdate(g,m,id,request.resource.data,resource.data);
+   }
+   // O voto é secreto: somente o eleitor lê o próprio; a apuração mostra apenas as contagens.
+   match /mvpVotes/{u} {
+    allow get: if self(u);
+    allow list, update, delete: if false;
+    allow create: if validVote(g,m,u,request.resource.data);
+   }
+   match /mvp/{id} {
+    allow read: if id=='apuracao' && member(g);
+    allow delete: if false;
+    allow create: if id=='apuracao' && tallyShape(request.resource.data) && tallyVote(g,m,request.resource.data,emptyTally());
+    allow update: if id=='apuracao' && tallyShape(request.resource.data)
+     && (tallyVote(g,m,request.resource.data,resource.data) || tallyAward(g,m,request.resource.data,resource.data));
    }
   }
 
