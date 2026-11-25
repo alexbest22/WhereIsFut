@@ -6,6 +6,8 @@ import '../../../core/utils/operation_id.dart';
 import '../../cards/domain/player_attributes.dart';
 import '../../cards/domain/player_career.dart';
 import '../domain/group_ranking.dart';
+import '../domain/season.dart';
+import '../../matches/domain/team_rotation.dart';
 import '../domain/group_repository.dart';
 import '../domain/invite_code.dart';
 
@@ -558,14 +560,29 @@ final class FirebaseGroupRepository implements GroupRepository {
     );
     checkSession();
 
+    final season = (await _firestore
+            .doc('groups/$groupId/seasonState/current')
+            .get(const GetOptions(source: Source.server)))
+        .data();
+    final seasonNumber = season?['numero'] as int? ?? 1;
+    final seasonStart = (season?['inicio'] as Timestamp?)?.toDate();
+    checkSession();
+
     final finishedSnapshot = await _firestore
         .collection('groups/$groupId/matches')
         .where('status', isEqualTo: 'finalizada')
         .get(const GetOptions(source: Source.server));
     checkSession();
 
+    // A temporada atual considera somente partidas encerradas desde o seu início.
+    final seasonMatches = finishedSnapshot.docs.where((doc) {
+      if (seasonStart == null) return true;
+      final finished = (doc.data()['jogo'] as Map?)?['finalizadaEm'];
+      return finished is Timestamp && !finished.toDate().isBefore(seasonStart);
+    });
+
     final matchRecords = await Future.wait(
-      finishedSnapshot.docs.map((doc) async {
+      seasonMatches.map((doc) async {
         final data = doc.data();
         final drawId = data['sorteioAtual'] as String?;
         final game = Map<String, dynamic>.from(data['jogo'] as Map? ?? {});
@@ -590,6 +607,11 @@ final class FirebaseGroupRepository implements GroupRepository {
           scoreA: scoreA,
           scoreB: scoreB,
           players: players,
+          rotation: game['rodizio'] is Map
+              ? TeamRotation.fromMap(
+                  Map<String, dynamic>.from(game['rodizio'] as Map),
+                )
+              : null,
         );
       }),
     );
@@ -601,6 +623,72 @@ final class FirebaseGroupRepository implements GroupRepository {
         attributesEntries,
       ),
       matches: matchRecords,
+      seasonNumber: seasonNumber,
+      seasonStart: seasonStart,
     );
+  }
+
+  HallOfFameSeason _season(Map<String, dynamic> d) => HallOfFameSeason.fromMap(
+    d,
+    startedAt: (d['inicio'] as Timestamp).toDate(),
+    endedAt: (d['fim'] as Timestamp).toDate(),
+  );
+
+  @override
+  Future<List<HallOfFameSeason>> listSeasons(String groupId) async {
+    requireUid(_auth);
+    final snapshot = await _firestore
+        .collection('groups/$groupId/seasons')
+        .orderBy('numero', descending: true)
+        .limit(50)
+        .get(const GetOptions(source: Source.server));
+    return snapshot.docs.map((d) => _season(d.data())).toList();
+  }
+
+  @override
+  Future<HallOfFameSeason> closeSeason(
+    String groupId, {
+    required String name,
+  }) async {
+    final uid = requireUid(_auth);
+    final title = name.trim();
+    if (title.isEmpty || title.length > 40) {
+      throw ArgumentError('Use um nome de 1 a 40 caracteres.');
+    }
+    final ranking = await getGroupRanking(groupId);
+    if (requireUid(_auth) != uid) {
+      throw StateError('A sessão mudou. Entre novamente.');
+    }
+    final number = ranking.seasonNumber;
+    final stateRef = _firestore.doc('groups/$groupId/seasonState/current');
+    final seasonRef = _firestore.doc('groups/$groupId/seasons/$number');
+    await _firestore.runTransaction((tx) async {
+      final state = (await tx.get(stateRef)).data();
+      if ((state?['numero'] as int? ?? 1) != number) {
+        throw StateError(
+          'Esta temporada já foi encerrada em outro aparelho. Atualize o ranking.',
+        );
+      }
+      final start =
+          state?['inicio'] as Timestamp? ??
+          (await tx.get(_firestore.doc('groups/$groupId'))).data()!['criadoEm']
+              as Timestamp;
+      tx.set(seasonRef, {
+        'numero': number,
+        'nome': title,
+        'inicio': start,
+        'fim': FieldValue.serverTimestamp(),
+        'encerradaPorUid': uid,
+        'partidas': ranking.completedMatches,
+        'destaques': HallOfFameSeason.highlightsFrom(ranking),
+      });
+      tx.set(stateRef, {
+        'numero': number + 1,
+        'inicio': FieldValue.serverTimestamp(),
+        'encerradaPorUid': uid,
+      });
+    });
+    final saved = await seasonRef.get(const GetOptions(source: Source.server));
+    return _season(saved.data()!);
   }
 }
