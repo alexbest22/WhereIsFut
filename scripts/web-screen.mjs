@@ -60,7 +60,12 @@ const candidates = [args.browser, process.env.WEB_SCREEN_BROWSER,
 const browserPath = candidates.find((path) => existsSync(path));
 if (!browserPath) throw Error('Chrome ou Edge não encontrado; informe --browser.');
 const profile = args.profile ? resolve(args.profile) : mkdtempSync(join(tmpdir(), 'whereisfut-web-'));
-const cdpPort = Number(args['cdp-port'] ?? 9333);
+// Sem --cdp-port, o navegador escolhe uma porta livre e a informa em
+// DevToolsActivePort no perfil. Uma porta fixa faria duas execuções paralelas
+// (outro worktree ou outro agente) controlarem o mesmo navegador.
+const portFile = join(profile, 'DevToolsActivePort');
+rmSync(portFile, {force: true});
+let cdpPort = args['cdp-port'] ? Number(args['cdp-port']) : 0;
 const browser = spawn(browserPath, ['--headless=new', `--remote-debugging-port=${cdpPort}`, `--user-data-dir=${profile}`,
   '--no-first-run', '--no-default-browser-check', '--disable-extensions',
   // --autoplay gesture mantém a exigência de gesto para tocar som, como no uso real.
@@ -71,6 +76,7 @@ let target;
 for (let i = 0; i < 60 && !target; i++) {
   await sleep(500);
   try {
+    if (!cdpPort) cdpPort = Number(readFileSync(portFile, 'utf8').split('\n')[0]);
     const list = await (await fetch(`http://127.0.0.1:${cdpPort}/json/list`)).json();
     target = list.find((item) => item.type === 'page');
   } catch { /* navegador ainda iniciando */ }
