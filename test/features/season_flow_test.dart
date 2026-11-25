@@ -149,7 +149,7 @@ void main() {
       await t.pumpAndSettle();
       expect(find.text('Temporada 2 · desde 24/11/2026'), findsOneWidget);
       expect(
-        find.text('Nenhuma partida finalizada neste grupo.'),
+        find.text('Nenhuma partida finalizada nesta temporada.'),
         findsOneWidget,
       );
       expect(t.takeException(), isNull);
