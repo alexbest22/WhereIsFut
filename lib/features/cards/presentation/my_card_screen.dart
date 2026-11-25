@@ -1,6 +1,7 @@
 import '../domain/player_career.dart';
 
 import 'dart:math' as math;
+import 'dart:typed_data';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -25,15 +26,28 @@ class _MyCardScreenState extends ConsumerState<MyCardScreen> {
   final _capture = GlobalKey();
   bool _sharing = false;
   String? _error;
-  Future<void> _share(BuildContext anchor) async {
+  Future<void> _share(BuildContext anchor) {
+    final box = anchor.findRenderObject() as RenderBox;
+    final origin = box.localToGlobal(Offset.zero) & box.size;
+    return _export(
+      (png) => ref.read(cardExporterProvider).share(png, origin),
+      origin,
+    );
+  }
+
+  Future<void> _download() =>
+      _export((png) => ref.read(cardExporterProvider).download(png));
+
+  Future<void> _export(
+    Future<CardExportResult> Function(Uint8List png) action, [
+    Rect? origin,
+  ]) async {
     if (_sharing) return;
     setState(() {
       _sharing = true;
       _error = null;
     });
     try {
-      final box = anchor.findRenderObject() as RenderBox;
-      final origin = box.localToGlobal(Offset.zero) & box.size;
       final photo = ref.read(avatarProvider(widget.uid)).asData?.value;
       if (photo != null) {
         await precacheImage(
@@ -42,7 +56,18 @@ class _MyCardScreenState extends ConsumerState<MyCardScreen> {
         );
       }
       final bytes = await capturePlayerCard(_capture);
-      if (mounted) await ref.read(cardExporterProvider).share(bytes, origin);
+      if (!mounted) return;
+      var result = await action(bytes);
+      if (result == CardExportResult.needsTap && mounted && origin != null) {
+        result = await _confirmShare(bytes, origin);
+      }
+      if (result == CardExportResult.downloaded && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Carta baixada. Confira a pasta de downloads.'),
+          ),
+        );
+      }
     } catch (error) {
       if (mounted) setState(() => _error = errorMessage(error));
     } finally {
@@ -50,11 +75,44 @@ class _MyCardScreenState extends ConsumerState<MyCardScreen> {
     }
   }
 
+  /// O navegador recusa o compartilhamento quando a imagem demora a ficar
+  /// pronta; um novo toque, com a imagem já preparada, abre a folha.
+  Future<CardExportResult> _confirmShare(Uint8List png, Rect origin) async {
+    final exporter = ref.read(cardExporterProvider);
+    final result = await showDialog<CardExportResult>(
+      context: context,
+      builder: (dialog) => AlertDialog(
+        title: const Text('Sua carta está pronta'),
+        content: const Text('Toque em compartilhar para enviar a imagem.'),
+        actions: [
+          if (exporter.canDownload)
+            TextButton(
+              onPressed: () async {
+                final value = await exporter.download(png);
+                if (dialog.mounted) Navigator.pop(dialog, value);
+              },
+              child: const Text('Baixar'),
+            ),
+          FilledButton(
+            key: const Key('card-share-confirm'),
+            onPressed: () async {
+              final value = await exporter.share(png, origin);
+              if (dialog.mounted) Navigator.pop(dialog, value);
+            },
+            child: const Text('Compartilhar'),
+          ),
+        ],
+      ),
+    );
+    return result ?? CardExportResult.dismissed;
+  }
+
   @override
   Widget build(BuildContext context) {
     final profile = ref.watch(profileProvider(widget.uid));
     final career = ref.watch(careerProvider(widget.uid)).asData?.value;
     final avatar = ref.watch(avatarProvider(widget.uid));
+    final exporter = ref.watch(cardExporterProvider);
     return FormPage(
       title: 'Minha carta',
       child: profile.when(
@@ -103,20 +161,44 @@ class _MyCardScreenState extends ConsumerState<MyCardScreen> {
                       child: const Text('Tentar novamente'),
                     ),
                   ],
-                  Builder(
-                    builder: (anchor) => FilledButton.icon(
-                      key: const Key('card-share'),
-                      onPressed: _sharing || !avatar.hasValue
-                          ? null
-                          : () => _share(anchor),
-                      icon: const Icon(Icons.ios_share_rounded),
-                      label: Text(
-                        _sharing
-                            ? 'Preparando imagem...'
-                            : 'Compartilhar carta',
+                  if (exporter.canShare)
+                    Builder(
+                      builder: (anchor) => FilledButton.icon(
+                        key: const Key('card-share'),
+                        onPressed: _sharing || !avatar.hasValue
+                            ? null
+                            : () => _share(anchor),
+                        icon: const Icon(Icons.ios_share_rounded),
+                        label: Text(
+                          _sharing
+                              ? 'Preparando imagem...'
+                              : 'Compartilhar carta',
+                        ),
                       ),
                     ),
-                  ),
+                  if (exporter.canShare && exporter.canDownload)
+                    const SizedBox(height: 12),
+                  if (exporter.canDownload && exporter.canShare)
+                    OutlinedButton.icon(
+                      key: const Key('card-download'),
+                      onPressed: _sharing || !avatar.hasValue
+                          ? null
+                          : _download,
+                      icon: const Icon(Icons.download_rounded),
+                      label: const Text('Baixar carta'),
+                    ),
+                  // Sem a Web Share API com arquivos, baixar é a ação principal.
+                  if (exporter.canDownload && !exporter.canShare)
+                    FilledButton.icon(
+                      key: const Key('card-download'),
+                      onPressed: _sharing || !avatar.hasValue
+                          ? null
+                          : _download,
+                      icon: const Icon(Icons.download_rounded),
+                      label: Text(
+                        _sharing ? 'Preparando imagem...' : 'Baixar carta',
+                      ),
+                    ),
                   const SizedBox(height: 12),
                   OutlinedButton.icon(
                     key: const Key('card-edit-profile'),
