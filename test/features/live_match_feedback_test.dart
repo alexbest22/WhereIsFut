@@ -4,6 +4,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:where_is_fut/core/theme/app_theme.dart';
 import 'package:where_is_fut/features/cards/domain/player_attributes.dart';
 import 'package:where_is_fut/features/matches/domain/live_match_models.dart';
+import 'package:where_is_fut/features/cards/domain/player_career.dart';
+import 'package:where_is_fut/features/matches/presentation/card_evolution_screen.dart';
 import 'package:where_is_fut/features/matches/presentation/live_match_controller.dart';
 import 'package:where_is_fut/features/matches/presentation/live_match_effects.dart';
 import 'package:where_is_fut/features/matches/presentation/live_match_screen.dart';
@@ -146,28 +148,37 @@ void main() {
     expect(find.byKey(const Key('mvp-section')).hitTestable(), findsOneWidget);
   });
 
-  testWidgets('mostrar evolução da carta sem estourar em tela estreita', (
+  testWidgets('mostrar evolução das cartas em tela cheia sem estourar', (
     t,
   ) async {
     t.view.physicalSize = const Size(540, 960);
     t.view.devicePixelRatio = 1.5;
     addTearDown(t.view.reset);
-    const before = PlayerAttributes(
-      rit: 64,
-      fin: 64,
-      pas: 64,
-      dri: 64,
-      def: 64,
-      fis: 64,
-    );
-    const after = PlayerAttributes(
-      rit: 66,
-      fin: 66,
-      pas: 66,
-      dri: 66,
-      def: 66,
-      fis: 66,
-    );
+    PlayerAttributes all(int v) =>
+        PlayerAttributes(rit: v, fin: v, pas: v, dri: v, def: v, fis: v);
+    final entries = [
+      CardEvolution(
+        player: const TeamPlayer(
+          uid: 'p1',
+          name: 'Aleksandra Wiśniewska-Kowalczyk',
+          position: 'ala',
+          team: 'A',
+        ),
+        before: PlayerCareer(attributes: all(64)),
+        after: PlayerCareer(attributes: all(66)),
+      ),
+      CardEvolution(
+        player: const TeamPlayer(
+          uid: 'p2',
+          name: 'Jo',
+          position: 'fixo',
+          team: 'B',
+        ),
+        before: PlayerCareer(attributes: all(70)),
+        after: PlayerCareer(attributes: all(71)),
+      ),
+    ];
+    var closed = false;
     await t.pumpWidget(
       MaterialApp(
         theme: AppTheme.dark,
@@ -177,37 +188,40 @@ void main() {
             textScaler: TextScaler.linear(1.3),
           ),
           child: Builder(
-            builder: (context) => const AlertDialog(
-              title: Text('As cartas evoluíram!'),
-              content: SingleChildScrollView(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    CardEvolutionRow(
-                      player: TeamPlayer(
-                        uid: 'p1',
-                        name: 'Aleksandra Wiśniewska-Kowalczyk',
-                        position: 'ala',
-                        team: 'A',
-                      ),
-                      before: before,
-                      after: after,
-                    ),
-                  ],
-                ),
-              ),
+            builder: (context) => TextButton(
+              onPressed: () async {
+                await Navigator.of(context).push<void>(
+                  MaterialPageRoute(
+                    builder: (_) => CardEvolutionScreen(entries: entries),
+                  ),
+                );
+                closed = true;
+              },
+              child: const Text('abrir'),
             ),
           ),
         ),
       ),
     );
-    // Durante a contagem o número intermediário aparece.
-    await t.pump(const Duration(milliseconds: 100));
-    expect(find.textContaining('OVR 64 → '), findsOneWidget);
+    await t.tap(find.text('abrir'));
+    await t.pump();
+    await t.pump(const Duration(milliseconds: 400));
+    // Durante a contagem aparece um valor intermediário.
+    expect(find.textContaining('64 → '), findsOneWidget);
     await t.pumpAndSettle();
-    expect(find.text('OVR 64 → 66'), findsOneWidget);
+    expect(find.text('As cartas evoluíram!'), findsOneWidget);
+    expect(find.text('1 de 2 cartas'), findsOneWidget);
+    expect(find.text('64 → 66'), findsOneWidget);
     expect(find.text('Subiu para Prata!'), findsOneWidget);
+    expect(find.text('+12 XP RIT'), findsOneWidget);
+    await t.tap(find.byKey(const Key('evolution-next')));
+    await t.pumpAndSettle();
+    expect(find.text('2 de 2 cartas'), findsOneWidget);
+    expect(find.text('70 → 71'), findsOneWidget);
+    expect(find.textContaining('Subiu para'), findsNothing);
+    await t.tap(find.byKey(const Key('evolution-done')));
+    await t.pumpAndSettle();
+    expect(closed, isTrue);
     expect(t.takeException(), isNull);
   });
 }
