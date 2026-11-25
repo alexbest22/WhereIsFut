@@ -25,6 +25,16 @@
       "collectionGroup": "results",
       "fieldPath": "depois",
       "indexes": []
+    },
+    {
+      "collectionGroup": "premios",
+      "fieldPath": "antes",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "premios",
+      "fieldPath": "depois",
+      "indexes": []
     }
   ]
 }
