@@ -4,7 +4,7 @@ Aplicativo Flutter para organizar grupos de futebol, partidas, presenças e fila
 
 ## Estado atual
 
-Base compatível com o plano **Firebase Spark**: Authentication por e-mail/senha e Firestore, sem Cloud Functions, servidor externo ou conta de faturamento. Login com confirmação de e-mail e recuperação de senha, perfil privado com foto, carta de jogador, grupos, proprietário, gestão de papéis e remoção de integrantes, ranking e pódio por grupo (Top 3 Maior Overall, Artilheiro, Garçom e Paredão), convites, partidas, presença, sorteio balanceado, súmula ao vivo e painel pessoal de estatísticas e histórico estão implementados. O Flutter solicita transações; as Security Rules validam a identidade e cada transição no servidor.
+Base compatível com o plano **Firebase Spark**: Authentication por e-mail/senha e Firestore, sem Cloud Functions, servidor externo ou conta de faturamento. Login com confirmação de e-mail e recuperação de senha, perfil privado com foto, carta de jogador, grupos, proprietário, gestão de papéis e remoção de integrantes, ranking e pódio por grupo (Top 3 Maior Overall, Artilheiro, Garçom e Paredão), convites, partidas, presença, sorteio balanceado, súmula ao vivo, votação de craque da partida e painel pessoal de estatísticas e histórico estão implementados. O Flutter solicita transações; as Security Rules validam a identidade e cada transição no servidor.
 
 O ambiente padrão continua local, no projeto fictício `demo-whereisfut`. A execução online é explícita e usa `where-is-fut`. Banco online Standard `(default)` em São Paulo (`southamerica-east1`). Não há migração automática dos dados fictícios para a nuvem.
 
@@ -178,7 +178,15 @@ Os recibos existentes não distinguem empate de derrota; nesses casos a tela mos
 
 A implementação usa `playerStats/{uid}` e seus recibos em `results`, sem migração ou novos índices compostos. As regras atualizadas de `firestore.rules` estão publicadas no projeto online `where-is-fut`.
 
-A sequência dos próximos módulos está em [funcionalidades complementares](docs/funcionalidades_complementares.md): rateio e convites por link, MVP, rodízio e temporadas. Offline permanece na cobertura de regressão da súmula.
+Partidas premiadas mostram o selo **Craque da partida** com o bônus recebido.
+
+## Craque da partida
+
+Ao encerrar o Fut, a súmula abre a votação de craque por 2 horas. Cada participante vota uma vez, em outro jogador; o voto é secreto e não pode ser alterado. Durante a votação a tela mostra só o total de votos.
+
+Depois do prazo, a súmula mostra o craque e os votos recebidos. Empatados no topo dividem o título. Cada craque recebe o selo no histórico e +2 XP DRI e +1 XP RIT na carta; partidas com menos de 10 minutos dão só o selo. O bônus é registrado uma única vez pelo primeiro integrante que abrir a súmula depois do prazo. Detalhes na [súmula](docs/sumula_partida.md#craque-da-partida-mvp).
+
+A sequência dos próximos módulos está em [funcionalidades complementares](docs/funcionalidades_complementares.md): rateio e convites por link, rodízio e temporadas. Offline permanece na cobertura de regressão da súmula.
 
 ## Como a segurança funciona no Spark
 
