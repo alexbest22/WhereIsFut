@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../core/presentation/error_message.dart';
 import '../../../core/presentation/form_page.dart';
 import '../../../core/theme/app_colors.dart';
+import '../../../core/utils/decimal.dart';
 import '../domain/avatar.dart';
 
 /// Recorte quadrado da foto, feito em Flutter. Usado na web, onde não existe
@@ -262,7 +263,7 @@ class _AvatarCropScreenState extends State<AvatarCropScreen> {
                           max: _maxZoom,
                           label: 'Aproximação',
                           semanticFormatterCallback: (value) =>
-                              'Aproximação ${value.toStringAsFixed(1)} vezes',
+                              'Aproximação ${decimal(value, 1)} vezes',
                           onChanged: _busy ? null : _setZoom,
                         ),
                       ),
