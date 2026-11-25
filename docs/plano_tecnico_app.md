@@ -6,9 +6,9 @@ Aplicativo Flutter para organizar grupos de futebol e futsal. Esta revisão subs
 
 ## Entregas atuais e futuras
 
-Implementado: login/cadastro com confirmação por e-mail e recuperação de senha, perfil privado com foto, carta pessoal, criação de grupo com proprietário, integrantes, gestão de papéis e remoção de integrantes, convite de uso único, criação de partida, confirmação, espera por categoria, cancelamento, promoção FIFO, sorteio balanceado em múltiplas equipes (2 a 6 na interface, até 10 nas regras), início/pausa/finalização, súmula ao vivo, rascunho offline, evolução das cartas, painel pessoal de estatísticas e histórico, e ranking/pódio por grupo.
+Implementado: login/cadastro com confirmação por e-mail e recuperação de senha, perfil privado com foto, carta pessoal, criação de grupo com proprietário, integrantes, gestão de papéis e remoção de integrantes, convite de uso único, criação de partida, confirmação, espera por categoria, cancelamento, promoção FIFO, sorteio balanceado em múltiplas equipes (2 a 6 na interface, até 10 nas regras), início/pausa/finalização, súmula ao vivo, rascunho offline, evolução das cartas, painel pessoal de estatísticas e histórico, ranking/pódio por grupo e votação de craque da partida (MVP).
 
-Planejado: rateio e convites por link, MVP, rodízio e temporadas (na ordem de [funcionalidades complementares](funcionalidades_complementares.md)), edição de capacidade, notificações, exclusão/exportação e sincronização offline de outros módulos. Essas operações continuam bloqueadas nas regras. Não existe backend agendado no Spark.
+Planejado: rateio e convites por link, rodízio e temporadas (na ordem de [funcionalidades complementares](funcionalidades_complementares.md)), edição de capacidade, notificações, exclusão/exportação e sincronização offline de outros módulos. Essas operações continuam bloqueadas nas regras. Não existe backend agendado no Spark.
 
 ## Camadas e ambientes
 
@@ -46,9 +46,12 @@ groups/{groupId}                   configuração imutável, ownerUid, schemaVer
     operations/{uid_operationId}    recibos imutáveis de presença
 playerStats/{uid}                  XP e totais competitivos sem identidade/grupo
   results/{proofId}                 recibos privados de evolução
+  premios/{proofId}                 recibos do bônus de craque
 .../matches/{matchId}/lineups/{id}   preparação e publicação do sorteio
   players/{uid}                     snapshot de jogadores e contadores
 .../matches/{matchId}/liveOperations/{id}  histórico da súmula
+.../matches/{matchId}/mvpVotes/{uid}       voto imutável de craque, lido só pelo eleitor
+.../matches/{matchId}/mvp/apuracao         contagem, líderes e prêmios concedidos
 invites/{hash}                    capacidade imprevisível de ingresso
 ```
 
