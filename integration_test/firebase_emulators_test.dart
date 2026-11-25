@@ -54,7 +54,23 @@ Future<void> settle(WidgetTester tester) => tester.pumpAndSettle(
   EnginePhase.sendSemanticsUpdate,
   const Duration(seconds: 60),
 );
+
+/// Fecha o teclado e espera ele sumir. No aparelho, a altura visível muda a
+/// cada quadro enquanto o teclado fecha, e um toque calculado nesse meio
+/// tempo cai fora do botão.
+Future<void> closeKeyboard(WidgetTester tester) async {
+  FocusManager.instance.primaryFocus?.unfocus();
+  final clock = Stopwatch()..start();
+  while (tester.view.viewInsets.bottom > 0 &&
+      clock.elapsed < const Duration(seconds: 3)) {
+    await tester.pump(const Duration(milliseconds: 100));
+    await Future<void>.delayed(const Duration(milliseconds: 100));
+  }
+  await settle(tester);
+}
+
 Future<void> tap(WidgetTester tester, String key) async {
+  await closeKeyboard(tester);
   final finder = find.byKey(Key(key));
   await tester.ensureVisible(finder);
   await tester.pump();
@@ -78,7 +94,7 @@ Future<void> waitFor(WidgetTester tester, Finder finder) async {
 }
 
 Future<void> register(WidgetTester tester, String email, String name) async {
-  await tap(tester, 'auth-toggle');
+  await tap(tester, 'auth-start-register');
   await tester.enterText(find.byKey(const Key('auth-email')), email);
   await tester.enterText(
     find.byKey(const Key('auth-password')),
@@ -294,8 +310,8 @@ void main() {
         await auth.signOut();
         await settle(tester);
         expect(find.byKey(const Key('invite-code')), findsNothing);
-        await waitFor(tester, find.byKey(const Key('auth-submit')));
-        expect(find.byKey(const Key('auth-submit')), findsOneWidget);
+        await waitFor(tester, find.byKey(const Key('auth-start-register')));
+        expect(find.byKey(const Key('auth-start-register')), findsOneWidget);
         await register(
           tester,
           'convidado.android.$nonce@whereisfut.test',
@@ -438,7 +454,7 @@ void main() {
         );
         await tap(tester, 'auth-logout');
         expect(find.text(group.name), findsNothing);
-        expect(find.byKey(const Key('auth-submit')), findsOneWidget);
+        await tap(tester, 'auth-start-login');
         await tester.enterText(find.byKey(const Key('auth-email')), ownerEmail);
         await tap(tester, 'auth-forgot-password');
         await waitFor(tester, find.byKey(const Key('auth-notice')));
@@ -454,7 +470,7 @@ void main() {
         await tap(tester, 'auth-submit');
         await waitFor(tester, find.byKey(const Key('auth-logout')));
         await tap(tester, 'auth-logout');
-        expect(find.byKey(const Key('auth-submit')), findsOneWidget);
+        expect(find.byKey(const Key('auth-start-login')), findsOneWidget);
         // Artefatos visuais usam somente uma silhueta fictícia e dados de teste.
         final demoPhoto = await NativeAvatarPicker.normalize(
           await avatarFixture(),
