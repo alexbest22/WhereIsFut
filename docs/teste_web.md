@@ -8,28 +8,25 @@ A versão web é publicada em <https://where-is-fut.web.app> a cada atualizaçã
 
 1. Pasta `web/`, app web no Firebase e App Check com reCAPTCHA v3 opcional. **Concluída.**
 2. Recuperação da foto restrita ao Android, sem quebrar a tela de grupos na web. **Concluída.**
-3. Rascunho da súmula no armazenamento do navegador (IndexedDB).
-4. Seleção, recorte e compressão da foto na web.
-5. Apito de fim de partida, compartilhamento e download da carta.
-6. Abertura do app sem internet (service worker próprio).
+3. Rascunho da súmula no armazenamento do navegador (IndexedDB), com trava para a mesma súmula não ficar editável em duas abas. **Concluída.**
+4. Seleção, recorte e compressão da foto na web, com tela de recorte própria em Flutter. **Concluída.**
+5. Apito de fim de partida liberado no primeiro toque na súmula, compartilhamento (Web Share API) e download da carta. **Concluída.**
+6. Abertura do app sem internet (service worker próprio). **Adiada** por decisão do usuário.
 
-**Fase 1 (atual, até concluir as etapas 3 a 6):**
+**Fase 1 (atual, até concluir a etapa 6):**
 
 * **Publicação:** toda atualização integrada publica a web e confere o site com o [roteiro online](../tests/web/roteiro-online.json), conforme [distribuicao_web.md](distribuicao_web.md).
 * **Teste web completo:** obrigatório quando a alteração tocar `web/`, `config/firebase.web*`, `scripts/configure-web.mjs`, `scripts/web-screen.mjs`, `tests/web/`, a seção `hosting` do `firebase.json`, código com `kIsWeb`, ou plugins e armazenamento que se comportem diferente no navegador.
 * **Verificação rápida web:** nas demais alterações de código ou interface, executar o [roteiro base](../tests/web/roteiro-base.json): cadastro, confirmação de e-mail, perfil, grupos, entrada por convite, fonte 1,3, recarregamento com e sem conexão e tela larga.
+* **Súmula, foto e carta:** alterações nesses fluxos também executam o [roteiro das etapas 3 a 5](../tests/web/roteiro-sumula-foto-carta.json) com os emuladores e o seed (`npm run emulators:seed`). Ele cria uma partida nova a cada execução, confirma os dois jogadores fictícios, recorta e salva uma foto, baixa a carta, registra lances com e sem conexão, recarrega a página e encerra a súmula conferindo o apito. Mudanças no armazenamento do navegador executam também a [conferência do IndexedDB](../tests/web/armazenamento_navegador.dart) (seção "Armazenamento do navegador").
 * **Falhas esperadas:** os fluxos das etapas ainda não concluídas são registrados como "falha esperada (etapa N)" e não bloqueiam a entrega. Uma falha fora dessa lista é defeito e bloqueia.
 
-**Fase 2 (após as etapas 3 a 6):** cada fluxo alterado precisa da mesma conferência no Android e na web, e a lista de falhas esperadas só pode conter limitações documentadas da plataforma.
+**Fase 2 (após a etapa 6):** cada fluxo alterado precisa da mesma conferência no Android e na web, e a lista de falhas esperadas só pode conter limitações documentadas da plataforma.
 
 ### Falhas esperadas na fase 1
 
 | Fluxo | Comportamento atual na web | Etapa que resolve |
 |---|---|---|
-| Súmula ao vivo (rascunho local) | O armazenamento em arquivo não existe no navegador | 3 |
-| Adicionar ou trocar foto | O recorte e a compressão não estão configurados para a web | 4 |
-| Apito de fim de partida | O navegador pode bloquear som sem toque do usuário | 5 |
-| Compartilhar carta | Depende do suporte do navegador ao compartilhamento de arquivos | 5 |
 | Recarregar ou abrir sem internet | O navegador mostra a própria página de erro | 6 |
 
 Ao concluir uma etapa, remova a linha correspondente desta tabela e amplie o roteiro base.
@@ -40,10 +37,14 @@ Ao concluir uma etapa, remova a linha correspondente desta tabela e amplie o rot
 
 * Serve `build/web` com retorno para `index.html`, como o Firebase Hosting, ou usa uma URL já servida (`--url`).
 * Usa perfil temporário do navegador, descartado ao final, ou um perfil persistente com `--profile` para testar dados salvos entre execuções.
+* Deixa o navegador escolher uma porta de depuração livre (lida em `DevToolsActivePort` no perfil), para execuções paralelas de outros worktrees não controlarem o mesmo navegador. `--cdp-port` fixa a porta quando necessário. Em execuções paralelas, use também `--port` diferente para o servidor do build.
 * Liga a árvore de acessibilidade do Flutter e localiza elementos pelo rótulo visível. É o equivalente web da hierarquia do UI Automator.
 * Viewport padrão de 360 × 640 lógicos com densidade 1,5, igual aos 540 × 960 px do AVD de referência.
 * Confere cada texto digitado no campo ativo antes de seguir. Campos de senha e passos `"secret": true` aparecem como `***` nas evidências.
 * Salva em `.dart_tool/verification/` as capturas (`.png`), a árvore de cada tela (`.json`), o console do navegador (`-console.log`) e os passos executados (`-passos.log`).
+* Oculta o aviso do emulador do Authentication, que cobre a parte de baixo da tela e intercepta toques em folhas inferiores. Os nomes das evidências identificam o ambiente local.
+* Afasta o ponteiro depois de cada toque, para a dica (tooltip) do botão não segurar o toque seguinte no mesmo lugar.
+* `--autoplay gesture` mantém a política real de som do navegador (gesto exigido). Sem ele, o som toca sem gesto. `--verbose` mostra cada passo enquanto executa.
 * Termina com código 1 em falha de passo e código 2 quando o console contém `Unhandled Exception`, `EXCEPTION CAUGHT`, `RenderFlex`, `Uncaught` ou exceções.
 
 ### Passos do roteiro
@@ -52,7 +53,7 @@ Ao concluir uma etapa, remova a linha correspondente desta tabela e amplie o rot
 |---|---|
 | `{"goto": "/"}` / `{"reload": true}` | Abre ou recarrega a página e liga a acessibilidade (`"semantics": false` pula essa etapa) |
 | `{"waitText": "Entrar", "timeout": 20000}` | Aguarda um rótulo visível |
-| `{"tap": "Criar conta", "after": 600}` | Toca no menor elemento visível com o rótulo |
+| `{"tap": "Criar conta", "after": 600}` | Toca no menor elemento visível com o rótulo; `"last": true` escolhe o mais abaixo entre rótulos repetidos (título e botão); uma lista de rótulos aceita o primeiro que aparecer |
 | `{"type": "texto", "secret": false}` | Digita no campo focado e confere o valor |
 | `{"scroll": 400}` | Rola a tela (positivo desce) |
 | `{"shot": "05-grupos"}` | Salva captura e árvore |
@@ -61,9 +62,12 @@ Ao concluir uma etapa, remova a linha correspondente desta tabela e amplie o rot
 | `{"offline": true}` | Corta ou devolve a rede da página |
 | `{"confirmEmail": "email"}` | Abre o link de confirmação gerado pelo emulador |
 | `{"cleanup": {"email", "password", "documents": ["users/{uid}"]}}` | Remove a conta temporária e os documentos listados |
+| `{"file": "favicon/jpg icon.jpg"}` | Entrega o arquivo ao próximo seletor de arquivos aberto pela página (galeria da foto) |
+| `{"download": "minha-carta-whereisfut.png", "png": true}` | Aguarda o arquivo baixado em `<prefixo>-downloads/` e confere o cabeçalho PNG |
+| `{"eval": "expressão", "expect": valor}` | Avalia uma expressão (ou promessa) na página e compara o resultado em JSON |
 | `{"wait": 1000}` / `{"note": "..."}` | Pausa / comentário |
 
-`{ts}` em qualquer valor vira um sufixo único por execução. Os passos `confirmEmail` e `cleanup` só funcionam com o app servido localmente com emuladores. O `cleanup` também roda quando um passo anterior falha.
+`{ts}` em qualquer valor vira um sufixo único por execução; `{hora}` vira o horário atual (HH:mm) e `{data+N}` a data daqui a N dias (dd/MM/aaaa), para criar partidas com rótulo único. Os passos `confirmEmail` e `cleanup` só funcionam com o app servido localmente com emuladores. O `cleanup` também roda quando um passo anterior falha.
 
 ## Execução local
 
@@ -88,6 +92,19 @@ Ao concluir uma etapa, remova a linha correspondente desta tabela e amplie o rot
 
 Nesta máquina com 8 GB de RAM, não compile a web enquanto um build Android ou o AVD estiver em uso pesado. Encerre o `flutter run` web ao concluir.
 
+## Armazenamento do navegador
+
+O rascunho da súmula na web fica no IndexedDB (banco `whereisfut`, tabela `sumulas`), com o mesmo envelope do arquivo do Android: identidade `projeto|conta|grupo|partida`, esquema e limite de 2 MB. Uma trava do navegador (Web Locks) deixa cada súmula editável em uma aba só. A segunda aba mostra "Esta súmula está aberta em outra aba deste navegador" e não grava lances.
+
+O `flutter test --platform chrome` não carrega nesta máquina (sem Chrome; com o Edge a suíte para por tempo esgotado). Por isso os cenários do IndexedDB rodam num alvo web próprio:
+
+```powershell
+flutter build web --release -t tests/web/armazenamento_navegador.dart -o build/web-armazenamento
+node scripts/web-screen.mjs --root build/web-armazenamento --steps tests/web/roteiro-armazenamento.json --prefix armazenamento-web-local
+```
+
+Os quatro cenários são: gravações em ordem com reabertura e isolamento por conta, projeto e partida; recusa de rascunho de outra identidade; trava entre abas; e transferência da trava ao sair e voltar rápido para a súmula.
+
 ## Checklist do teste web completo
 
 * Viewport de celular (360 × 640) e tela larga de computador (1280 × 800).
@@ -101,6 +118,7 @@ Nesta máquina com 8 GB de RAM, não compile a web enquanto um build Android ou 
 
 ## Limites do método
 
-* O Edge e o Chrome usam o mesmo motor (Chromium). O Safari do iPhone não pode ser automatizado a partir do Windows. Teste-o manualmente num iPhone real quando a alteração afetar armazenamento, som, câmera ou compartilhamento, e informe quando isso não foi feito.
+* O Edge e o Chrome usam o mesmo motor (Chromium). O Safari do iPhone não pode ser automatizado a partir do Windows. O apito usa um elemento de áudio liberado no primeiro toque na súmula, que é o que o Safari exige; isso só se confirma num iPhone real.
+* A folha de compartilhamento da Web Share API não é exercitada pela automação (no navegador sem janela ela não abre). O download da carta é conferido pelo arquivo baixado. Teste-o manualmente num iPhone real quando a alteração afetar armazenamento, som, câmera ou compartilhamento, e informe quando isso não foi feito.
 * O modo celular do navegador não simula teclado virtual nem gestos de toque reais.
 * A conferência online exige `config/firebase.web.json` (`npm run firebase:configure:web`). A chave do reCAPTCHA v3 é opcional enquanto o enforcement do App Check estiver desligado; sem ela, a web não envia tokens do App Check. Os passos `confirmEmail` e `cleanup` falam apenas com os emuladores locais e não alcançam o Firebase online. Use contas temporárias e limpe apenas o que o teste criou, como no Android.
