@@ -510,7 +510,7 @@ void main() {
       await tester.pumpAndSettle();
     }
     expect(tester.takeException(), isNull);
-    await tester.pageBack();
+    await tester.tap(find.byType(BackButton));
     await tester.pumpAndSettle();
     await _tapKey(tester, 'groups-join');
     expect(tester.takeException(), isNull);
