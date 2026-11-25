@@ -113,7 +113,7 @@ void main() {
     await tap(t, 'verify-delete');
     await tap(t, 'verify-delete-confirm');
     expect(auth.deletions, 1);
-    expect(find.byKey(const Key('auth-submit')), findsOneWidget);
+    expect(find.byKey(const Key('auth-start-login')), findsOneWidget);
     expect(
       find.text('Cadastro excluído. Crie sua conta com outro e-mail.'),
       findsOneWidget,
@@ -133,7 +133,7 @@ void main() {
     await mount(t, auth, FakeProfiles());
     await tap(t, 'verify-delete');
     await tap(t, 'verify-delete-confirm');
-    expect(find.byKey(const Key('auth-submit')), findsOneWidget);
+    expect(find.byKey(const Key('auth-start-login')), findsOneWidget);
     expect(
       find.textContaining('será removido automaticamente'),
       findsOneWidget,
@@ -195,7 +195,7 @@ void main() {
     );
     await mount(t, auth, profiles);
     await tap(t, 'verify-signout');
-    expect(find.byKey(const Key('auth-submit')), findsOneWidget);
+    expect(find.byKey(const Key('auth-start-login')), findsOneWidget);
     auth.verificationGate!.complete();
     await t.pumpAndSettle();
     expect(find.text('antiga@whereisfut.test'), findsNothing);
