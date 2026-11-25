@@ -10,11 +10,17 @@ final class PlayerCareer {
     this.assists = 0,
     this.saves = 0,
     this.wins = 0,
+    this.rounds = 0,
+    this.roundWins = 0,
     this.version = 0,
   });
   final PlayerAttributes attributes;
   final Map<String, int> progress;
   final int games, goals, assists, saves, wins, version;
+
+  /// Quedas de rodízio jogadas e vencidas pelo time do jogador. Cartas
+  /// gravadas antes desses campos contam zero.
+  final int rounds, roundWins;
   static const keys = ['rit', 'fin', 'pas', 'dri', 'def', 'fis'];
   static int cost(int value) => value < 65
       ? 4
@@ -61,6 +67,8 @@ final class PlayerCareer {
       return v;
     }
 
+    int readOptional(String key) => data[key] == null ? 0 : read(key);
+
     return PlayerCareer(
       attributes: PlayerAttributes.fromMap(a),
       progress: Map.unmodifiable(p),
@@ -69,6 +77,8 @@ final class PlayerCareer {
       assists: read('assistencias'),
       saves: read('defesas'),
       wins: read('vitorias'),
+      rounds: readOptional('quedas'),
+      roundWins: readOptional('quedasVencidas'),
       version: read('versao'),
     );
   }
@@ -82,6 +92,8 @@ final class PlayerCareer {
     'assistencias': assists,
     'defesas': saves,
     'vitorias': wins,
+    'quedas': rounds,
+    'quedasVencidas': roundWins,
     'versao': version,
   };
 }
