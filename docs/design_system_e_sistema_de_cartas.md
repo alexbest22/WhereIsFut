@@ -96,7 +96,7 @@ Overall é a média ponderada, arredondada e limitada a 50–99. O tier é deriv
 
 ### Evolução por súmula finalizada
 
-A progressão oficial usa `MatchEvolutionEngine` e `PlayerCareer`, com regras distintas para linha/goleiro, até 4 XP por atributo por jogo e custo crescente conforme o valor do atributo: 4 XP em 50–64, 8 em 65–79, 16 em 80–89 e 32 em 90–98. O teto é 99. O XP excedente passa para o próximo ponto.
+A progressão oficial usa `MatchEvolutionEngine` e `PlayerCareer`, com regras distintas para linha/goleiro, até 4 XP por atributo por partida (com rodízio, +1 a cada 2 quedas jogadas, até 8; veja [súmula](sumula_partida.md#evolução-diferenciada)) e custo crescente conforme o valor do atributo: 4 XP em 50–64, 8 em 65–79, 16 em 80–89 e 32 em 90–98. O teto é 99. O XP excedente passa para o próximo ponto.
 
 O valor inicial 60 corresponde a 40 XP acumulados. Os atributos e o progresso são derivados do XP canônico. Todo encerramento soma partidas, gols, assistências, defesas e vitórias, independentemente da duração. Somente a concessão de XP exige dez minutos ou mais; repetir o processamento não duplica estatísticas nem evolução. A tela da carta exibe o progresso de cada atributo.
 
