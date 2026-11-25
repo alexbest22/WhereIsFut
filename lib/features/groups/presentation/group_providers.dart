@@ -4,6 +4,7 @@ import '../../../core/firebase/firebase_providers.dart';
 import '../data/firebase_group_repository.dart';
 import '../domain/group_ranking.dart';
 import '../domain/group_repository.dart';
+import '../domain/season.dart';
 
 final groupRepositoryProvider = Provider<GroupRepository>((ref) {
   final services = ref.watch(firebaseServicesProvider);
@@ -32,4 +33,9 @@ final groupJoinCodeProvider = FutureProvider.autoDispose
 final groupRankingProvider = FutureProvider.autoDispose
     .family<GroupRanking, (String, String)>((ref, key) {
       return ref.watch(groupRepositoryProvider).getGroupRanking(key.$2);
+    });
+
+final hallOfFameProvider = FutureProvider.autoDispose
+    .family<List<HallOfFameSeason>, (String, String)>((ref, key) {
+      return ref.watch(groupRepositoryProvider).listSeasons(key.$2);
     });
