@@ -229,7 +229,7 @@ void main() {
         await tester.pump();
         final png = await imageFuture;
         expect(png.take(8).toList(), [137, 80, 78, 71, 13, 10, 26, 10]);
-        await tester.pageBack();
+        await tester.tap(find.byType(BackButton));
         await settle(tester);
         await tap(tester, 'groups-create');
         await tester.enterText(
@@ -280,9 +280,9 @@ void main() {
         );
         await tap(tester, 'attendance-confirm');
         await waitFor(tester, find.text('Sua presença está confirmada.'));
-        await tester.pageBack();
+        await tester.tap(find.byType(BackButton));
         await settle(tester);
-        await tester.pageBack();
+        await tester.tap(find.byType(BackButton));
         await settle(tester);
 
         await tap(tester, 'invite-generate');
@@ -408,12 +408,12 @@ void main() {
         await otherAuth.signOut();
         await otherStore.terminate();
         await otherApp.delete();
-        await tester.pageBack();
+        await tester.tap(find.byType(BackButton));
         await settle(tester);
-        await tester.pageBack();
+        await tester.tap(find.byType(BackButton));
         await settle(tester);
 
-        await tester.pageBack();
+        await tester.tap(find.byType(BackButton));
         await settle(tester);
         await tap(tester, 'profile-open');
         await tester.enterText(
@@ -423,7 +423,7 @@ void main() {
         await tap(tester, 'profile-remove-photo');
         await tap(tester, 'profile-save');
         await waitFor(tester, find.byKey(const Key('card-open')));
-        await tester.drag(find.byType(ListView).first, const Offset(0, 1000));
+        await tester.drag(find.byType(Scrollable).first, const Offset(0, 1000));
         await settle(tester);
         await waitFor(tester, find.text('Olá, Convidado Demo!'));
         expect(
