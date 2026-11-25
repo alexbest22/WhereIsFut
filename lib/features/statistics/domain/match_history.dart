@@ -1,4 +1,5 @@
 import '../../cards/domain/player_career.dart';
+import '../../matches/domain/mvp_vote.dart';
 
 /// Resultado já aplicado à carta; a data representa o registro da evolução.
 final class MatchHistoryEntry {
@@ -73,9 +74,16 @@ final class MatchHistoryEntry {
 }
 
 final class MatchHistoryPage {
-  const MatchHistoryPage({required this.entries, this.nextResultId});
+  const MatchHistoryPage({
+    required this.entries,
+    this.nextResultId,
+    this.mvpAwards = const {},
+  });
   final List<MatchHistoryEntry> entries;
   final String? nextResultId;
+
+  /// Selos de craque das partidas desta página, por partida.
+  final Map<String, MvpHistoryAward> mvpAwards;
 }
 
 abstract interface class MatchHistoryRepository {
