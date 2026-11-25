@@ -27,7 +27,7 @@ Os subagentes do repositório ficam em `.agents/agents/` e devem ser acionados c
 * **[auditor-seguranca-spark](.agents/agents/auditor-seguranca-spark.md)**: obrigatório ao criar ou alterar regras em `firestore.rules`, índices em `firestore.indexes.json`, esquemas de documentos ou transações. Verifica exigência de `email_verified`, separação de papéis, recibos imutáveis, cotas do plano Spark e cobertura em `tests/security/*.test.mjs`.
 * **[validador-offline-concorrencia](.agents/agents/validador-offline-concorrencia.md)**: acionado em alterações que toquem em partidas, súmula, grupos, estatísticas, ranking, MVP ou rodízio. Garante isolamento do rascunho offline (`conta + projeto + partida`), sincronização idempotente sem duplicar gols/XP e concorrência FIFO na lista de presença e espera.
 * **[revisor-ui-ux](.agents/agents/revisor-ui-ux.md)**: acionado em alterações visuais e novas telas. Revisa aderência ao tema escuro e tipografia (`Inter`/`Oswald`), responsividade em `540 × 960` com escala de fonte `1.3` sem `RenderFlex overflowed`, estados de tela (vazio, carregando, erro offline) e pluralização/acentuação em português.
-* **[publicador-commits-release](.agents/agents/publicador-commits-release.md)**: acionado no fechamento de entregas para organizar commits atômicos (exatamente 1 arquivo por commit conforme [padrao_commits_ia.md](docs/padrao_commits_ia.md)), incrementar a versão em `pubspec.yaml`, compilar/auditar o APK release assinado e publicar a Release no GitHub.
+* **[publicador-commits-release](.agents/agents/publicador-commits-release.md)**: acionado no fechamento de entregas para organizar commits atômicos (exatamente 1 arquivo por commit conforme [padrao_commits_ia.md](docs/padrao_commits_ia.md)) e, somente na integração com a `main`, incrementar a versão em `pubspec.yaml` uma vez, compilar/auditar o APK release assinado e publicar a Release no GitHub.
 
 ## Processo de testagem
 
@@ -106,7 +106,15 @@ flutter run -d <id-do-dispositivo> --dart-define-from-file=config/firebase.onlin
 
 Não misture esse ambiente com os emuladores Firebase. Regras alteradas precisam de publicação para valer online; informe quando a validação foi somente local. Não publique mudanças de outro chat como parte da sua tarefa.
 
-**Regra obrigatória de entrega de APK, site e GitHub Release:** cada alteração concluída e integrada deve ser atualizada também no APK release assinado, publicada no [GitHub Releases](https://github.com/alexbest22/WhereIsFut/releases) para download do aplicativo e publicada no site <https://where-is-fut.web.app>, descrevendo claramente em português tudo o que foi adicionado, alterado ou corrigido naquela atualização:
+**Uma versão por integração:** branches de funcionalidade não alteram `version:` no `pubspec.yaml`, não geram APK release, não executam `release:publish` e não publicam o site. Elas terminam com commits de um arquivo e os testes da própria funcionalidade passando. O lançamento acontece uma única vez, na integração com a `main`:
+
+1. Crie a branch de integração a partir da `main` remota (`git switch -c integracao/<versao> origin/main`).
+2. Traga cada branch pronta por rebase e avanço rápido, mantendo o histórico linear da `main` sem commits de merge: `git switch <branch>`, `git rebase integracao/<versao>`, `git switch integracao/<versao>` e `git merge --ff-only <branch>`. Como cada commit altera um arquivo, o conflito é resolvido dentro do próprio arquivo e a regra de um arquivo por commit se mantém. Integre primeiro as branches das quais outras dependem e deixe para o fim as que ainda estão em andamento.
+3. Valide o código integrado por completo (seções 1 a 3), porque cada branch testou apenas a sua parte.
+4. Faça um único incremento de versão e siga a regra abaixo, com notas da Release que reúnam o que veio de todas as branches integradas.
+5. Envie o resultado para a `main` (`git push origin integracao/<versao>:main`).
+
+**Regra obrigatória de entrega de APK, site e GitHub Release:** cada integração na `main` deve ser atualizada também no APK release assinado, publicada no [GitHub Releases](https://github.com/alexbest22/WhereIsFut/releases) para download do aplicativo e publicada no site <https://where-is-fut.web.app>, descrevendo claramente em português tudo o que foi adicionado, alterado ou corrigido naquela atualização:
 
 1. Incremente a versão e o número após `+` em `pubspec.yaml` (ex.: `0.1.2+3`), permitindo que instalações Android anteriores assinadas pela mesma chave recebam a atualização sem perder dados locais.
 2. Gere o APK release assinado seguindo [distribuição Android](docs/distribuicao_android.md):
