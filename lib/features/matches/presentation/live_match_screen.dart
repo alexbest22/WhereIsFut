@@ -599,7 +599,7 @@ class _LiveMatchScreenState extends ConsumerState<LiveMatchScreen>
                           ? () => _act(() => c.add(LiveActionType.gol, p))
                           : null,
                       icon: const Icon(Icons.sports_soccer, size: 16),
-                      label: const Text('+Gol'),
+                      label: const _ActionLabel('+Gol'),
                     ),
                   ),
                   Expanded(
@@ -614,7 +614,7 @@ class _LiveMatchScreenState extends ConsumerState<LiveMatchScreen>
                         Icons.assistant_direction_outlined,
                         size: 16,
                       ),
-                      label: const Text('+Assist'),
+                      label: const _ActionLabel('+Assist'),
                     ),
                   ),
                   Expanded(
@@ -632,7 +632,7 @@ class _LiveMatchScreenState extends ConsumerState<LiveMatchScreen>
                         size: 16,
                         color: p.keeper ? const Color(0xffffd166) : null,
                       ),
-                      label: const Text('+Defesa'),
+                      label: const _ActionLabel('+Defesa'),
                     ),
                   ),
                 ],
@@ -972,4 +972,16 @@ class _LiveMatchScreenState extends ConsumerState<LiveMatchScreen>
       },
     );
   }
+}
+
+/// Rótulo dos botões de lance: uma linha só, reduzida quando a fonte ampliada
+/// não cabe na largura do botão (ex.: "+Defesa" com escala 1,3).
+class _ActionLabel extends StatelessWidget {
+  const _ActionLabel(this.text);
+  final String text;
+  @override
+  Widget build(BuildContext context) => FittedBox(
+    fit: BoxFit.scaleDown,
+    child: Text(text, maxLines: 1, softWrap: false),
+  );
 }
