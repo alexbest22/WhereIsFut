@@ -3,9 +3,10 @@
 // Uso: node scripts/web-screen.mjs --steps <roteiro.json> --prefix <prefixo>
 //      [--root build/web | --url http://127.0.0.1:<porta>] [--port 5500]
 //      [--out .dart_tool/verification] [--profile <pasta>] [--browser <exe>]
+//      [--autoplay gesture] (política real do navegador para som; padrão: liberado)
 import {spawn} from 'node:child_process';
 import {createServer} from 'node:http';
-import {existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync} from 'node:fs';
+import {existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {extname, join, normalize, resolve} from 'node:path';
 
@@ -17,7 +18,14 @@ if (!args.steps || !args.prefix) throw Error('Informe --steps <roteiro.json> e -
 const out = resolve(args.out ?? '.dart_tool/verification');
 // {ts} gera um sufixo único por execução, para e-mails de contas temporárias.
 const runId = Date.now().toString(36);
-const steps = JSON.parse(readFileSync(args.steps, 'utf8').replaceAll('{ts}', runId));
+// {hora} (HH:mm atual) e {data+N} (dd/MM/aaaa daqui a N dias) criam partidas distintas a cada execução.
+const pad = (n) => String(n).padStart(2, '0'), started = new Date();
+const steps = JSON.parse(readFileSync(args.steps, 'utf8').replaceAll('{ts}', runId)
+  .replaceAll('{hora}', `${pad(started.getHours())}:${pad(started.getMinutes())}`)
+  .replace(/\{data\+(\d+)\}/g, (_, days) => {
+    const d = new Date(started.getTime() + Number(days) * 86400000);
+    return `${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear()}`;
+  }));
 const emulatorProject = args.project ?? 'demo-whereisfut';
 const authEmulator = 'http://127.0.0.1:9099', firestoreEmulator = 'http://127.0.0.1:8080';
 mkdirSync(out, {recursive: true});
@@ -54,7 +62,9 @@ if (!browserPath) throw Error('Chrome ou Edge não encontrado; informe --browser
 const profile = args.profile ? resolve(args.profile) : mkdtempSync(join(tmpdir(), 'whereisfut-web-'));
 const cdpPort = Number(args['cdp-port'] ?? 9333);
 const browser = spawn(browserPath, ['--headless=new', `--remote-debugging-port=${cdpPort}`, `--user-data-dir=${profile}`,
-  '--no-first-run', '--no-default-browser-check', '--disable-extensions', '--autoplay-policy=no-user-gesture-required',
+  '--no-first-run', '--no-default-browser-check', '--disable-extensions',
+  // --autoplay gesture mantém a exigência de gesto para tocar som, como no uso real.
+  args.autoplay === 'gesture' ? '--autoplay-policy=document-user-activation-required' : '--autoplay-policy=no-user-gesture-required',
   'about:blank'], {stdio: 'ignore'});
 
 let target;
@@ -73,6 +83,8 @@ let nextId = 0;
 // Cada linha do console registra o passo em execução (#n), para localizar a origem.
 let stepNumber = 0;
 const pending = new Map(), console_ = [];
+// Arquivo a entregar no próximo seletor de arquivos aberto pela página.
+let pendingFile;
 socket.onmessage = ({data}) => {
   const message = JSON.parse(data);
   if (message.id && pending.has(message.id)) {
@@ -85,6 +97,11 @@ socket.onmessage = ({data}) => {
   } else if (message.method === 'Runtime.exceptionThrown') {
     const details = message.params.exceptionDetails;
     console_.push(`#${stepNumber} [exception] ${details.exception?.description ?? details.text}`);
+  } else if (message.method === 'Page.fileChooserOpened' && pendingFile) {
+    const files = [pendingFile];
+    pendingFile = undefined;
+    cdp('DOM.setFileInputFiles', {files, backendNodeId: message.params.backendNodeId})
+      .catch((error) => console_.push(`#${stepNumber} [exception] seletor de arquivo: ${error.message}`));
   } else if (message.method === 'Log.entryAdded') {
     console_.push(`#${stepNumber} [${message.params.entry.level}] ${message.params.entry.text}`);
   }
@@ -100,11 +117,19 @@ const evaluate = async (expression) => {
   return result.result.value;
 };
 for (const domain of ['Page', 'Runtime', 'Log', 'Network']) await cdp(`${domain}.enable`);
+// O aviso do emulador do Authentication cobre a parte de baixo da tela e intercepta
+// toques em folhas inferiores; só existe com emuladores e é ocultado nas capturas.
+await cdp('Page.addScriptToEvaluateOnNewDocument', {source: "addEventListener('DOMContentLoaded', () => { const s = document.createElement('style'); s.textContent = '.firebase-emulator-warning { display: none !important; }'; document.head.append(s); });"});
 
 // 360 × 640 lógicos com densidade 1,5 equivalem aos 540 × 960 px do AVD de referência.
 let viewport = {width: 360, height: 640, deviceScaleFactor: 1.5, mobile: true};
 const applyViewport = () => cdp('Emulation.setDeviceMetricsOverride', viewport);
 await applyViewport();
+// Downloads da página vão para uma pasta própria do roteiro.
+const downloads = join(out, `${args.prefix}-downloads`);
+rmSync(downloads, {recursive: true, force: true});
+mkdirSync(downloads, {recursive: true});
+await cdp('Page.setDownloadBehavior', {behavior: 'allow', downloadPath: downloads});
 
 // Liga a árvore de acessibilidade do Flutter, que expõe rótulos e campos no DOM.
 async function enableSemantics() {
@@ -131,24 +156,35 @@ const nodesScript = `(() => [...document.querySelectorAll('[id^="flt-semantic-no
     x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.width), h: Math.round(r.height)};
 }).filter((n) => n.w > 0 && n.h > 0))()`;
 const clean = (text) => text.normalize('NFC').replace(/\s+/g, ' ').trim().toLowerCase();
-async function find(text) {
+async function find(text, last = false) {
   const wanted = clean(text), nodes = await evaluate(nodesScript);
   const inside = nodes.filter((n) => n.y + n.h > 0 && n.y < viewport.height && n.label);
   const exact = inside.filter((n) => clean(n.label) === wanted);
   const partial = inside.filter((n) => clean(n.label).includes(wanted));
-  return (exact.length ? exact : partial).sort((a, b) => a.w * a.h - b.w * b.h)[0];
+  // last: entre rótulos repetidos (título e botão), o mais abaixo na tela.
+  const found = exact.length ? exact : partial;
+  if (last) return found.sort((a, b) => b.y - a.y)[0];
+  return found.sort((a, b) => a.w * a.h - b.w * b.h)[0];
 }
-async function waitFor(text, timeout = 20000) {
+async function waitFor(text, timeout = 20000, last = false) {
   for (const end = Date.now() + timeout; Date.now() < end; await sleep(400)) {
-    const node = await find(text);
-    if (node) return node;
+    // Uma lista de rótulos aceita o primeiro que aparecer (ex.: "Adicionar foto" ou "Alterar foto").
+    for (const option of [text].flat()) {
+      const node = await find(option, last);
+      if (node) return node;
+    }
   }
   throw Error(`Texto não encontrado na tela: "${text}".`);
 }
 async function tapAt(x, y) {
+  // Sai do ponto antes de tocar: dois toques seguidos no mesmo lugar (como "Back"
+  // duas vezes) não chegam ao Flutter sem um movimento entre eles.
+  await cdp('Input.dispatchMouseEvent', {type: 'mouseMoved', x: viewport.width - 2, y: viewport.height - 2});
   for (const type of ['mouseMoved', 'mousePressed', 'mouseReleased']) {
     await cdp('Input.dispatchMouseEvent', {type, x, y, button: 'left', clickCount: 1});
   }
+  // Tira o ponteiro de cima do botão para não abrir a dica (tooltip) na tela seguinte.
+  await cdp('Input.dispatchMouseEvent', {type: 'mouseMoved', x: viewport.width - 2, y: viewport.height - 2});
 }
 function emulatorOnly() {
   if (!/^http:\/\/(127\.0\.0\.1|localhost):/.test(base) && !args['allow-emulator-actions']) {
@@ -186,6 +222,8 @@ try {
     // Senhas, mesmo de contas temporárias, não vão para os registros.
     const shown = step.secret ? '***' : action === 'cleanup' ? {...value, password: '***'} : value;
     report.push(`#${stepNumber} ${action}: ${typeof shown === 'string' ? shown : JSON.stringify(shown)}`);
+    // --verbose mostra o andamento, útil para achar um passo que não termina.
+    if ('verbose' in args) console.log(report.at(-1));
     if (action === 'goto' || action === 'reload') {
       if (action === 'goto') await cdp('Page.navigate', {url: new URL(value, base).href});
       else await cdp('Page.reload', {ignoreCache: false});
@@ -194,7 +232,7 @@ try {
     } else if (action === 'wait') await sleep(Number(value));
     else if (action === 'waitText') await waitFor(value, step.timeout);
     else if (action === 'tap') {
-      const node = await waitFor(value, step.timeout);
+      const node = await waitFor(value, step.timeout, step.last);
       await tapAt(node.x + node.w / 2, node.y + node.h / 2);
       await sleep(step.after ?? 600);
     } else if (action === 'type') {
@@ -231,6 +269,28 @@ try {
       viewport = {...viewport, ...value};
       await applyViewport();
       await sleep(800);
+    } else if (action === 'file') {
+      // O próximo seletor de arquivos recebe este arquivo em vez de abrir a janela.
+      const file = resolve(value);
+      if (!existsSync(file)) throw Error(`Arquivo não encontrado: ${value}.`);
+      pendingFile = file;
+      await cdp('Page.setInterceptFileChooserDialog', {enabled: true});
+    } else if (action === 'download') {
+      // Aguarda o arquivo baixado pela página e confere o tipo pelo cabeçalho.
+      const file = join(downloads, value);
+      const end = Date.now() + (step.timeout ?? 15000);
+      while (!existsSync(file) && Date.now() < end) await sleep(300);
+      if (!existsSync(file)) throw Error(`Download não encontrado: ${value} (pasta: ${readdirSync(downloads).join(', ') || 'vazia'}).`);
+      const head = readFileSync(file).subarray(0, 8).toString('latin1');
+      if (step.png && !head.includes('PNG')) throw Error(`${value} não é PNG.`);
+      report.push(`   download: ${value} (${statSync(file).size} bytes)`);
+    } else if (action === 'eval') {
+      // Expressão na página; com expect, o resultado (JSON) precisa ser igual.
+      const result = await evaluate(value);
+      report.push(`   resultado: ${JSON.stringify(result)}`);
+      if ('expect' in step && JSON.stringify(result) !== JSON.stringify(step.expect)) {
+        throw Error(`Resultado divergente: esperado ${JSON.stringify(step.expect)}, obtido ${JSON.stringify(result)}.`);
+      }
     } else if (action === 'confirmEmail') {
       emulatorOnly();
       const {oobCodes = []} = await emulatorFetch(`${authEmulator}/emulator/v1/projects/${emulatorProject}/oobCodes`);
