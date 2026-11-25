@@ -47,4 +47,24 @@ void main() {
     await fileA.copy(fileB.path);
     await expectLater(b.load(), throwsFormatException);
   });
+
+  test('envelope do rascunho recusar outra identidade e passar de 2 MB', () {
+    final text = LiveMatchDraftCodec.encode('demo|a|g|m', {
+      'pendentes': [1],
+    });
+    expect(LiveMatchDraftCodec.decode('demo|a|g|m', text), {
+      'pendentes': [1],
+    });
+    expect(
+      () => LiveMatchDraftCodec.decode('demo|b|g|m', text),
+      throwsFormatException,
+    );
+    expect(
+      () => LiveMatchDraftCodec.encode('demo|a|g|m', {
+        'texto': 'x' * LiveMatchDraftCodec.maxBytes,
+      }),
+      throwsFormatException,
+    );
+    expect(LiveMatchDraftCodec.key('demo|a|g|m'), isNot(contains('demo')));
+  });
 }
