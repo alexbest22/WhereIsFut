@@ -40,10 +40,13 @@ class TestAvatarPicker implements AvatarPicker {
   @override
   Future<Uint8List?> recover(String uid) async => null;
   @override
-  Future<Uint8List?> pick(String uid, AvatarSource source) async =>
-      NativeAvatarPicker.normalize(
-        await avatarFixture(color: calls++ % 2 == 0 ? 0xff00e676 : 0xffff2a85),
-      );
+  Future<Uint8List?> pick(
+    BuildContext context,
+    String uid,
+    AvatarSource source,
+  ) async => NativeAvatarPicker.normalize(
+    await avatarFixture(color: calls++ % 2 == 0 ? 0xff00e676 : 0xffff2a85),
+  );
 }
 
 Future<void> settle(WidgetTester tester) => tester.pumpAndSettle(
