@@ -63,6 +63,40 @@ class FakeMatches implements MatchRepository {
     return operationId;
   }
 
+  final edits = <String, MatchDraft>{};
+  final deletions = <String>[];
+  @override
+  Future<void> updateMatch(
+    String groupId,
+    String matchId,
+    MatchDraft draft,
+  ) async {
+    final old = records[matchId]!;
+    edits[matchId] = draft;
+    publish(
+      FootballMatch(
+        id: matchId,
+        groupId: groupId,
+        startsAt: draft.startsAt,
+        maxPlayers: draft.maxPlayers,
+        maxGoalkeepers: draft.maxGoalkeepers,
+        status: old.status,
+        confirmedPlayers: old.confirmedPlayers,
+        confirmedGoalkeepers: old.confirmedGoalkeepers,
+        rosterVersion: old.rosterVersion,
+      ),
+      rosters[matchId] ?? [],
+    );
+  }
+
+  @override
+  Future<void> deleteMatch(String groupId, String matchId) async {
+    deletions.add(matchId);
+    records.remove(matchId);
+    rosters.remove(matchId);
+    _changes.add(null);
+  }
+
   @override
   Future<AttendanceResult> confirm(
     String groupId,
