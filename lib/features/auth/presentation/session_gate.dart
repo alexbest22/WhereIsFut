@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../core/presentation/app_loading_screen.dart';
 import '../../../core/presentation/error_message.dart';
 import '../../../core/presentation/form_page.dart';
+import '../../../core/presentation/session_cache.dart';
 import '../../groups/presentation/groups_screen.dart';
 import 'auth_providers.dart';
 import 'auth_screen.dart';
@@ -15,6 +16,10 @@ class SessionGate extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     ref.listen(sessionProvider, (previous, next) {
+      // As cópias em memória da conta anterior saem junto com a sessão.
+      if (previous?.asData?.value?.uid != next.asData?.value?.uid) {
+        ref.read(sessionCacheProvider).clear();
+      }
       if (previous?.asData?.value?.uid != next.asData?.value?.uid ||
           previous?.asData?.value?.emailVerified !=
               next.asData?.value?.emailVerified) {
