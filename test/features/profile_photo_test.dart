@@ -18,6 +18,9 @@ class PhotoPicker implements AvatarPicker {
   Uint8List? next, recovered;
   String? owner;
   final sources = <AvatarSource>[];
+
+  /// Fotos devolvidas em ordem, antes de `next`.
+  final queue = <Uint8List>[];
   @override
   Future<Uint8List?> pick(
     BuildContext context,
@@ -25,7 +28,7 @@ class PhotoPicker implements AvatarPicker {
     AvatarSource source,
   ) async {
     sources.add(source);
-    return next;
+    return queue.isNotEmpty ? queue.removeAt(0) : next;
   }
 
   @override
@@ -83,6 +86,20 @@ void main() {
       );
       await tap(t, 'profile-add-photo');
       await tap(t, 'avatar-gallery');
+      // A prévia mostra a foto recortada na carta antes de aplicá-la.
+      expect(find.text('Assim ficará sua carta'), findsOneWidget);
+      expect(
+        t
+            .widget<PlayerCardWidget>(
+              find.descendant(
+                of: find.byKey(const Key('card-photo-preview')),
+                matching: find.byType(PlayerCardWidget),
+              ),
+            )
+            .photo,
+        photo,
+      );
+      await tap(t, 'card-photo-use');
       expect(profiles.avatars, isEmpty);
       expect(
         t
@@ -105,6 +122,59 @@ void main() {
       expect(picker.sources, [AvatarSource.gallery]);
     },
   );
+  testWidgets('cancelar a prévia da carta manter a foto anterior', (t) async {
+    final auth = FakeAuth(), profiles = FakeProfiles(), picker = PhotoPicker();
+    addTearDown(auth.close);
+    addTearDown(profiles.avatarChanges.close);
+    final saved = await t.runAsync(avatarFixture),
+        other = await t.runAsync(() => avatarFixture(color: 0xffff2a85));
+    profiles.records['conta-principal'] = const UserProfile(
+      uid: 'conta-principal',
+      name: 'Pessoa',
+      nickname: '',
+      position: 'ala',
+    );
+    profiles.avatars['conta-principal'] = saved!;
+    picker.next = other;
+    await mount(t, auth, profiles, picker);
+    await tap(t, 'profile-open');
+    await tap(t, 'profile-add-photo');
+    await tap(t, 'avatar-gallery');
+    expect(find.text('Assim ficará sua carta'), findsOneWidget);
+    await tap(t, 'card-photo-cancel');
+    expect(find.text('Assim ficará sua carta'), findsNothing);
+    expect(
+      t.widget<AvatarImage>(find.byKey(const Key('profile-avatar'))).bytes,
+      saved,
+    );
+    expect(picker.sources, [AvatarSource.gallery]);
+  });
+  testWidgets('escolher outra na prévia reabrir a origem e usar a nova foto', (
+    t,
+  ) async {
+    final auth = FakeAuth(), profiles = FakeProfiles(), picker = PhotoPicker();
+    addTearDown(auth.close);
+    addTearDown(profiles.avatarChanges.close);
+    final first = await t.runAsync(avatarFixture),
+        second = await t.runAsync(() => avatarFixture(color: 0xffff2a85));
+    picker.queue.addAll([first!, second!]);
+    await mount(t, auth, profiles, picker);
+    await t.enterText(find.byKey(const Key('profile-name')), 'Pessoa');
+    await tap(t, 'profile-add-photo');
+    await tap(t, 'avatar-gallery');
+    await tap(t, 'card-photo-another');
+    // A escolha da origem reaparece; a segunda foto passa pela prévia.
+    await tap(t, 'avatar-camera');
+    expect(find.text('Assim ficará sua carta'), findsOneWidget);
+    await tap(t, 'card-photo-use');
+    expect(
+      t.widget<AvatarImage>(find.byKey(const Key('profile-avatar'))).bytes,
+      second,
+    );
+    expect(picker.sources, [AvatarSource.gallery, AvatarSource.camera]);
+    await tap(t, 'profile-save');
+    expect(profiles.avatars['conta-principal'], second);
+  });
   testWidgets('cancelar seletor preservar foto e remover somente após salvar', (
     t,
   ) async {
@@ -150,6 +220,8 @@ void main() {
         position: 'ala',
       );
       await mount(t, auth, profiles, picker);
+      expect(find.text('Assim ficará sua carta'), findsOneWidget);
+      await tap(t, 'card-photo-use');
       expect(find.text('Meu perfil'), findsOneWidget);
       expect(profiles.avatars, isEmpty);
       expect(
