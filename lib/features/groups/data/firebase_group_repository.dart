@@ -31,12 +31,16 @@ final class FirebaseGroupRepository implements GroupRepository {
   @override
   Future<PeladaGroup> getGroup(String groupId) async {
     final uid = requireUid(_auth);
-    final data = await _firestore
-        .doc('groups/$groupId')
-        .get(const GetOptions(source: Source.server));
-    final member = await _firestore
-        .doc('groups/$groupId/members/$uid')
-        .get(const GetOptions(source: Source.server));
+    // Grupo e vínculo em paralelo: uma viagem ao servidor em vez de duas. A
+    // falha original (por exemplo, `permission-denied`) chega como antes.
+    final [data, member] = await Future.wait([
+      _firestore
+          .doc('groups/$groupId')
+          .get(const GetOptions(source: Source.server)),
+      _firestore
+          .doc('groups/$groupId/members/$uid')
+          .get(const GetOptions(source: Source.server)),
+    ]);
     if (!data.exists || member.data()?['ativo'] != true) {
       throw StateError('Você não participa deste grupo.');
     }
@@ -47,19 +51,36 @@ final class FirebaseGroupRepository implements GroupRepository {
   Future<PeladaGroup> getSummary(String groupId) => getGroup(groupId);
   @override
   Future<List<PeladaGroup>> listMyGroups() async {
+    final uid = requireUid(_auth);
     final user = await _firestore
-        .doc('users/${requireUid(_auth)}')
+        .doc('users/$uid')
         .get(const GetOptions(source: Source.server));
     final ids = List<String>.from(user.data()?['groupIds'] as List? ?? []);
-    final groups = <PeladaGroup>[];
-    for (final id in ids) {
-      final member = await _firestore
-          .doc('groups/$id/members/${requireUid(_auth)}')
-          .get(const GetOptions(source: Source.server));
-      if (member.data()?['ativo'] == true) {
-        groups.add(await getGroup(id));
-      }
-    }
+    // Três rodadas, qualquer que seja o número de grupos: o usuário, todos os
+    // vínculos em paralelo e, depois, os grupos ativos em paralelo. O grupo só
+    // é lido após o vínculo porque a regra nega a leitura a quem saiu dele, e
+    // quem foi removido continua com o ID em `groupIds`.
+    final members = await Future.wait(
+      ids.map(
+        (id) => _firestore
+            .doc('groups/$id/members/$uid')
+            .get(const GetOptions(source: Source.server)),
+      ),
+    );
+    final active = [
+      for (var i = 0; i < ids.length; i++)
+        if (members[i].data()?['ativo'] == true) (ids[i], members[i].data()!),
+    ];
+    final groups = await Future.wait(
+      active.map((entry) async {
+        final (id, member) = entry;
+        final data = await _firestore
+            .doc('groups/$id')
+            .get(const GetOptions(source: Source.server));
+        if (!data.exists) throw StateError('Você não participa deste grupo.');
+        return _group(id, data.data()!, member);
+      }),
+    );
     return groups..sort((a, b) => a.name.compareTo(b.name));
   }
 
@@ -541,12 +562,36 @@ final class FirebaseGroupRepository implements GroupRepository {
       }
     }
 
-    await getGroup(groupId);
+    // Duas rodadas ao servidor. Na primeira, o vínculo, os integrantes, a
+    // temporada e as partidas encerradas, que não dependem uns dos outros; na
+    // segunda, o que depende deles. Todas as leituras exigem vínculo ativo.
+    // `Future.wait` repassa a primeira falha original e descarta as demais.
+    final first = await Future.wait<Object?>([
+      getGroup(groupId),
+      listMembers(groupId),
+      _firestore
+          .doc('groups/$groupId/seasonState/current')
+          .get(const GetOptions(source: Source.server)),
+      _firestore
+          .collection('groups/$groupId/matches')
+          .where('status', isEqualTo: 'finalizada')
+          .get(const GetOptions(source: Source.server)),
+    ]);
     checkSession();
-    final members = await listMembers(groupId);
-    checkSession();
+    final members = first[1] as List<GroupMember>;
+    final season = (first[2] as DocumentSnapshot<Map<String, dynamic>>).data();
+    final finishedSnapshot = first[3] as QuerySnapshot<Map<String, dynamic>>;
+    final seasonNumber = season?['numero'] as int? ?? 1;
+    final seasonStart = (season?['inicio'] as Timestamp?)?.toDate();
 
-    final attributesEntries = await Future.wait(
+    // A temporada atual considera somente partidas encerradas desde o seu início.
+    final seasonMatches = finishedSnapshot.docs.where((doc) {
+      if (seasonStart == null) return true;
+      final finished = (doc.data()['jogo'] as Map?)?['finalizadaEm'];
+      return finished is Timestamp && !finished.toDate().isBefore(seasonStart);
+    });
+
+    final attributesLoad = Future.wait(
       members.map((member) async {
         final doc = await _firestore
             .doc('playerStats/${member.uid}')
@@ -558,30 +603,7 @@ final class FirebaseGroupRepository implements GroupRepository {
         );
       }),
     );
-    checkSession();
-
-    final season = (await _firestore
-            .doc('groups/$groupId/seasonState/current')
-            .get(const GetOptions(source: Source.server)))
-        .data();
-    final seasonNumber = season?['numero'] as int? ?? 1;
-    final seasonStart = (season?['inicio'] as Timestamp?)?.toDate();
-    checkSession();
-
-    final finishedSnapshot = await _firestore
-        .collection('groups/$groupId/matches')
-        .where('status', isEqualTo: 'finalizada')
-        .get(const GetOptions(source: Source.server));
-    checkSession();
-
-    // A temporada atual considera somente partidas encerradas desde o seu início.
-    final seasonMatches = finishedSnapshot.docs.where((doc) {
-      if (seasonStart == null) return true;
-      final finished = (doc.data()['jogo'] as Map?)?['finalizadaEm'];
-      return finished is Timestamp && !finished.toDate().isBefore(seasonStart);
-    });
-
-    final matchRecords = await Future.wait(
+    final matchesLoad = Future.wait(
       seasonMatches.map((doc) async {
         final data = doc.data();
         final drawId = data['sorteioAtual'] as String?;
@@ -615,7 +637,11 @@ final class FirebaseGroupRepository implements GroupRepository {
         );
       }),
     );
+    final second = await Future.wait<Object>([attributesLoad, matchesLoad]);
     checkSession();
+    final attributesEntries =
+        second[0] as List<MapEntry<String, PlayerAttributes>>;
+    final matchRecords = second[1] as List<GroupMatchRecord>;
 
     return GroupRanking.calculate(
       members: members,
