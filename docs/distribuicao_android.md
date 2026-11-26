@@ -222,6 +222,22 @@ SHA-256 do arquivo:
 FA55558294E5984765A09EDF83AC84F5DC6C3725BF3B7C33367981E2AF53623C
 ```
 
+O APK **0.2.1+12**, gerado em **25/11/2026**, integra as branches da carta com foto e do cache de grupos (commit `1c63398`), com **61.399.033 bytes**:
+
+* **Carta:** foto em faixa diagonal com filete na cor do nível, Overall livre no canto, atributos em 3 × 2 com o rótulo acima do valor, borda dupla metálica com sombra e `WHEREISFUT` no rodapé.
+* **Prévia da foto:** depois do recorte, a folha **Assim ficará sua carta** permite usar a foto, escolher outra ou cancelar mantendo a anterior, inclusive para a foto recuperada após o Android encerrar o app.
+* **Grupos:** lista, detalhes, integrantes, ranking e Hall da Fama reabrem na hora com a cópia em memória da sessão, apagada ao trocar de conta; lista, detalhes e ranking são lidos em paralelo.
+
+As regras do Firestore não mudaram nesta versão.
+
+O APK passou na auditoria do script de publicação (assinatura RSA 4096/v2 com o mesmo certificado, alinhamento de 16 KiB, pacote `com.whereisfut.where_is_fut`, target 36, arquiteturas ARM/ARM64/x86_64, ausência de `debuggable` e de segredos). Foi instalado como atualização direta da 0.2.0+11 no AVD exclusivo `WhereIsFut_Release_API_30`. Abriu nas boas-vindas conectado ao Firebase online, recusou o login de uma conta inexistente com a mensagem de credenciais e não registrou exceções no logcat. No código integrado, a análise estática e 166 testes Flutter passaram; na integração, os roteiros web base, de grupos e de foto e carta passaram com Firebase local, e a conferência no Android cobriu início, carta, grupo, ranking e reabertura do grupo. A folha de prévia não foi aberta pelo seletor nativo no AVD, cuja câmera e seletor de arquivos não responderam; no Android ela foi coberta pelos testes de widget.
+
+SHA-256 do arquivo:
+
+```text
+461BB00BA684A209850EDB76510D8D4E608A1605DD0749A61F02AB30FEA1793D
+```
+
 ## Publicar no GitHub Releases
 
 Cada nova alteração validada deve atualizar a versão em `pubspec.yaml`, recompilar o APK release assinado e publicar (ou atualizar) uma release em `https://github.com/alexbest22/WhereIsFut/releases` para download direto do aplicativo, descrevendo em português tudo o que foi adicionado naquela versão:
