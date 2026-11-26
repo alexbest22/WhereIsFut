@@ -1,6 +1,6 @@
 # Lacunas de CRUD: edição, cancelamento, transferência, volta ao grupo e exclusão de conta
 
-Branch: `feat/crud-lacunas`, criada a partir da `origin/main` em `da588d1` (versão 0.2.1+12). Sair do grupo e excluir grupo ficaram com a branch `feat/grupos-sair-excluir`, de outro chat.
+Branch: `feat/crud-lacunas`, criada a partir da `origin/main` em `da588d1` (versão 0.2.1+12). Sair do grupo e excluir grupo estão em [sair_excluir_grupo.md](sair_excluir_grupo.md) (branch `feat/sair-excluir-grupo`).
 
 ## O que foi adicionado
 
@@ -30,7 +30,7 @@ Branch: `feat/crud-lacunas`, criada a partir da `origin/main` em `da588d1` (vers
 
 * Súmulas, sorteios (`lineups/*/players.nome`) e o Hall da Fama (`seasons.destaques.nome`) guardam o nome usado na época e são imutáveis. A exclusão da conta não os altera, e o diálogo avisa.
 * `playerStats/{uid}` (resultados e prêmios) e os recibos em `users/{uid}/operations` continuam no banco, sem nome, ligados apenas ao UID. Uma limpeza completa exigiria rotina administrativa.
-* Quem é proprietário só exclui a conta depois de transferir o grupo. Até a integração da branch `feat/grupos-sair-excluir`, o proprietário de um grupo sem outros integrantes não tem como sair dessa situação.
+* Quem é proprietário só exclui a conta depois de transferir ou excluir o grupo ([sair_excluir_grupo.md](sair_excluir_grupo.md)).
 * A posição oficial no grupo (`posicaoNoGrupo`) continua sem edição, como já previa o teste "atualizar nome nos próprios vínculos sem alterar nota ou posição oficial".
 
 ## Validação (26/11/2026, checkout `WhereIsFut-crud`)
