@@ -12,6 +12,7 @@ import '../../../core/presentation/error_message.dart';
 import '../../../core/presentation/form_page.dart';
 import '../domain/profile_repository.dart';
 import 'auth_providers.dart';
+import 'card_photo_preview_sheet.dart';
 
 const positionLabels = {
   'goleiro': 'Goleiro',
@@ -47,20 +48,54 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
   late String _position = widget.profile?.position ?? 'ala';
   bool _busy = false;
   bool _photoBusy = false, _removePhoto = false;
-  late Uint8List? _photo = widget.initialAvatar;
+  Uint8List? _photo;
   @override
   void initState() {
     super.initState();
-    if (widget.initialAvatar == null) Future.microtask(_recoverPhoto);
+    // A foto recuperada pela tela inicial também passa pela prévia na carta.
+    final recovered = widget.initialAvatar;
+    if (recovered == null) {
+      Future.microtask(_recoverPhoto);
+    } else {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _review(recovered);
+      });
+    }
   }
 
   Future<void> _recoverPhoto() async {
     try {
       final bytes = await ref.read(avatarPickerProvider).recover(widget.uid);
-      if (bytes != null && mounted) setState(() => _photo = bytes);
+      if (bytes != null && mounted) await _review(bytes);
     } catch (error) {
       if (mounted) setState(() => _error = errorMessage(error));
     }
+  }
+
+  /// Mostra a foto recortada na carta antes de aplicá-la ao formulário.
+  /// Retorna `true` quando a pessoa pede para escolher outra foto.
+  Future<bool> _review(Uint8List bytes) async {
+    final choice = await CardPhotoPreviewSheet.show(
+      context,
+      uid: widget.uid,
+      name: _nickname.text.trim().isEmpty
+          ? _name.text.trim()
+          : _nickname.text.trim(),
+      position: _position,
+      attributes:
+          ref.read(careerProvider(widget.uid)).asData?.value.attributes ??
+          widget.profile?.attributes ??
+          const PlayerAttributes(),
+      photo: bytes,
+    );
+    if (!mounted) return false;
+    if (choice == CardPhotoChoice.use) {
+      setState(() {
+        _photo = bytes;
+        _removePhoto = false;
+      });
+    }
+    return choice == CardPhotoChoice.pickAnother;
   }
 
   Future<void> _pickPhoto() async {
@@ -91,21 +126,18 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
       _photoBusy = true;
       _error = null;
     });
+    var again = false;
     try {
       final bytes = await ref
           .read(avatarPickerProvider)
           .pick(context, widget.uid, source);
-      if (bytes != null && mounted) {
-        setState(() {
-          _photo = bytes;
-          _removePhoto = false;
-        });
-      }
+      if (bytes != null && mounted) again = await _review(bytes);
     } catch (error) {
       if (mounted) setState(() => _error = errorMessage(error));
     } finally {
       if (mounted) setState(() => _photoBusy = false);
     }
+    if (again && mounted) await _pickPhoto();
   }
 
   String? _error;
