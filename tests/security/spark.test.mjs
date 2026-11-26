@@ -385,10 +385,11 @@ test('negar códigos a contas não confirmadas, inativos e emissores ou revogaç
   await assertFails(runTransaction(pending,async tx=>{
    tx.set(doc(pending,'groups/'+s.g+'/members/'+outsider),member(outsiderProfile,'jogador',groupCode.h));tx.update(doc(pending,'invites/'+groupCode.h),{usos:1});}));
  }
- // Integrante inativo não volta ao grupo usando um código válido.
+ // Integrante inativo não volta ao grupo pelo código do grupo; a volta exige
+ // convite individual e reativa o vínculo existente (veja crud.test.mjs).
  await assertSucceeds(updateDoc(doc(ownerDb,'groups/'+s.g+'/members/'+s.b),{ativo:false}));
  const inactive=db(s.b);
- for(const code of [groupCode,single]){
+ for(const code of [groupCode]){
   await assertFails(runTransaction(inactive,async tx=>{const p=(await tx.get(doc(inactive,'users/'+s.b))).data();const i=(await tx.get(doc(inactive,'invites/'+code.h))).data();
    tx.set(doc(inactive,'groups/'+s.g+'/members/'+s.b),member(p,'jogador',code.h));tx.update(doc(inactive,'invites/'+code.h),{usos:i.usos+1});}));
  }
