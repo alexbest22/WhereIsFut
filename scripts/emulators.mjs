@@ -39,7 +39,7 @@ if (selectedJavaHome) {
 delete environment.GOOGLE_APPLICATION_CREDENTIALS;
 delete environment.DEBUG;
 const args = [cliPath, mode === 'start' ? 'emulators:start' : 'emulators:exec', '--project', projectId, '--only', 'auth,firestore', '--non-interactive'];
-if (mode === 'test') args.push('node --test --test-concurrency=1 tests/security/spark.test.mjs tests/security/live.test.mjs tests/security/statistics.test.mjs tests/security/rotation.test.mjs tests/security/mvp.test.mjs tests/maintenance/cleanup.test.mjs');
+if (mode === 'test') args.push('node --test --test-concurrency=1 tests/security/spark.test.mjs tests/security/live.test.mjs tests/security/statistics.test.mjs tests/security/rotation.test.mjs tests/security/mvp.test.mjs tests/security/crud.test.mjs tests/maintenance/cleanup.test.mjs');
 const child = spawn(process.execPath, args, {cwd:fileURLToPath(rootDirectory), env:environment, stdio:'inherit'});
 process.on('SIGINT', () => {});
 process.on('SIGTERM', () => child.kill('SIGTERM'));
