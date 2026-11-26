@@ -81,7 +81,8 @@ final class FirebaseAccountRepository implements AccountRepository {
       );
       throw StateError(
         'Antes de excluir a conta, transfira a propriedade de '
-        '${names.join(', ')} a outro integrante.',
+        '${names.join(', ')} a outro integrante ou exclua '
+        '${owned.length == 1 ? 'o grupo' : 'os grupos'} em "Meu grupo".',
       );
     }
 
