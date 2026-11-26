@@ -66,7 +66,7 @@ npm run test:backend
 Esse comando inicia os emuladores, executa os testes e encerra os serviços que iniciou. Se a suíte local já estiver aberta, reutilize-a sem iniciar outra nem encerrar a existente:
 
 ```powershell
-node --test --test-concurrency=1 tests/security/spark.test.mjs tests/security/live.test.mjs tests/security/statistics.test.mjs tests/security/rotation.test.mjs tests/maintenance/cleanup.test.mjs
+node --test --test-concurrency=1 tests/security/spark.test.mjs tests/security/live.test.mjs tests/security/statistics.test.mjs tests/security/rotation.test.mjs tests/security/mvp.test.mjs tests/security/crud.test.mjs tests/maintenance/cleanup.test.mjs
 ```
 
 O backend local usa o projeto fictício `demo-whereisfut`, Authentication em `127.0.0.1:9099` e Firestore em `127.0.0.1:8080`. No Android, o host é `10.0.2.2`. `npm run emulators:seed` prepara somente os dados demonstrativos locais; nunca use o seed no Firebase online.
