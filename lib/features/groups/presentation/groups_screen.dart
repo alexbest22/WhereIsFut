@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../core/presentation/error_message.dart';
 import '../../../core/presentation/form_page.dart';
+import '../../../core/presentation/session_cache.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/widgets/grouped_section.dart';
 import '../../../core/widgets/overall_ring.dart';
@@ -67,7 +68,7 @@ class _GroupsScreenState extends ConsumerState<GroupsScreen> {
     final group = await Navigator.of(context)
         .push<PeladaGroup>(MaterialPageRoute(builder: (_) => page));
     if (group == null || !mounted) return;
-    ref.invalidate(myGroupsProvider(uid));
+    ref.reloadMyGroups(uid);
     await Navigator.of(context).push<void>(
       MaterialPageRoute(
         builder: (_) => GroupDetailsScreen(uid: uid, groupId: group.id),
@@ -91,7 +92,7 @@ class _GroupsScreenState extends ConsumerState<GroupsScreen> {
 
   Future<void> _refresh() async {
     try {
-      ref.invalidate(myGroupsProvider(uid));
+      ref.reloadMyGroups(uid);
       await ref.read(myGroupsProvider(uid).future);
     } catch (error) {
       if (mounted) {
@@ -152,7 +153,7 @@ class _GroupsScreenState extends ConsumerState<GroupsScreen> {
                       ?.copyWith(fontWeight: FontWeight.w700),
                 ),
                 const SizedBox(height: 12),
-                groups.when(
+                groups.whenCached(
                   data: (items) => items.isEmpty
                       ? const _EmptyGroups()
                       : Column(
@@ -180,7 +181,7 @@ class _GroupsScreenState extends ConsumerState<GroupsScreen> {
                     children: [
                       InlineError(errorMessage(error)),
                       TextButton(
-                        onPressed: () => ref.invalidate(myGroupsProvider(uid)),
+                        onPressed: () => ref.reloadMyGroups(uid),
                         child: const Text('Tentar novamente'),
                       ),
                     ],
