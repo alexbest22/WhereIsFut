@@ -8,9 +8,11 @@ import '../../../core/presentation/error_message.dart';
 import '../../../core/presentation/form_page.dart';
 import '../../../core/utils/group_time.dart';
 import '../../../core/utils/operation_id.dart';
+import '../../../core/utils/plural.dart';
 import '../../groups/domain/group_repository.dart';
 import '../../groups/presentation/group_providers.dart';
 import '../domain/match_repository.dart';
+import 'create_match_screen.dart';
 import 'match_providers.dart';
 import 'match_labels.dart';
 
@@ -86,6 +88,77 @@ class _MatchDetailsScreenState extends ConsumerState<MatchDetailsScreen> {
         ScaffoldMessenger.of(context)
             .showSnackBar(SnackBar(content: Text(message)));
       }
+    } catch (error) {
+      if (mounted) setState(() => _error = errorMessage(error));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _edit(FootballMatch match) async {
+    final saved = await Navigator.of(context).push<String>(
+      MaterialPageRoute(
+        builder: (_) => CreateMatchScreen(
+          groupId: widget.groupId,
+          timeZone: widget.timeZone,
+          match: match,
+        ),
+      ),
+    );
+    if (saved != null && mounted) {
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('Partida atualizada.')));
+    }
+  }
+
+  Future<void> _confirmDelete(FootballMatch match) async {
+    if (_busy) return;
+    final people = match.confirmedPlayers + match.confirmedGoalkeepers;
+    final audience = people == 0
+        ? 'Ninguém confirmou presença ainda.'
+        : '${plural(people, 'pessoa confirmada deixará', 'pessoas confirmadas deixarão')} de ver a partida.';
+    final confirmed = await showDialog<bool>(
+      context: context,
+      useRootNavigator: false,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Cancelar a partida?'),
+        content: Text(
+          'A partida de ${groupDateTime(match.startsAt, widget.timeZone)} '
+          'sai da lista do grupo, junto com a presença e o sorteio. $audience',
+        ),
+        actions: [
+          TextButton(
+            key: const Key('match-delete-back'),
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('Voltar'),
+          ),
+          FilledButton(
+            key: const Key('match-delete-confirm'),
+            style: FilledButton.styleFrom(
+              backgroundColor: Theme.of(dialogContext).colorScheme.error,
+              foregroundColor: Theme.of(dialogContext).colorScheme.onError,
+            ),
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text('Cancelar partida'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted || _busy) return;
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    final messenger = ScaffoldMessenger.of(context);
+    final navigator = Navigator.of(context);
+    try {
+      await ref
+          .read(matchRepositoryProvider)
+          .deleteMatch(widget.groupId, widget.matchId);
+      messenger.showSnackBar(
+        const SnackBar(content: Text('Partida cancelada.')),
+      );
+      if (mounted) navigator.pop();
     } catch (error) {
       if (mounted) setState(() => _error = errorMessage(error));
     } finally {
@@ -229,8 +302,32 @@ class _MatchDetailsScreenState extends ConsumerState<MatchDetailsScreen> {
             .asData
             ?.value ??
         const <GroupMember>[];
+    final current = ref.watch(matchProvider(key)).asData?.value;
+    final canChange = widget.canManage && current?.status == MatchStatus.aberta;
     return FormPage(
       title: 'Presença na partida',
+      actions: [
+        if (canChange)
+          PopupMenuButton<String>(
+            key: const Key('match-actions'),
+            tooltip: 'Gerenciar partida',
+            enabled: !_busy,
+            onSelected: (action) =>
+                action == 'edit' ? _edit(current!) : _confirmDelete(current!),
+            itemBuilder: (_) => const [
+              PopupMenuItem<String>(
+                key: Key('match-edit'),
+                value: 'edit',
+                child: Text('Editar data e vagas'),
+              ),
+              PopupMenuItem<String>(
+                key: Key('match-delete'),
+                value: 'delete',
+                child: Text('Cancelar partida'),
+              ),
+            ],
+          ),
+      ],
       child: ref
           .watch(matchProvider(key))
           .when(
