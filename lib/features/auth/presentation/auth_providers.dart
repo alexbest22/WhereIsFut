@@ -5,7 +5,10 @@ import 'dart:typed_data';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/firebase/firebase_providers.dart';
+import '../../matches/presentation/match_providers.dart';
+import '../data/firebase_account_repository.dart';
 import '../data/firebase_auth_repository.dart';
+import '../domain/account_repository.dart';
 import '../domain/auth_repository.dart';
 import '../domain/profile_repository.dart';
 import '../data/firebase_profile_repository.dart';
@@ -37,6 +40,15 @@ class SignedOutNotice extends Notifier<String?> {
     return message;
   }
 }
+
+final accountRepositoryProvider = Provider<AccountRepository>((ref) {
+  final services = ref.watch(firebaseServicesProvider);
+  return FirebaseAccountRepository(
+    services.firestore,
+    services.auth,
+    ref.watch(matchRepositoryProvider),
+  );
+});
 
 final profileRepositoryProvider = Provider<ProfileRepository>((ref) {
   final services = ref.watch(firebaseServicesProvider);
