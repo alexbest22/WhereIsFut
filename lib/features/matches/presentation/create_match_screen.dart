@@ -13,9 +13,13 @@ class CreateMatchScreen extends ConsumerStatefulWidget {
     super.key,
     required this.groupId,
     required this.timeZone,
+    this.match,
   });
   final String groupId;
   final String timeZone;
+
+  /// Partida aberta a editar; sem ela, a tela cria uma partida nova.
+  final FootballMatch? match;
   @override
   ConsumerState<CreateMatchScreen> createState() => _CreateMatchScreenState();
 }
@@ -24,13 +28,22 @@ class _CreateMatchScreenState extends ConsumerState<CreateMatchScreen> {
   final _form = GlobalKey<FormState>();
   late final _date = TextEditingController(
     text: groupDate(
-      DateTime.now().add(const Duration(days: 1)),
+      widget.match?.startsAt ?? DateTime.now().add(const Duration(days: 1)),
       widget.timeZone,
     ),
   );
-  final _time = TextEditingController(text: '19:00');
-  final _total = TextEditingController(text: '14');
-  final _keepers = TextEditingController(text: '2');
+  late final _time = TextEditingController(
+    text: widget.match == null
+        ? '19:00'
+        : groupTime(widget.match!.startsAt, widget.timeZone),
+  );
+  late final _total = TextEditingController(
+    text: '${widget.match?.maxPlayers ?? 14}',
+  );
+  late final _keepers = TextEditingController(
+    text: '${widget.match?.maxGoalkeepers ?? 2}',
+  );
+  bool get _editing => widget.match != null;
   String? _operation;
   String? _error;
   bool _busy = false;
@@ -62,23 +75,25 @@ class _CreateMatchScreenState extends ConsumerState<CreateMatchScreen> {
       _busy = true;
       _error = null;
     });
-    _operation ??= createOperationId();
+    final draft = MatchDraft(
+      startsAt: parseGroupStart(_date.text, _time.text, widget.timeZone),
+      maxPlayers: int.parse(_total.text),
+      maxGoalkeepers: int.parse(_keepers.text),
+    );
+    final repository = ref.read(matchRepositoryProvider);
     try {
-      final matchId = await ref
-          .read(matchRepositoryProvider)
-          .createMatch(
-            widget.groupId,
-            MatchDraft(
-              startsAt: parseGroupStart(
-                _date.text,
-                _time.text,
-                widget.timeZone,
-              ),
-              maxPlayers: int.parse(_total.text),
-              maxGoalkeepers: int.parse(_keepers.text),
-            ),
-            operationId: _operation!,
-          );
+      final String matchId;
+      if (_editing) {
+        matchId = widget.match!.id;
+        await repository.updateMatch(widget.groupId, matchId, draft);
+      } else {
+        _operation ??= createOperationId();
+        matchId = await repository.createMatch(
+          widget.groupId,
+          draft,
+          operationId: _operation!,
+        );
+      }
       if (mounted) Navigator.of(context).pop(matchId);
     } catch (error) {
       if (mounted) setState(() => _error = errorMessage(error));
@@ -89,7 +104,7 @@ class _CreateMatchScreenState extends ConsumerState<CreateMatchScreen> {
 
   @override
   Widget build(BuildContext context) => FormPage(
-    title: 'Criar partida',
+    title: _editing ? 'Editar partida' : 'Criar partida',
     child: Form(
       key: _form,
       onChanged: () {
@@ -98,8 +113,10 @@ class _CreateMatchScreenState extends ConsumerState<CreateMatchScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const Text(
-            'Defina a próxima pelada e a reserva de vagas para goleiros.',
+          Text(
+            _editing
+                ? 'As vagas não podem ficar abaixo dos confirmados. Se houver vagas novas, a fila de espera é promovida na ordem de chegada.'
+                : 'Defina a próxima pelada e a reserva de vagas para goleiros.',
           ),
           const SizedBox(height: 8),
           Text('Horários no fuso do grupo: ${widget.timeZone}'),
@@ -174,9 +191,13 @@ class _CreateMatchScreenState extends ConsumerState<CreateMatchScreen> {
           if (_error != null) InlineError(_error!),
           const SizedBox(height: 24),
           FilledButton(
-            key: const Key('match-create-submit'),
+            key: Key(_editing ? 'match-edit-submit' : 'match-create-submit'),
             onPressed: _busy ? null : _create,
-            child: Text(_busy ? 'Criando...' : 'Criar partida'),
+            child: Text(
+              _editing
+                  ? (_busy ? 'Salvando...' : 'Salvar alterações')
+                  : (_busy ? 'Criando...' : 'Criar partida'),
+            ),
           ),
         ],
       ),
