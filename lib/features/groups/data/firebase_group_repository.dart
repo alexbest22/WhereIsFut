@@ -7,14 +7,24 @@ import '../../cards/domain/player_attributes.dart';
 import '../../cards/domain/player_career.dart';
 import '../domain/group_ranking.dart';
 import '../domain/season.dart';
+import '../../matches/domain/match_repository.dart';
 import '../../matches/domain/team_rotation.dart';
 import '../domain/group_repository.dart';
 import '../domain/invite_code.dart';
 
 final class FirebaseGroupRepository implements GroupRepository {
-  FirebaseGroupRepository(this._firestore, this._auth);
+  FirebaseGroupRepository(this._firestore, this._auth, {this._matches});
   final FirebaseFirestore _firestore;
   final FirebaseAuth _auth;
+
+  /// Usado para sair das listas abertas ao deixar o grupo.
+  final MatchRepository? _matches;
+
+  static const _server = GetOptions(source: Source.server);
+
+  /// Cada vínculo desativado faz as regras lerem o grupo e o vínculo de quem
+  /// age; o Firestore aceita até 20 leituras por lote.
+  static const _membersPerBatch = 10;
   PeladaGroup _group(
     String id,
     Map<String, dynamic> d,
@@ -77,11 +87,13 @@ final class FirebaseGroupRepository implements GroupRepository {
         final data = await _firestore
             .doc('groups/$id')
             .get(const GetOptions(source: Source.server));
-        if (!data.exists) throw StateError('Você não participa deste grupo.');
+        // Grupo excluído com o vínculo ainda ativo (exclusão interrompida ou
+        // entrada durante a exclusão): some da lista em vez de derrubá-la.
+        if (!data.exists) return null;
         return _group(id, data.data()!, member);
       }),
     );
-    return groups..sort((a, b) => a.name.compareTo(b.name));
+    return groups.nonNulls.toList()..sort((a, b) => a.name.compareTo(b.name));
   }
 
   @override
@@ -532,6 +544,102 @@ final class FirebaseGroupRepository implements GroupRepository {
       tx.update(targetRef, {'ativo': false});
     });
     await _cleanOpenMatchesForRemovedMember(groupId, memberUid);
+  }
+
+  void _checkSession(String uid) {
+    if (requireUid(_auth) != uid) {
+      throw StateError('A sessão mudou. Entre novamente.');
+    }
+  }
+
+  @override
+  Future<void> leaveGroup(String groupId) async {
+    final uid = requireUid(_auth);
+    final selfRef = _firestore.doc('groups/$groupId/members/$uid');
+    final member = (await selfRef.get(_server)).data();
+    if (member == null || member['ativo'] != true) return;
+    if (member['papel'] == 'proprietario') {
+      throw StateError(
+        'O proprietário não sai do grupo. Transfira o grupo a outro '
+        'integrante ou exclua o grupo.',
+      );
+    }
+    // Sai das listas abertas enquanto o vínculo ainda está ativo, para que a
+    // fila de espera seja promovida como num cancelamento comum.
+    final matches = _matches;
+    if (matches == null) throw StateError('Saída indisponível.');
+    final open = await _firestore
+        .collection('groups/$groupId/matches')
+        .where('status', isEqualTo: 'aberta')
+        .get(_server);
+    for (final match in open.docs) {
+      final entries = match.data()['inscricoes'] as Map? ?? const {};
+      if (!entries.containsKey(uid)) continue;
+      _checkSession(uid);
+      await matches.cancel(groupId, match.id, operationId: createOperationId());
+    }
+    _checkSession(uid);
+    await selfRef.update({'ativo': false});
+  }
+
+  @override
+  Future<void> deleteGroup(String groupId) async {
+    final uid = requireUid(_auth);
+    final groupRef = _firestore.doc('groups/$groupId');
+    final selfRef = groupRef.collection('members').doc(uid);
+    // O vínculo primeiro: sem ele ativo, as regras negam a leitura do grupo.
+    final self = (await selfRef.get(_server)).data();
+    if (self == null || self['ativo'] != true) {
+      throw StateError('Você não participa deste grupo.');
+    }
+    final group = (await groupRef.get(_server)).data();
+    if (group == null ||
+        group['ownerUid'] != uid ||
+        self['papel'] != 'proprietario') {
+      throw StateError('Apenas o proprietário pode excluir o grupo.');
+    }
+
+    // 1. Códigos revogados antes de listar os integrantes: ninguém entra
+    // durante a exclusão.
+    for (final kind in JoinCodeKind.values) {
+      await revokeJoinCode(groupId, kind);
+    }
+    final legacy =
+        (await groupRef.collection('private').doc('inviteState').get(_server))
+            .data();
+    if (legacy?['tokenHash'] case final String hash) {
+      final ref = _firestore.doc('invites/$hash');
+      final record = (await ref.get(_server)).data();
+      if (record != null &&
+          record['groupId'] == groupId &&
+          record['revogado'] != true) {
+        await ref.update({'revogado': true});
+      }
+    }
+
+    // 2. Demais integrantes desvinculados em lotes. Uma nova tentativa retoma
+    // daqui, porque o proprietário continua ativo até o fim.
+    final others = [
+      for (final member in await listMembers(groupId))
+        if (member.uid != uid) groupRef.collection('members').doc(member.uid),
+    ];
+    for (var start = 0; start < others.length; start += _membersPerBatch) {
+      _checkSession(uid);
+      final batch = _firestore.batch();
+      for (final ref in others.skip(start).take(_membersPerBatch)) {
+        batch.update(ref, {'ativo': false});
+      }
+      await batch.commit();
+    }
+
+    // 3. O grupo é apagado junto com o vínculo do proprietário, como as regras
+    // exigem. Partidas, temporadas e recibos ficam sem acesso: no plano Spark
+    // não há como apagar subcoleções pelo servidor.
+    _checkSession(uid);
+    await (_firestore.batch()
+          ..update(selfRef, {'ativo': false})
+          ..delete(groupRef))
+        .commit();
   }
 
   Future<void> _cleanOpenMatchesForRemovedMember(
