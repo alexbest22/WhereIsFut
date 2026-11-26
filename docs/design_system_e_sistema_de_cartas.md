@@ -40,11 +40,11 @@ O perfil legado preserva os atributos iniciais. A carta atual deriva atributos d
 | 80–89 | Gold | `#F6E27A → #C99E2C` | `#2B2308` |
 | 90–99 | Especial | `#15192B → #0E1324 → #1A102E` | Branco e magenta |
 
-A foto ocupa uma área própria em **faixa diagonal**, como a faixa de uma camisa: começa na borda superior do escudo, tem a borda esquerda inclinada e a base subindo para a direita. Um filete na cor da borda do nível acompanha o corte (magenta na especial). Overall, posição e bola ficam no canto superior esquerdo, sobre o fundo da carta. Abaixo da foto vêm o nome e os seis atributos em 3 × 2, com o rótulo acima do valor, e `WHEREISFUT` no rodapé, afastado da ponta do escudo. Sem foto, a mesma área mostra a silhueta.
+A foto ocupa uma área própria em **faixa diagonal**, como a faixa de uma camisa: começa na borda superior do escudo, tem a borda esquerda inclinada e a base subindo para a direita. Um filete na cor da borda do nível acompanha o corte (magenta na especial). Overall, posição e bola ficam no canto superior esquerdo, sobre o fundo da carta. A base da foto fica acima do nome, com folga para a ponta inferior. Abaixo da foto vêm o nome e os seis atributos em 3 × 2, com o rótulo acima do valor, e `WHEREISFUT` no rodapé, afastado da ponta do escudo. Sem foto, a mesma área mostra a silhueta.
 
-Cartas base têm aparência metálica. A especial tem bordas dupla ciano `#00F5D4`/magenta `#FF2A85` e brilho ao redor do escudo. A textura geométrica é desenhada em Flutter.
+Todas as cartas têm **borda dupla** e sombra suave em volta do escudo. Nas cartas base, o filete externo alterna brilho e sombra metálicos ao longo do escudo e um segundo filete, recuado e mais discreto, passa por baixo da foto. A especial mantém a borda dupla ciano `#00F5D4`/magenta `#FF2A85` e o brilho ao redor do escudo. A textura geométrica é desenhada em Flutter.
 
-A faixa diagonal substituiu, em 25/11/2026, a foto retangular colada à borda direita, que parecia recortada pelo escudo. Conferida no app normal com Firebase local e AVD API 30 (início, Minha carta, arte de compartilhamento, pódio, perfil e boas-vindas, com texto 1.3 e sem erros no logcat) e na web (roteiro base e roteiro de súmula, foto e carta em release e em debug, sem `RenderFlex`). Evidências em `.dart_tool/verification/` com os prefixos `carta-foto-local-` e `carta-foto-web-`.
+A faixa diagonal substituiu, em 25/11/2026, a foto retangular colada à borda direita, que parecia recortada pelo escudo. Conferida no app normal com Firebase local e AVD API 30 (início, Minha carta, arte de compartilhamento, pódio, perfil e boas-vindas, com texto 1.3 e sem erros no logcat) e na web (roteiro base e roteiro de súmula, foto e carta em release e em debug, sem `RenderFlex`). Evidências em `.dart_tool/verification/` com os prefixos `carta-foto-local-` e `carta-foto-web-`. A borda dupla, a folga entre foto e nome e a folha de prévia foram conferidas em 26/11/2026 em formato reduzido: suíte Flutter, início e Minha carta no Android (com texto 1.3 e logcat limpo) e, na web, os roteiros base e de foto e carta passando pela folha (prefixos `carta-borda-local-` e `carta-borda-web-`). No AVD, a câmera e o seletor de arquivos do Android não responderam, então a folha foi exercitada no Android apenas pelos testes de widget.
 
 Proporção da carta: largura × 1,48. A tela completa adapta a largura ao espaço disponível. O desenho mantém sua escala tipográfica para não quebrar a composição; a semântica continua expondo nome, Overall, posição e atributos aos leitores de tela. Nomes com mais de 14 caracteres usam fonte menor e, se ainda não couberem, reticências.
 
@@ -57,8 +57,9 @@ O fluxo substitui o upload para Firebase Storage da proposta inicial:
 1. Abrir **Meu perfil → Adicionar/Alterar foto** e escolher **Câmera** ou **Galeria**.
 2. Recortar obrigatoriamente em proporção **1:1**, com ajuste e rotação na interface nativa.
 3. Normalizar para **512 × 512** e reencodar JPEG sem EXIF, inclusive localização. A compressão começa em qualidade 80 e reduz progressivamente se necessário.
-4. Exibir a prévia no avatar e na carta. Cancelar o seletor/recorte preserva a foto anterior; sair do formulário não confirma a alteração.
-5. Ao tocar **Salvar perfil**, gravar perfil, nomes compartilhados e a foto na mesma transação. Remover foto também depende desse salvamento.
+4. Mostrar a folha **Assim ficará sua carta**, com a foto já na carta: **Usar esta foto** aplica a prévia ao formulário, **Escolher outra** reabre Câmera/Galeria e **Cancelar** mantém a foto anterior. A foto recuperada após o Android encerrar o app passa pela mesma folha.
+5. Exibir a prévia no avatar e na carta. Cancelar o seletor/recorte preserva a foto anterior; sair do formulário não confirma a alteração.
+6. Ao tocar **Salvar perfil**, gravar perfil, nomes compartilhados e a foto na mesma transação. Remover foto também depende desse salvamento.
 
 Apenas uma imagem compacta, de no máximo **65.536 bytes (64 KiB)**, fica em `users/{uid}/media/avatar` como Blob. Ela não fica embutida no documento principal e o campo binário não é indexado. Não há URL pública, Firebase Storage ou imagem duplicada em cada grupo.
 
