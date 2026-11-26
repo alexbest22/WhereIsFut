@@ -3,7 +3,12 @@ import 'package:firebase_auth/firebase_auth.dart';
 
 import '../../../core/firebase/spark_documents.dart';
 import '../../../core/utils/operation_id.dart';
+import '../../../core/utils/plural.dart';
 import '../domain/match_repository.dart';
+
+/// Cancelar a partida apaga o documento; quem estiver com ela aberta recebe
+/// esta mensagem.
+const cancelledMatchMessage = 'Esta partida foi cancelada.';
 
 final class FirebaseMatchRepository implements MatchRepository {
   FirebaseMatchRepository(this._firestore, this._auth);
@@ -16,7 +21,7 @@ final class FirebaseMatchRepository implements MatchRepository {
     DocumentSnapshot<Map<String, dynamic>> document,
   ) {
     final data = document.data();
-    if (data == null) throw StateError('Partida não encontrada.');
+    if (data == null) throw StateError(cancelledMatchMessage);
     final date = data['dataHora'];
     final total = data['limiteJogadores'];
     final keepers = data['limiteGoleiros'];
@@ -98,7 +103,8 @@ final class FirebaseMatchRepository implements MatchRepository {
       .where((s) => !s.metadata.isFromCache)
       .map((snapshot) {
         final d = snapshot.data();
-        if (d == null || d['schemaVersion'] != 2) {
+        if (d == null) throw StateError(cancelledMatchMessage);
+        if (d['schemaVersion'] != 2) {
           throw StateError(
             'Esta partida precisa ser recriada no modelo Spark.',
           );
@@ -173,6 +179,93 @@ final class FirebaseMatchRepository implements MatchRepository {
     return id;
   }
 
+  /// Confere, dentro da transação, se a pessoa ainda é responsável ativa e
+  /// se a partida segue aberta. Devolve a recusa em vez de lançá-la: no
+  /// Android, um erro lançado na transação pode virar falha genérica.
+  Future<StateError?> _checkManagedOpenMatch(
+    Transaction tx,
+    String groupId,
+    Map<String, dynamic>? match,
+    String action,
+  ) async {
+    final uid = requireUid(_auth);
+    final actor = (await tx.get(_firestore.doc('groups/$groupId/members/$uid')))
+        .data();
+    if (actor?['ativo'] != true || actor?['papel'] == 'jogador') {
+      return StateError('Apenas responsáveis podem $action a partida.');
+    }
+    if (match == null) return StateError(cancelledMatchMessage);
+    if (match['schemaVersion'] != 2) {
+      return StateError('Recrie esta partida no modelo Spark.');
+    }
+    if (match['status'] != 'aberta') {
+      return StateError(
+        'A partida já começou. Só é possível $action antes do início.',
+      );
+    }
+    return null;
+  }
+
+  @override
+  Future<void> updateMatch(
+    String groupId,
+    String matchId,
+    MatchDraft draft,
+  ) async {
+    final ref = _matches(groupId).doc(matchId);
+    final refusal = await _firestore.runTransaction<StateError?>((tx) async {
+      final d = (await tx.get(ref)).data();
+      final blocked = await _checkManagedOpenMatch(tx, groupId, d, 'editar');
+      if (blocked != null) return blocked;
+      final line = (d!['linha'] as List).length;
+      final keepers = (d['goleiros'] as List).length;
+      if (draft.maxGoalkeepers < keepers) {
+        return StateError(
+          'Já há ${plural(keepers, 'goleiro confirmado', 'goleiros confirmados')}. '
+          'Reserve pelo menos $keepers ${keepers == 1 ? 'vaga' : 'vagas'} para goleiros.',
+        );
+      }
+      if (draft.maxPlayers - draft.maxGoalkeepers < line) {
+        return StateError(
+          'Já há ${plural(line, 'confirmado', 'confirmados')} na linha. '
+          'Use pelo menos ${line + draft.maxGoalkeepers} vagas no total.',
+        );
+      }
+      tx.update(ref, {
+        'dataHora': Timestamp.fromDate(draft.startsAt.toUtc()),
+        'limiteJogadores': draft.maxPlayers,
+        'limiteGoleiros': draft.maxGoalkeepers,
+        'atualizadoEm': FieldValue.serverTimestamp(),
+      });
+      return null;
+    });
+    if (refusal != null) throw refusal;
+    // Vagas novas: a fila avança na ordem de chegada. Se falhar aqui, a
+    // próxima confirmação ou cancelamento de qualquer integrante completa.
+    try {
+      await _prepare(groupId, matchId);
+    } on FirebaseException {
+      // A edição já foi gravada; o preenchimento é retomado depois.
+    } on StateError {
+      // Idem: a fila mudou ou a partida começou nesse intervalo.
+    }
+  }
+
+  @override
+  Future<void> deleteMatch(String groupId, String matchId) async {
+    final ref = _matches(groupId).doc(matchId);
+    final refusal = await _firestore.runTransaction<StateError?>((tx) async {
+      final d = (await tx.get(ref)).data();
+      // Já apagada por outro responsável: nada a fazer.
+      if (d == null) return null;
+      final blocked = await _checkManagedOpenMatch(tx, groupId, d, 'cancelar');
+      if (blocked != null) return blocked;
+      tx.delete(ref);
+      return null;
+    });
+    if (refusal != null) throw refusal;
+  }
+
   AttendanceResult _result(Map<String, dynamic> d) => AttendanceResult(
     status: _status(d['status']),
     promotedCount: d['alvoUid'] != null && d['tipo'] != 'limparInativo' ? 1 : 0,
@@ -209,7 +302,8 @@ final class FirebaseMatchRepository implements MatchRepository {
           final actor = (await tx.get(
             _firestore.doc('groups/$groupId/members/$uid'),
           )).data();
-          if (d == null || d['schemaVersion'] != 2) {
+          if (d == null) throw StateError(cancelledMatchMessage);
+          if (d['schemaVersion'] != 2) {
             throw StateError('Recrie esta partida no modelo Spark.');
           }
           if (d['status'] != 'aberta') {
