@@ -138,6 +138,7 @@ Future<void> register(WidgetTester tester, String email, String name) async {
   await tester.enterText(find.byKey(const Key('profile-name')), name);
   await tap(tester, 'profile-add-photo');
   await tap(tester, 'avatar-gallery');
+  await tap(tester, 'card-photo-use');
   await waitFor(tester, find.text('Alterar foto'));
   await tap(tester, 'profile-save');
   await waitFor(tester, find.byKey(const Key('groups-create')));
@@ -205,6 +206,7 @@ void main() {
         await tap(tester, 'profile-open');
         await tap(tester, 'profile-add-photo');
         await tap(tester, 'avatar-gallery');
+        await tap(tester, 'card-photo-use');
         await waitFor(tester, find.text('Alterar foto'));
         await tap(tester, 'profile-save');
         await waitFor(tester, find.byKey(const Key('card-open')));
