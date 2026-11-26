@@ -45,14 +45,15 @@ Leituras nas regras: a exclusão usa `owner(g)` (grupo e vínculo de quem age) e
 ## Validação (26/11/2026, checkout `WhereIsFut-sair-excluir`)
 
 * `flutter analyze`: sem problemas.
-* `test/features/group_leave_delete_test.dart`: 5 fluxos com doubles. Cobrem o jogador saindo, o proprietário sozinho, o proprietário com integrantes, a falha na exclusão e o texto em 1,3 com o teclado aberto.
-* Regras (emuladores locais, `demo-whereisfut`): 85 testes aprovados nas suítes `spark`, `live`, `statistics`, `rotation`, `mvp`, `crud` e `cleanup`. São 3 testes novos em `crud.test.mjs`:
+* `flutter test --concurrency=1`: 191 testes aprovados, incluindo 5 fluxos de interface com doubles em `test/features/group_leave_delete_test.dart` e 15 cenários de confirmação no servidor/isolamento de sessão de `leaveGroup` em `test/features/firebase_group_leave_test.dart`.
+* Regras (emuladores locais, `demo-whereisfut`): 85 testes aprovados nas suítes `spark`, `live`, `statistics`, `rotation`, `mvp`, `crud` e `cleanup`. São 3 testes novos em `crud.test.mjs`, incluindo leitura do próprio vínculo inativo após a saída e bloqueio de leitura sem `email_verified`:
   * sair do grupo e voltar só com convite individual;
   * excluir desvinculando todos e negar exclusões parciais, de terceiros e sem e-mail confirmado;
   * negar a exclusão sem o vínculo do proprietário no mesmo lote.
-* Web (debug, emuladores e seed): [roteiro de saída](../tests/web/roteiro-sair-grupo.json), [roteiro de exclusão com integrantes](../tests/web/roteiro-sair-excluir-grupo.json) e roteiro base, sem exceções no console.
-* Android (app normal, AVD `WhereIsFut_Leve_API_30`, Firebase local), sem exceções no logcat:
-  * o jogador inscrito numa lista aberta sai; o banco registra `cancelarPresenca` e depois o vínculo inativo;
-  * o organizador exclui com o jogador ainda vinculado, com texto em 1,3 e o teclado aberto; o grupo some (404) e os três vínculos ficam inativos;
+* Integrações Android (`flutter drive`, emuladores locais): `integration_test/firebase_emulators_test.dart` e `integration_test/live_match_test.dart` aprovados.
+* Web (release e debug, emuladores e seed): [roteiro de saída](../tests/web/roteiro-sair-grupo.json) (21/21), [roteiro de exclusão com integrantes](../tests/web/roteiro-sair-excluir-grupo.json) (50/50), roteiro base (45/45) e roteiro de grupos/cache (64/64) aprovados sem exceções no console.
+* Android (app normal `lib/main.dart`, AVD `WhereIsFut_Leve_API_30`, Firebase local), sem exceções no logcat:
+  * o jogador inscrito numa lista aberta tenta sair sem rede (erro preservando a tela), reconecta e conclui a saída com `font_scale 1.3`; o banco registra 1 operação `cancelarPresenca` e depois o vínculo inativo;
+  * o organizador tenta excluir sem rede (erro preservando o grupo), reconecta e exclui com o jogador ainda vinculado, com texto em 1,3 e o teclado aberto; o grupo some (404) e os três vínculos ficam inativos;
   * o jogador desvinculado entra e vê a lista vazia, sem erro.
 * As regras novas **não foram publicadas** em `where-is-fut`: isso acontece na integração com a `main`.
