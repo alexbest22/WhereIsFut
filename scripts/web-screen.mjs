@@ -4,6 +4,7 @@
 //      [--root build/web | --url http://127.0.0.1:<porta>] [--port 5500]
 //      [--out .dart_tool/verification] [--profile <pasta>] [--browser <exe>]
 //      [--autoplay gesture] (política real do navegador para som; padrão: liberado)
+//      [--device iphone] (agente e plataforma do iPhone, com toque: o Flutter web passa a se comportar como no iOS)
 import {spawn} from 'node:child_process';
 import {createServer} from 'node:http';
 import {existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync} from 'node:fs';
@@ -131,6 +132,13 @@ await cdp('Page.addScriptToEvaluateOnNewDocument', {source: "addEventListener('D
 let viewport = {width: 360, height: 640, deviceScaleFactor: 1.5, mobile: true};
 const applyViewport = () => cdp('Emulation.setDeviceMetricsOverride', viewport);
 await applyViewport();
+// O Flutter web reconhece o iOS por navigator.platform e pelo agente. Não reproduz
+// os gestos do próprio Safari: só o comportamento do app quando ele se vê num iPhone.
+if (args.device === 'iphone') {
+  await cdp('Emulation.setUserAgentOverride', {platform: 'iPhone',
+    userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1'});
+  await cdp('Emulation.setTouchEmulationEnabled', {enabled: true, maxTouchPoints: 5});
+} else if (args.device) throw Error(`Dispositivo desconhecido: ${args.device}.`);
 // Downloads da página vão para uma pasta própria do roteiro.
 const downloads = join(out, `${args.prefix}-downloads`);
 rmSync(downloads, {recursive: true, force: true});
@@ -143,7 +151,13 @@ async function enableSemantics() {
     const state = await evaluate(`(() => {
       if (document.querySelector('flt-semantics')) return 'on';
       const placeholder = document.querySelector('flt-semantics-placeholder');
-      if (placeholder) { placeholder.click(); return 'clicked'; }
+      // No modo celular (Android/iOS) o Flutter só liga a acessibilidade com um
+      // clique no centro exato do marcador, como o do VoiceOver; click() usa (0, 0).
+      if (placeholder) {
+        const r = placeholder.getBoundingClientRect();
+        placeholder.dispatchEvent(new MouseEvent('click', {bubbles: true, clientX: r.left + r.width / 2, clientY: r.top + r.height / 2}));
+        return 'clicked';
+      }
       return 'loading';
     })()`);
     if (state === 'on') return;
@@ -261,6 +275,24 @@ try {
     } else if (action === 'scroll') {
       await cdp('Input.dispatchMouseEvent', {type: 'mouseWheel', x: viewport.width / 2, y: viewport.height / 2, deltaX: 0, deltaY: Number(value)});
       await sleep(700);
+    } else if (action === 'drag') {
+      // Arrasta de from até to ([x, y] lógicos) em passos, como um dedo; serve
+      // para o gesto de voltar pela lateral da transição do iOS. "release": false
+      // segura no meio (para uma captura) e "press": false continua dali.
+      const [[x0, y0], [x1, y1]] = [value.from, value.to], count = value.steps ?? 12;
+      if (value.press !== false) {
+        await cdp('Input.dispatchMouseEvent', {type: 'mouseMoved', x: x0, y: y0});
+        await cdp('Input.dispatchMouseEvent', {type: 'mousePressed', x: x0, y: y0, button: 'left', clickCount: 1});
+      }
+      for (let i = 1; i <= count; i++) {
+        const x = x0 + (x1 - x0) * i / count, y = y0 + (y1 - y0) * i / count;
+        await cdp('Input.dispatchMouseEvent', {type: 'mouseMoved', x, y, button: 'left', buttons: 1});
+        await sleep(16);
+      }
+      if (value.release !== false) {
+        await cdp('Input.dispatchMouseEvent', {type: 'mouseReleased', x: x1, y: y1, button: 'left', clickCount: 1});
+      }
+      await sleep(step.after ?? 900);
     } else if (action === 'shot') {
       const {data} = await cdp('Page.captureScreenshot', {format: 'png'});
       writeFileSync(join(out, `${args.prefix}-${value}.png`), Buffer.from(data, 'base64'));
