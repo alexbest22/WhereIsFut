@@ -7,6 +7,7 @@ import '../../../core/presentation/session_cache.dart';
 import '../../auth/presentation/profile_screen.dart';
 import '../domain/group_repository.dart';
 import '../../matches/presentation/matches_screen.dart';
+import 'create_group_screen.dart';
 import 'group_invites_section.dart';
 import 'group_providers.dart';
 import 'group_labels.dart';
@@ -91,12 +92,83 @@ class _GroupDetailsScreenState extends ConsumerState<GroupDetailsScreen> {
     }
   }
 
+  Future<void> _edit(PeladaGroup group) async {
+    final updated = await Navigator.of(context).push<PeladaGroup>(
+      MaterialPageRoute(builder: (_) => CreateGroupScreen(group: group)),
+    );
+    if (updated == null || !mounted) return;
+    ref.reloadGroup((widget.uid, widget.groupId));
+    ref.reloadMyGroups(widget.uid);
+    ScaffoldMessenger.of(context)
+        .showSnackBar(const SnackBar(content: Text('Grupo atualizado.')));
+  }
+
+  Future<void> _confirmTransfer(GroupMember member) async {
+    if (_busy) return;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      useRootNavigator: false,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Transferir o grupo?'),
+        content: Text(
+          '${member.name} passará a ser o proprietário e poderá alterar papéis, '
+          'remover integrantes e transferir o grupo. Você continuará como '
+          'administrador.',
+        ),
+        actions: [
+          TextButton(
+            key: const Key('member-transfer-cancel'),
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('Cancelar'),
+          ),
+          FilledButton(
+            key: const Key('member-transfer-confirm'),
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text('Transferir'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted || _busy) return;
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    final key = (widget.uid, widget.groupId);
+    try {
+      await ref
+          .read(groupRepositoryProvider)
+          .transferOwnership(widget.groupId, member.uid);
+      ref.reloadGroup(key);
+      ref.reloadMembers(key);
+      ref.reloadMyGroups(widget.uid);
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('${member.name} agora é o proprietário.')),
+        );
+      }
+    } catch (error) {
+      if (mounted) setState(() => _error = errorMessage(error));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final key = (widget.uid, widget.groupId);
     final details = ref.watch(groupDetailsProvider(key));
     return FormPage(
       title: 'Meu grupo',
+      actions: [
+        if (details.asData?.value case final group? when group.canEdit)
+          IconButton(
+            key: const Key('group-edit'),
+            tooltip: 'Editar grupo',
+            onPressed: _busy ? null : () => _edit(group),
+            icon: const Icon(Icons.edit_outlined),
+          ),
+      ],
       child: details.whenCached(
         data: (group) => Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -194,6 +266,10 @@ class _GroupDetailsScreenState extends ConsumerState<GroupDetailsScreen> {
                         member,
                         actorUid: widget.uid,
                       );
+                      final canTransfer = group.canTransferTo(
+                        member,
+                        actorUid: widget.uid,
+                      );
                       return ListTile(
                         key: Key('member-tile-${member.uid}'),
                         contentPadding: EdgeInsets.zero,
@@ -204,7 +280,7 @@ class _GroupDetailsScreenState extends ConsumerState<GroupDetailsScreen> {
                         subtitle: Text(
                           '${positionLabels[member.position] ?? member.position} • ${roleLabel(member.role)}',
                         ),
-                        trailing: (canChangeRole || canRemove)
+                        trailing: (canChangeRole || canRemove || canTransfer)
                             ? PopupMenuButton<String>(
                                 key: Key('member-actions-${member.uid}'),
                                 tooltip: 'Gerenciar ${member.name}',
@@ -219,6 +295,8 @@ class _GroupDetailsScreenState extends ConsumerState<GroupDetailsScreen> {
                                     _changeRole(member, GroupRole.jogador);
                                   } else if (action == 'remove') {
                                     _confirmRemove(member);
+                                  } else if (action == 'transfer') {
+                                    _confirmTransfer(member);
                                   }
                                 },
                                 itemBuilder: (_) => [
@@ -235,6 +313,12 @@ class _GroupDetailsScreenState extends ConsumerState<GroupDetailsScreen> {
                                       key: Key('member-demote-${member.uid}'),
                                       value: 'demote',
                                       child: const Text('Tornar jogador'),
+                                    ),
+                                  if (canTransfer)
+                                    PopupMenuItem<String>(
+                                      key: Key('member-transfer-${member.uid}'),
+                                      value: 'transfer',
+                                      child: const Text('Transferir o grupo'),
                                     ),
                                   if (canRemove)
                                     PopupMenuItem<String>(
