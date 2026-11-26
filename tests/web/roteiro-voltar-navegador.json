@@ -1,0 +1,18 @@
+[
+  {"note": "Rodar sem --device (Android/computador). O voltar do navegador continua fechando a tela atual do app. Usa só a conta fictícia do seed e não grava dados."},
+  {"goto": "/"},
+  {"waitText": "Já tenho conta", "timeout": 90000},
+  {"eval": "history.state !== null", "expect": true, "note": "Fora do iPhone o Flutter mantém a entrada própria no histórico."},
+  {"tap": "Já tenho conta", "after": 800},
+  {"tap": "E-mail"}, {"type": "organizador@whereisfut.test"},
+  {"tap": "Senha"}, {"type": "SomenteDemo#2026", "secret": true},
+  {"tap": "Entrar", "after": 1500},
+  {"waitText": "Pelada de demonstração", "timeout": 30000},
+  {"tap": "Pelada de demonstração", "after": 1200},
+  {"waitText": "Ranking e pódio do grupo", "timeout": 20000},
+  {"shot": "01-grupo"},
+  {"eval": "(history.back(), true)", "expect": true},
+  {"wait": 1500},
+  {"waitText": "Meus grupos", "timeout": 5000},
+  {"shot": "02-voltou-pelo-navegador"}
+]
