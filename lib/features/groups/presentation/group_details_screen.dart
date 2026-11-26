@@ -154,6 +154,78 @@ class _GroupDetailsScreenState extends ConsumerState<GroupDetailsScreen> {
     }
   }
 
+  /// Volta à lista de grupos, já sem este, e avisa o que aconteceu.
+  void _closeGroup(String message) {
+    final messenger = ScaffoldMessenger.of(context);
+    ref.reloadMyGroups(widget.uid);
+    Navigator.of(context).pop();
+    messenger.showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  Future<void> _leave(PeladaGroup group) async {
+    if (_busy) return;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      useRootNavigator: false,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Sair do grupo?'),
+        content: Text(
+          'Você deixa de ver ${group.name} e sai das listas de presença '
+          'abertas. Para voltar, peça um convite individual a quem administra '
+          'o grupo.',
+        ),
+        actions: [
+          TextButton(
+            key: const Key('group-leave-cancel'),
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('Cancelar'),
+          ),
+          FilledButton(
+            key: const Key('group-leave-confirm'),
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text('Sair'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted || _busy) return;
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      await ref.read(groupRepositoryProvider).leaveGroup(widget.groupId);
+      if (mounted) _closeGroup('Você saiu de ${group.name}.');
+    } catch (error) {
+      if (mounted) setState(() => _error = errorMessage(error));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _delete(PeladaGroup group, int otherMembers) async {
+    if (_busy) return;
+    final confirmed = await Navigator.of(context).push<bool>(
+      MaterialPageRoute(
+        builder: (_) =>
+            _DeleteGroupPage(groupName: group.name, otherMembers: otherMembers),
+      ),
+    );
+    if (confirmed != true || !mounted || _busy) return;
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      await ref.read(groupRepositoryProvider).deleteGroup(widget.groupId);
+      if (mounted) _closeGroup('Grupo ${group.name} excluído.');
+    } catch (error) {
+      if (mounted) setState(() => _error = errorMessage(error));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final key = (widget.uid, widget.groupId);
@@ -336,6 +408,14 @@ class _GroupDetailsScreenState extends ConsumerState<GroupDetailsScreen> {
                       const Center(child: CircularProgressIndicator()),
                   error: (error, _) => InlineError(errorMessage(error)),
                 ),
+            const SizedBox(height: 32),
+            _LeaveSection(
+              group: group,
+              members: ref.watch(groupMembersProvider(key)).asData?.value,
+              busy: _busy,
+              onLeave: () => _leave(group),
+              onDelete: (otherMembers) => _delete(group, otherMembers),
+            ),
           ],
         ),
         loading: () => const Center(child: CircularProgressIndicator()),
@@ -348,6 +428,171 @@ class _GroupDetailsScreenState extends ConsumerState<GroupDetailsScreen> {
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+/// Saída do grupo. O proprietário não sai: transfere o grupo pelo menu de
+/// outro integrante ou o exclui; sozinho, sair é excluir.
+class _LeaveSection extends StatelessWidget {
+  const _LeaveSection({
+    required this.group,
+    required this.members,
+    required this.busy,
+    required this.onLeave,
+    required this.onDelete,
+  });
+
+  final PeladaGroup group;
+
+  /// Integrantes ativos, ou null enquanto carregam.
+  final List<GroupMember>? members;
+  final bool busy;
+  final VoidCallback onLeave;
+  final void Function(int otherMembers) onDelete;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final danger = OutlinedButton.styleFrom(
+      foregroundColor: colors.error,
+      side: BorderSide(color: colors.error),
+    );
+    if (!group.isOwner) {
+      return OutlinedButton.icon(
+        key: const Key('group-leave'),
+        style: danger,
+        onPressed: busy ? null : onLeave,
+        icon: const Icon(Icons.logout),
+        label: const Text('Sair do grupo'),
+      );
+    }
+    final others = members == null ? null : members!.length - 1;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text('Sair ou excluir', style: Theme.of(context).textTheme.titleMedium),
+        const SizedBox(height: 8),
+        Text(
+          others == 0
+              ? 'Você é o único integrante. Para sair, exclua o grupo.'
+              : 'Para sair, transfira o grupo a outro integrante pelo menu '
+                    'dele ou exclua o grupo.',
+          key: const Key('group-owner-leave-hint'),
+        ),
+        const SizedBox(height: 12),
+        OutlinedButton.icon(
+          key: const Key('group-delete'),
+          style: danger,
+          onPressed: busy || others == null ? null : () => onDelete(others),
+          icon: const Icon(Icons.delete_outline),
+          label: const Text('Excluir grupo'),
+        ),
+      ],
+    );
+  }
+}
+
+/// Confirmação da exclusão numa tela própria: num diálogo, com o teclado
+/// aberto e texto ampliado, o campo do nome não cabia à vista. O botão só
+/// libera com o nome do grupo digitado.
+class _DeleteGroupPage extends StatefulWidget {
+  const _DeleteGroupPage({required this.groupName, required this.otherMembers});
+
+  final String groupName;
+  final int otherMembers;
+
+  @override
+  State<_DeleteGroupPage> createState() => _DeleteGroupPageState();
+}
+
+class _DeleteGroupPageState extends State<_DeleteGroupPage> {
+  final _name = TextEditingController();
+
+  /// Sem diferenciar maiúsculas, acentos e espaços repetidos: confirma a
+  /// intenção sem exigir o nome caractere por caractere.
+  static String _fold(String text) {
+    const from = 'áàâãäéèêëíìîïóòôõöúùûüç', to = 'aaaaaeeeeiiiiooooouuuuc';
+    final lower = text.trim().toLowerCase().replaceAll(RegExp(r'\s+'), ' ');
+    return String.fromCharCodes(
+      lower.runes.map((r) {
+        final i = from.indexOf(String.fromCharCode(r));
+        return i < 0 ? r : to.codeUnitAt(i);
+      }),
+    );
+  }
+
+  bool get _matches => _fold(_name.text) == _fold(widget.groupName);
+
+  @override
+  void dispose() {
+    _name.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final others = widget.otherMembers;
+    final who = switch (others) {
+      0 => 'O grupo some da sua lista.',
+      1 =>
+        'A outra pessoa do grupo será desvinculada e o grupo some da lista '
+            'de todos.',
+      _ =>
+        'As $others outras pessoas do grupo serão desvinculadas e o grupo '
+            'some da lista de todos.',
+    };
+    return FormPage(
+      title: 'Excluir grupo',
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            widget.groupName,
+            style: Theme.of(context).textTheme.headlineSmall,
+          ),
+          const SizedBox(height: 12),
+          Text(
+            '$who Partidas, ranking e Hall da Fama deixam de ficar '
+            'acessíveis. Não dá para desfazer.',
+          ),
+          const SizedBox(height: 20),
+          Text(
+            'Para confirmar, digite o nome do grupo.',
+            style: Theme.of(context).textTheme.titleSmall,
+          ),
+          const SizedBox(height: 8),
+          TextField(
+            key: const Key('group-delete-name'),
+            controller: _name,
+            textCapitalization: TextCapitalization.sentences,
+            textInputAction: TextInputAction.done,
+            decoration: InputDecoration(
+              labelText: 'Nome do grupo',
+              hintText: widget.groupName,
+            ),
+            onChanged: (_) => setState(() {}),
+          ),
+          const SizedBox(height: 24),
+          FilledButton.icon(
+            key: const Key('group-delete-confirm'),
+            style: FilledButton.styleFrom(
+              backgroundColor: colors.error,
+              foregroundColor: colors.onError,
+            ),
+            onPressed: _matches ? () => Navigator.of(context).pop(true) : null,
+            icon: const Icon(Icons.delete_outline),
+            label: const Text('Excluir definitivamente'),
+          ),
+          const SizedBox(height: 8),
+          TextButton(
+            key: const Key('group-delete-cancel'),
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('Cancelar'),
+          ),
+        ],
       ),
     );
   }
