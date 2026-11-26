@@ -251,6 +251,28 @@ class FakeGroups implements GroupRepository {
     );
   }
 
+  int leaves = 0;
+  int deletions = 0;
+  @override
+  Future<void> leaveGroup(String groupId) async {
+    if (managementError != null) throw managementError!;
+    if (records[groupId]?.isOwner ?? false) {
+      throw StateError('O proprietário não sai do grupo.');
+    }
+    leaves++;
+    records.remove(groupId);
+    owners.remove(groupId);
+  }
+
+  @override
+  Future<void> deleteGroup(String groupId) async {
+    if (managementError != null) throw managementError!;
+    deletions++;
+    records.remove(groupId);
+    owners.remove(groupId);
+    membersByGroup.remove(groupId);
+  }
+
   @override
   Future<List<GroupMember>> listMembers(String groupId) async =>
       membersByGroup[groupId] ??
