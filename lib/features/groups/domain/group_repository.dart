@@ -24,7 +24,16 @@ final class PeladaGroup {
   final String timeZone;
   final GroupRole role;
   bool get canManageInvites => role != GroupRole.jogador;
+
+  /// Proprietário e administradores editam nome, local, dia e horário.
+  bool get canEdit => role != GroupRole.jogador;
   bool get isOwner => role == GroupRole.proprietario;
+
+  /// Somente o proprietário passa o grupo a outro integrante ativo.
+  bool canTransferTo(GroupMember member, {required String actorUid}) =>
+      isOwner &&
+      member.uid != actorUid &&
+      member.role != GroupRole.proprietario;
   bool canChangeRoleOf(GroupMember member, {required String actorUid}) =>
       isOwner &&
       member.uid != actorUid &&
@@ -94,6 +103,14 @@ abstract interface class GroupRepository {
     required String operationId,
   });
 
+  /// Atualiza nome, local, dia, horário e fuso do grupo. Exige proprietário
+  /// ou administrador ativo.
+  Future<PeladaGroup> updateGroup(String groupId, GroupDraft draft);
+
+  /// Passa a propriedade a um integrante ativo; o proprietário atual continua
+  /// no grupo como administrador.
+  Future<void> transferOwnership(String groupId, String memberUid);
+
   /// Código vigente do tipo pedido (não revogado). O individual já usado
   /// continua sendo devolvido, com `isUsed`, até ser substituído.
   Future<GroupJoinCode?> getJoinCode(String groupId, JoinCodeKind kind);
@@ -103,6 +120,7 @@ abstract interface class GroupRepository {
   Future<void> revokeJoinCode(String groupId, JoinCodeKind kind);
 
   /// Aceita os códigos `FUT-XXXX-XXXX` e o token longo das versões antigas.
+  /// Quem saiu ou foi removido volta somente com um convite individual.
   Future<PeladaGroup> joinByInvite(String code);
   Future<void> updateMemberRole(
     String groupId,
@@ -110,6 +128,7 @@ abstract interface class GroupRepository {
     GroupRole role,
   );
   Future<void> removeMember(String groupId, String memberUid);
+
   /// Ranking da temporada em andamento.
   Future<GroupRanking> getGroupRanking(String groupId);
 
