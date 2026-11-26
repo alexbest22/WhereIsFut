@@ -202,6 +202,55 @@ class FakeGroups implements GroupRepository {
     return group;
   }
 
+  int edits = 0;
+  int transfers = 0;
+  @override
+  Future<PeladaGroup> updateGroup(String groupId, GroupDraft draft) async {
+    if (managementError != null) throw managementError!;
+    edits++;
+    final old = records[groupId]!;
+    return records[groupId] = PeladaGroup(
+      id: groupId,
+      name: draft.name,
+      location: draft.location,
+      weekday: draft.weekday,
+      startTime: draft.startTime,
+      timeZone: draft.timeZone,
+      role: old.role,
+    );
+  }
+
+  @override
+  Future<void> transferOwnership(String groupId, String memberUid) async {
+    if (managementError != null) throw managementError!;
+    final list = [...await listMembers(groupId)];
+    final actor = auth.user!.uid;
+    transfers++;
+    membersByGroup[groupId] = [
+      for (final m in list)
+        GroupMember(
+          uid: m.uid,
+          name: m.name,
+          position: m.position,
+          role: m.uid == memberUid
+              ? GroupRole.proprietario
+              : m.uid == actor
+              ? GroupRole.administrador
+              : m.role,
+        ),
+    ];
+    final old = records[groupId]!;
+    records[groupId] = PeladaGroup(
+      id: groupId,
+      name: old.name,
+      location: old.location,
+      weekday: old.weekday,
+      startTime: old.startTime,
+      timeZone: old.timeZone,
+      role: GroupRole.administrador,
+    );
+  }
+
   @override
   Future<List<GroupMember>> listMembers(String groupId) async =>
       membersByGroup[groupId] ??
