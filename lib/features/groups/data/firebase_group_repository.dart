@@ -556,7 +556,15 @@ final class FirebaseGroupRepository implements GroupRepository {
   Future<void> leaveGroup(String groupId) async {
     final uid = requireUid(_auth);
     final selfRef = _firestore.doc('groups/$groupId/members/$uid');
-    final member = (await selfRef.get(_server)).data();
+    final initial = await selfRef.get(_server);
+    _checkSession(uid);
+    if (initial.metadata.isFromCache || initial.metadata.hasPendingWrites) {
+      throw StateError(
+        'Ainda não foi possível confirmar o vínculo. Verifique a conexão '
+        'e tente novamente.',
+      );
+    }
+    final member = initial.data();
     if (member == null || member['ativo'] != true) return;
     if (member['papel'] == 'proprietario') {
       throw StateError(
@@ -579,7 +587,29 @@ final class FirebaseGroupRepository implements GroupRepository {
       await matches.cancel(groupId, match.id, operationId: createOperationId());
     }
     _checkSession(uid);
-    await selfRef.update({'ativo': false});
+    try {
+      await selfRef.update({'ativo': false});
+    } on FirebaseException catch (error, stack) {
+      // A escrita pode ter sido aceita antes de a confirmação se perder na
+      // reconexão. Não repete a saída nem os cancelamentos: confere o vínculo
+      // original no servidor antes de mostrar a falha como resultado final.
+      _checkSession(uid);
+      try {
+        final confirmed = await selfRef.get(_server);
+        _checkSession(uid);
+        if (confirmed.data()?['ativo'] == false &&
+            !confirmed.metadata.isFromCache &&
+            !confirmed.metadata.hasPendingWrites) {
+          return;
+        }
+      } on FirebaseException {
+        _checkSession(uid);
+      }
+      // Sem confirmação do servidor, preserva a falha original. Um valor
+      // inativo só no cache ou com escrita pendente não comprova a saída.
+      Error.throwWithStackTrace(error, stack);
+    }
+    _checkSession(uid);
   }
 
   @override
