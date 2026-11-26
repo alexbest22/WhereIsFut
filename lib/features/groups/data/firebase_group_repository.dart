@@ -137,6 +137,73 @@ final class FirebaseGroupRepository implements GroupRepository {
     return getGroup(id);
   }
 
+  /// Executa a transação devolvendo a recusa em vez de lançá-la: no Android,
+  /// um erro lançado dentro da transação pode chegar como falha genérica do
+  /// canal nativo, e a pessoa perderia o motivo.
+  Future<void> _guarded(
+    Future<StateError?> Function(Transaction tx) handler,
+  ) async {
+    final refusal = await _firestore.runTransaction<StateError?>(handler);
+    if (refusal != null) throw refusal;
+  }
+
+  @override
+  Future<PeladaGroup> updateGroup(String groupId, GroupDraft draft) async {
+    final uid = requireUid(_auth);
+    final groupRef = _firestore.doc('groups/$groupId');
+    final actorRef = _firestore.doc('groups/$groupId/members/$uid');
+    await _guarded((tx) async {
+      final group = (await tx.get(groupRef)).data();
+      final actor = (await tx.get(actorRef)).data();
+      if (group == null || actor?['ativo'] != true) {
+        return StateError('Você não participa deste grupo.');
+      }
+      if (actor!['papel'] == 'jogador') {
+        return StateError('Apenas responsáveis podem editar o grupo.');
+      }
+      tx.update(groupRef, {
+        'nomeGrupo': draft.name.trim(),
+        'local': draft.location.trim(),
+        'diaSemana': draft.weekday,
+        'horarioPadrao': draft.startTime,
+        'fusoHorario': draft.timeZone,
+        'atualizadoEm': FieldValue.serverTimestamp(),
+      });
+      return null;
+    });
+    return getGroup(groupId);
+  }
+
+  @override
+  Future<void> transferOwnership(String groupId, String memberUid) async {
+    final uid = requireUid(_auth);
+    if (memberUid == uid) {
+      throw StateError('Escolha outro integrante para receber o grupo.');
+    }
+    final groupRef = _firestore.doc('groups/$groupId');
+    final actorRef = _firestore.doc('groups/$groupId/members/$uid');
+    final targetRef = _firestore.doc('groups/$groupId/members/$memberUid');
+    await _guarded((tx) async {
+      final group = (await tx.get(groupRef)).data();
+      final actor = (await tx.get(actorRef)).data();
+      final target = (await tx.get(targetRef)).data();
+      if (group == null ||
+          actor?['ativo'] != true ||
+          actor?['papel'] != 'proprietario' ||
+          group['ownerUid'] != uid) {
+        return StateError('Apenas o proprietário pode transferir o grupo.');
+      }
+      if (target == null || target['ativo'] != true) {
+        return StateError('Integrante não encontrado ou inativo.');
+      }
+      // As regras exigem as três escritas no mesmo lote.
+      tx.update(groupRef, {'ownerUid': memberUid});
+      tx.update(targetRef, {'papel': 'proprietario'});
+      tx.update(actorRef, {'papel': 'administrador'});
+      return null;
+    });
+  }
+
   GroupMember _member(QueryDocumentSnapshot<Map<String, dynamic>> doc) {
     final data = doc.data();
     final role = switch (data['papel']) {
@@ -329,9 +396,34 @@ final class FirebaseGroupRepository implements GroupRepository {
         final user = _firestore.doc('users/$uid'),
             profile = (await tx.get(_firestore.doc('users/$uid'))).data();
         if (member.exists) {
-          if (member.data()?['ativo'] != true) {
-            throw StateError('Seu vínculo está inativo.');
+          if (member.data()?['ativo'] == true) return id;
+          // Quem saiu ou foi removido volta só com convite individual: o
+          // código do grupo é divulgado à turma e desfaria a remoção.
+          if (!isCode || invitation['limiteUsos'] != 1) {
+            throw StateError(
+              'Você saiu ou foi removido deste grupo. Para voltar, peça um '
+              'convite individual a quem administra o grupo.',
+            );
           }
+          _checkJoinCode(invitation);
+          onUsesRead(invitation['usos'] as int);
+          if (profile == null) throw StateError('Complete seu perfil.');
+          final fresh = memberData(profile, 'jogador', hash: hash);
+          tx.update(ref, {
+            for (final key in const [
+              'ativo',
+              'papel',
+              'nomeExibicao',
+              'posicaoNoGrupo',
+              'entrouEm',
+              'inviteHash',
+            ])
+              key: fresh[key],
+          });
+          if (!List<String>.from(profile['groupIds'] as List).contains(id)) {
+            tx.update(user, groupEntry(profile, id));
+          }
+          tx.update(invite, {'usos': (invitation['usos'] as int) + 1});
           return id;
         }
         if (isCode) {
@@ -455,7 +547,12 @@ final class FirebaseGroupRepository implements GroupRepository {
         doc.data()['inscricoes'] as Map? ?? {},
       );
       if (!entries.containsKey(removedUid)) continue;
-      await _applyMatchMaintenance(groupId, doc.id, 'limparInativo', target: removedUid);
+      await _applyMatchMaintenance(
+        groupId,
+        doc.id,
+        'limparInativo',
+        target: removedUid,
+      );
       for (final category in ['linha', 'goleiro']) {
         for (var i = 0; i < 100; i++) {
           final current = (await doc.reference.get(
