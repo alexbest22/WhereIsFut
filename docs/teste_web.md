@@ -42,12 +42,13 @@ Ao concluir uma etapa, remova a linha correspondente desta tabela e amplie o rot
 * Deixa o navegador escolher uma porta de depuração livre (lida em `DevToolsActivePort` no perfil), para execuções paralelas de outros worktrees não controlarem o mesmo navegador. `--cdp-port` fixa a porta quando necessário. Em execuções paralelas, use também `--port` diferente para o servidor do build.
 * Liga a árvore de acessibilidade do Flutter e localiza elementos pelo rótulo visível. É o equivalente web da hierarquia do UI Automator.
 * Viewport padrão de 360 × 640 lógicos com densidade 1,5, igual aos 540 × 960 px do AVD de referência.
-* Confere cada texto digitado no campo ativo antes de seguir. Campos de senha e passos `"secret": true` aparecem como `***` nas evidências.
+* Confere cada texto digitado no campo ativo antes de seguir. Campos de senha e passos `"secret": true` ficam mascarados nas evidências, inclusive quando a digitação diverge do valor esperado.
 * Salva em `.dart_tool/verification/` as capturas (`.png`), a árvore de cada tela (`.json`), o console do navegador (`-console.log`) e os passos executados (`-passos.log`).
 * Oculta o aviso do emulador do Authentication, que cobre a parte de baixo da tela e intercepta toques em folhas inferiores. Os nomes das evidências identificam o ambiente local.
 * Afasta o ponteiro depois de cada toque, para a dica (tooltip) do botão não segurar o toque seguinte no mesmo lugar.
 * `--autoplay gesture` mantém a política real de som do navegador (gesto exigido). Sem ele, o som toca sem gesto. `--verbose` mostra cada passo enquanto executa.
 * Termina com código 1 em falha de passo e código 2 quando o console contém `Unhandled Exception`, `EXCEPTION CAUGHT`, `RenderFlex`, `Uncaught` ou exceções.
+* O resumo `Passos concluídos: X/Y` conta apenas ações executáveis; `X` aumenta depois que a ação termina com sucesso. Entradas só com `note` e linhas auxiliares de resultados ou downloads não são ações. A limpeza compensatória após uma falha continua sendo executada, mas não aumenta a contagem de concluídas.
 
 ### Passos do roteiro
 
