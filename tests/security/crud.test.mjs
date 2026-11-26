@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {initializeTestEnvironment,assertSucceeds,assertFails} from '@firebase/rules-unit-testing';
 import {doc,getDoc,setDoc,updateDoc,deleteDoc,writeBatch,runTransaction,serverTimestamp,Timestamp,Bytes} from 'firebase/firestore';
-import {profile,group,invite,join,match,change,op,joinCode} from '../support/spark-client.mjs';
+import {profile,group,invite,join,match,change,op,joinCode,joinWithCode} from '../support/spark-client.mjs';
 // Edição do grupo e da partida, transferência de propriedade, volta ao grupo e exclusão da conta.
 let env;
 const db=uid=>uid?env.authenticatedContext(uid,{email_verified:true}).firestore():env.unauthenticatedContext().firestore();
@@ -121,7 +121,8 @@ test('excluir a conta anonimizando os próprios vínculos e apagando perfil e fo
  const s=await scenario(),gone={ativo:false,nomeExibicao:'Conta excluída'};
  await assertFails(updateDoc(mem(db(s.owner),s.g,s.owner),gone));
  await assertFails(updateDoc(mem(db(s.a),s.g,s.b),gone));
- for(const data of [{ativo:false},{ativo:false,nomeExibicao:'Outro'},{...gone,papel:'administrador'},{...gone,posicaoNoGrupo:'goleiro'}])
+ // Só {ativo:false} é a saída do grupo, testada em "sair do grupo".
+ for(const data of [{ativo:false,nomeExibicao:'Outro'},{...gone,papel:'administrador'},{...gone,posicaoNoGrupo:'goleiro'}])
   await assertFails(updateDoc(mem(db(s.a),s.g,s.a),data));
  await assertSucceeds(updateDoc(mem(db(s.owner),s.g,s.b),{ativo:false}));
  const other=await group(db(s.owner),s.owner);
@@ -199,4 +200,83 @@ test('negar as operações novas a contas sem e-mail confirmado',async()=>{
  // Com a conta confirmada, as mesmas operações passam.
  await assertSucceeds(rejoin(db(s.c),s.c,single.h));
  await assertSucceeds(deleteDoc(ref(o,s.g,s.m)));
+});
+
+test('sair do grupo desativando somente o próprio vínculo e voltar só com convite individual',async()=>{
+ const s=await scenario(),o=db(s.owner);
+ const unverified=u=>env.authenticatedContext(u,{email_verified:false}).firestore();
+ await assertFails(updateDoc(mem(unverified(s.a),s.g,s.a),{ativo:false}));
+ // Somente o campo ativo, somente o próprio vínculo.
+ await assertFails(updateDoc(mem(db(s.a),s.g,s.a),{ativo:false,papel:'administrador'}));
+ await assertFails(updateDoc(mem(db(s.a),s.g,s.a),{ativo:false,nomeExibicao:'Outro nome'}));
+ await assertFails(updateDoc(mem(db(s.b),s.g,s.a),{ativo:false}));
+ await assertFails(updateDoc(mem(db('visitante'),s.g,s.a),{ativo:false}));
+ await assertSucceeds(updateDoc(mem(db(s.a),s.g,s.a),{ativo:false}));
+ await assertFails(getDoc(doc(db(s.a),'groups/'+s.g)));
+ // Administrador também sai; o proprietário não sai sem transferir ou excluir.
+ await assertSucceeds(updateDoc(mem(o,s.g,s.c),{papel:'administrador'}));
+ await assertSucceeds(updateDoc(mem(db(s.c),s.g,s.c),{ativo:false}));
+ await assertFails(updateDoc(mem(o,s.g,s.owner),{ativo:false}));
+ // O código do grupo não traz de volta quem saiu; o convite individual traz.
+ const shared=await joinCode(o,s.owner,s.g);
+ await assertFails(rejoin(db(s.a),s.a,shared.h));
+ const single=await joinCode(o,s.owner,s.g,{single:true});
+ await assertSucceeds(rejoin(db(s.a),s.a,single.h));
+ assert.equal((await getDoc(mem(o,s.g,s.a))).data().papel,'jogador');
+});
+
+// Exclusão como o aplicativo faz: códigos revogados, demais vínculos desativados
+// e, por fim, o grupo apagado no mesmo lote que desativa o vínculo do proprietário.
+function finish(d,g,owner,{self=true,remove=true}={}) {
+ const b=writeBatch(d);
+ if(self)b.update(mem(d,g,owner),{ativo:false});
+ if(remove)b.delete(doc(d,'groups/'+g));
+ return b.commit();
+}
+test('excluir o grupo como proprietário desvinculando todos e negar exclusões parciais ou de terceiros',async()=>{
+ const s=await scenario(2,0),o=db(s.owner);
+ await change(db(s.a),s.a,s.g,s.m);
+ const shared=await joinCode(o,s.owner,s.g),single=await joinCode(o,s.owner,s.g,{single:true});
+ const unverified=env.authenticatedContext(s.owner,{email_verified:false}).firestore();
+ await assertFails(finish(unverified,s.g,s.owner));
+ // Partes isoladas do último lote não passam.
+ await assertFails(finish(o,s.g,s.owner,{remove:false}));
+ await assertFails(finish(o,s.g,s.owner,{self:false}));
+ // Administrador, jogador e visitante não excluem.
+ await assertSucceeds(updateDoc(mem(o,s.g,s.b),{papel:'administrador'}));
+ for(const u of [s.b,s.c,'visitante']){
+  await assertFails(finish(db(u),s.g,u));
+  await assertFails(deleteDoc(doc(db(u),'groups/'+s.g)));
+ }
+ // 1. Revogação dos códigos pelo proprietário.
+ for(const h of [shared.h,single.h])await assertSucceeds(updateDoc(doc(o,'invites/'+h),{revogado:true}));
+ // 2. Demais integrantes desvinculados em lote.
+ const b=writeBatch(o);for(const u of [s.a,s.b,s.c,s.k])b.update(mem(o,s.g,u),{ativo:false});
+ await assertSucceeds(b.commit());
+ // 3. Grupo apagado com o vínculo do proprietário.
+ await assertSucceeds(finish(o,s.g,s.owner));
+ await env.withSecurityRulesDisabled(async c=>{
+  assert.equal((await getDoc(doc(c.firestore(),'groups/'+s.g))).exists(),false);
+  for(const u of [s.owner,s.a,s.b,s.c,s.k])assert.equal((await getDoc(doc(c.firestore(),'groups/'+s.g+'/members/'+u))).data().ativo,false);
+ });
+ // Ninguém lê o que sobrou nem entra de novo.
+ for(const u of [s.owner,s.a,s.k]){
+  await assertFails(getDoc(ref(db(u),s.g,s.m)));
+  await assertFails(getDoc(mem(db(u),s.g,s.c)));
+ }
+ const outsider='fora-'+op();await profile(db(outsider),outsider);
+ await assert.rejects(joinWithCode(db(outsider),outsider,shared.h));
+ await assertFails(rejoin(db(s.a),s.a,single.h));
+});
+
+test('negar ao proprietário apagar o grupo sem se desvincular no mesmo lote mesmo depois de desvincular os demais',async()=>{
+ const s=await scenario(),o=db(s.owner);
+ const b=writeBatch(o);for(const u of [s.a,s.b,s.c,s.k])b.update(mem(o,s.g,u),{ativo:false});
+ await assertSucceeds(b.commit());
+ await assertFails(deleteDoc(doc(o,'groups/'+s.g)));
+ await assertFails(updateDoc(mem(o,s.g,s.owner),{ativo:false}));
+ await assertFails(updateDoc(mem(o,s.g,s.owner),{ativo:false,papel:'jogador'}));
+ // Exclusão concluída por quem ainda é proprietário: nenhuma outra escrita no grupo.
+ await assertSucceeds(finish(o,s.g,s.owner));
+ await assertFails(updateDoc(doc(o,'groups/'+s.g),groupInfo()));
 });
