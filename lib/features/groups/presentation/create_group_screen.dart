@@ -9,17 +9,23 @@ import 'group_providers.dart';
 import 'group_labels.dart';
 
 class CreateGroupScreen extends ConsumerStatefulWidget {
-  const CreateGroupScreen({super.key});
+  const CreateGroupScreen({super.key, this.group});
+
+  /// Grupo a editar; sem ele, a tela cria um grupo novo.
+  final PeladaGroup? group;
   @override
   ConsumerState<CreateGroupScreen> createState() => _CreateGroupScreenState();
 }
 
 class _CreateGroupScreenState extends ConsumerState<CreateGroupScreen> {
   final _form = GlobalKey<FormState>();
-  final _name = TextEditingController();
-  final _location = TextEditingController();
-  final _time = TextEditingController(text: '19:00');
-  int _day = 6;
+  late final _name = TextEditingController(text: widget.group?.name);
+  late final _location = TextEditingController(text: widget.group?.location);
+  late final _time = TextEditingController(
+    text: widget.group?.startTime ?? '19:00',
+  );
+  late int _day = widget.group?.weekday ?? 6;
+  bool get _editing => widget.group != null;
   String? _operation;
   String? _error;
   bool _busy = false;
@@ -37,19 +43,23 @@ class _CreateGroupScreenState extends ConsumerState<CreateGroupScreen> {
       _busy = true;
       _error = null;
     });
-    _operation ??= createOperationId();
+    final draft = GroupDraft(
+      name: _name.text.trim(),
+      location: _location.text.trim(),
+      weekday: _day,
+      startTime: _time.text.trim(),
+      // A tela não muda o fuso: a edição preserva o do grupo.
+      timeZone: widget.group?.timeZone ?? 'America/Bahia',
+    );
+    final repository = ref.read(groupRepositoryProvider);
     try {
-      final group = await ref
-          .read(groupRepositoryProvider)
-          .createGroup(
-            GroupDraft(
-              name: _name.text.trim(),
-              location: _location.text.trim(),
-              weekday: _day,
-              startTime: _time.text.trim(),
-            ),
-            operationId: _operation!,
-          );
+      final PeladaGroup group;
+      if (_editing) {
+        group = await repository.updateGroup(widget.group!.id, draft);
+      } else {
+        _operation ??= createOperationId();
+        group = await repository.createGroup(draft, operationId: _operation!);
+      }
       if (mounted) Navigator.of(context).pop(group);
     } catch (error) {
       if (mounted) setState(() => _error = errorMessage(error));
@@ -60,7 +70,7 @@ class _CreateGroupScreenState extends ConsumerState<CreateGroupScreen> {
 
   @override
   Widget build(BuildContext context) => FormPage(
-    title: 'Criar grupo',
+    title: _editing ? 'Editar grupo' : 'Criar grupo',
     child: Form(
       key: _form,
       onChanged: () {
@@ -69,7 +79,11 @@ class _CreateGroupScreenState extends ConsumerState<CreateGroupScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const Text('Você será o proprietário e poderá convidar sua turma.'),
+          Text(
+            _editing
+                ? 'As mudanças aparecem para todos os integrantes.'
+                : 'Você será o proprietário e poderá convidar sua turma.',
+          ),
           const SizedBox(height: 24),
           TextFormField(
             key: const Key('group-name'),
@@ -139,9 +153,13 @@ class _CreateGroupScreenState extends ConsumerState<CreateGroupScreen> {
           if (_error != null) InlineError(_error!),
           const SizedBox(height: 24),
           FilledButton(
-            key: const Key('group-create-submit'),
+            key: Key(_editing ? 'group-edit-submit' : 'group-create-submit'),
             onPressed: _busy ? null : _create,
-            child: Text(_busy ? 'Criando...' : 'Criar grupo'),
+            child: Text(
+              _editing
+                  ? (_busy ? 'Salvando...' : 'Salvar alterações')
+                  : (_busy ? 'Criando...' : 'Criar grupo'),
+            ),
           ),
         ],
       ),
