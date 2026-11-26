@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../core/presentation/error_message.dart';
 import '../../../core/presentation/form_page.dart';
+import '../../../core/presentation/session_cache.dart';
 import '../../../core/utils/group_time.dart';
 import '../../../core/utils/plural.dart';
 import '../domain/season.dart';
@@ -103,11 +104,11 @@ class HallOfFameScreen extends ConsumerWidget {
         IconButton(
           key: const Key('hall-refresh'),
           tooltip: 'Atualizar Hall da Fama',
-          onPressed: () => ref.invalidate(hallOfFameProvider(key)),
+          onPressed: () => ref.reloadSeasons(key),
           icon: const Icon(Icons.refresh),
         ),
       ],
-      child: seasons.when(
+      child: seasons.whenCached(
         data: (list) => Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -144,7 +145,7 @@ class HallOfFameScreen extends ConsumerWidget {
             InlineError(errorMessage(error)),
             FilledButton(
               key: const Key('hall-retry'),
-              onPressed: () => ref.invalidate(hallOfFameProvider(key)),
+              onPressed: () => ref.reloadSeasons(key),
               child: const Text('Tentar novamente'),
             ),
           ],
