@@ -212,6 +212,13 @@ test('sair do grupo desativando somente o próprio vínculo e voltar só com con
  await assertFails(updateDoc(mem(db(s.b),s.g,s.a),{ativo:false}));
  await assertFails(updateDoc(mem(db('visitante'),s.g,s.a),{ativo:false}));
  await assertSucceeds(updateDoc(mem(db(s.a),s.g,s.a),{ativo:false}));
+ // A confirmação da saída relê somente o próprio vínculo inativo no servidor.
+ const departed=await assertSucceeds(getDoc(mem(db(s.a),s.g,s.a)));
+ assert.equal(departed.data().ativo,false);
+ for(const claims of [{},{email_verified:false}]){
+  const d=env.authenticatedContext(s.a,claims).firestore();
+  await assertFails(getDoc(mem(d,s.g,s.a)));
+ }
  await assertFails(getDoc(doc(db(s.a),'groups/'+s.g)));
  // Administrador também sai; o proprietário não sai sem transferir ou excluir.
  await assertSucceeds(updateDoc(mem(o,s.g,s.c),{papel:'administrador'}));
