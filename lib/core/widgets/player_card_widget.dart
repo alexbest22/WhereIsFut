@@ -85,17 +85,54 @@ class PlayerCardWidget extends StatelessWidget {
       color: accent && theme.special ? theme.secondary : theme.text,
       height: 1.05,
     );
-    Widget stat(String label, int value) => Row(
-      mainAxisAlignment: MainAxisAlignment.center,
-      children: [
-        Text('$value', style: type(.072, weight: FontWeight.w700)),
-        SizedBox(width: width * .025),
-        Text(label, style: type(.06, weight: FontWeight.w400)),
-      ],
+    Widget stat(String label, int value) => Expanded(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            label,
+            style: type(
+              .048,
+              weight: FontWeight.w400,
+            ).copyWith(color: theme.text.withValues(alpha: .75)),
+          ),
+          Text('$value', style: type(.075, weight: FontWeight.w700)),
+        ],
+      ),
     );
-    final image = AvatarImage(
-      bytes: photo,
-      fallbackColor: theme.text.withValues(alpha: .24),
+    // Foto em faixa diagonal, separada do overall (canto) e do bloco de nome
+    // e atributos (base), com filete na cor do nível acompanhando o corte.
+    final line = theme.divider;
+    final shown = (name.isEmpty ? 'Sua carta' : name).toUpperCase();
+    // As duas linhas de atributos encolhem juntas quando faltam alguns pixels
+    // (filetes fixos de 1,2 px não acompanham a escala da carta).
+    final grid = LayoutBuilder(
+      builder: (context, box) => FittedBox(
+        fit: BoxFit.scaleDown,
+        child: SizedBox(
+          width: box.maxWidth,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Row(
+                children: [
+                  stat('RIT', attributes.rit),
+                  stat('FIN', attributes.fin),
+                  stat('PAS', attributes.pas),
+                ],
+              ),
+              SizedBox(height: h * .006),
+              Row(
+                children: [
+                  stat('DRI', attributes.dri),
+                  stat('DEF', attributes.def),
+                  stat('FIS', attributes.fis),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
     );
     return MediaQuery.withNoTextScaling(
       child: Semantics(
@@ -125,131 +162,93 @@ class PlayerCardWidget extends StatelessWidget {
                         child: CustomPaint(painter: _Pattern(theme)),
                       ),
                       Positioned(
-                        top: h * .11,
-                        right: width * .03,
-                        width: width * .64,
-                        height: h * .43,
-                        child: theme.special
-                            ? ShaderMask(
-                                shaderCallback: (r) => const LinearGradient(
-                                  begin: Alignment.topCenter,
-                                  end: Alignment.bottomCenter,
-                                  colors: [
-                                    Colors.white,
-                                    Colors.white,
-                                    Colors.transparent,
-                                  ],
-                                  stops: [0, .72, 1],
-                                ).createShader(r),
-                                blendMode: BlendMode.dstIn,
-                                child: image,
-                              )
-                            : image,
+                        left: width * .24,
+                        top: 0,
+                        right: 0,
+                        height: h * .6,
+                        child: ClipPath(
+                          clipper: const _SashClipper(),
+                          child: AvatarImage(
+                            bytes: photo,
+                            fallbackColor: theme.text.withValues(alpha: .24),
+                          ),
+                        ),
+                      ),
+                      Positioned.fill(
+                        child: CustomPaint(
+                          painter: _SashLine(
+                            theme.special ? theme.secondary : theme.border,
+                          ),
+                        ),
                       ),
                       Positioned(
-                        top: h * .12,
-                        left: width * .11,
+                        top: h * .1,
+                        left: width * .04,
+                        width: width * .2,
                         child: Column(
                           children: [
                             Text(
                               '$overall',
                               key: ValueKey('card-overall-$uid'),
                               style: type(
-                                .18,
+                                .16,
                                 accent: true,
                                 weight: FontWeight.w700,
                               ),
                             ),
                             Text(
                               cardPosition(position),
-                              style: type(.075, accent: true),
+                              style: type(.07, accent: true),
                             ),
                             SizedBox(height: h * .015),
                             Container(
-                              width: width * .11,
+                              width: width * .1,
                               height: 1.2,
-                              color: theme.divider,
+                              color: line,
                             ),
                             SizedBox(height: h * .015),
                             Icon(
                               Icons.sports_soccer,
-                              size: width * .09,
+                              size: width * .085,
                               color: theme.text,
                             ),
                           ],
                         ),
                       ),
                       Positioned(
-                        top: h * .54,
+                        top: h * .6,
                         left: width * .08,
                         right: width * .08,
-                        bottom: h * .06,
+                        bottom: h * .095,
                         child: Column(
                           children: [
-                            if (!theme.special)
-                              Container(height: 1.2, color: theme.divider),
-                            SizedBox(height: h * .012),
                             Text(
-                              (name.isEmpty ? 'Sua carta' : name).toUpperCase(),
+                              shown,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: type(
-                                .093,
+                                shown.length <= 14 ? .085 : .065,
                                 accent: true,
                                 weight: FontWeight.w700,
                               ),
                             ),
                             Container(
                               margin: EdgeInsets.symmetric(
-                                horizontal: width * .05,
-                                vertical: h * .012,
+                                horizontal: width * .06,
+                                vertical: h * .01,
                               ),
                               height: 1.2,
-                              color: theme.divider,
+                              color: line,
                             ),
-                            Expanded(
-                              child: Row(
-                                children: [
-                                  Expanded(
-                                    child: Column(
-                                      mainAxisAlignment:
-                                          MainAxisAlignment.spaceEvenly,
-                                      children: [
-                                        stat('RIT', attributes.rit),
-                                        stat('FIN', attributes.fin),
-                                        stat('PAS', attributes.pas),
-                                      ],
-                                    ),
-                                  ),
-                                  Container(
-                                    width: 1.2,
-                                    margin: EdgeInsets.symmetric(
-                                      vertical: h * .008,
-                                    ),
-                                    color: theme.divider,
-                                  ),
-                                  Expanded(
-                                    child: Column(
-                                      mainAxisAlignment:
-                                          MainAxisAlignment.spaceEvenly,
-                                      children: [
-                                        stat('DRI', attributes.dri),
-                                        stat('DEF', attributes.def),
-                                        stat('FIS', attributes.fis),
-                                      ],
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                            SizedBox(height: h * .01),
+                            Expanded(child: grid),
+                            SizedBox(height: h * .008),
                             Text(
                               'WHEREISFUT',
                               style: type(
                                 .043,
                                 accent: true,
                                 weight: FontWeight.w500,
-                              ),
+                              ).copyWith(letterSpacing: width * .006),
                             ),
                           ],
                         ),
@@ -264,6 +263,43 @@ class PlayerCardWidget extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Recorte da foto em faixa diagonal, como a faixa de uma camisa: borda
+/// esquerda inclinada e base subindo para a direita.
+class _SashClipper extends CustomClipper<Path> {
+  const _SashClipper();
+  @override
+  Path getClip(Size s) => Path()
+    ..moveTo(s.width * .158, 0)
+    ..lineTo(s.width, 0)
+    ..lineTo(s.width, s.height * .833)
+    ..lineTo(0, s.height)
+    ..close();
+
+  @override
+  bool shouldReclip(covariant _SashClipper old) => false;
+}
+
+/// Filete na cor do nível acompanhando os dois cortes da foto.
+class _SashLine extends CustomPainter {
+  _SashLine(this.color);
+  final Color color;
+  @override
+  void paint(Canvas canvas, Size s) => canvas.drawPath(
+    Path()
+      ..moveTo(s.width * .36, 0)
+      ..lineTo(s.width * .24, s.height * .6)
+      ..lineTo(s.width, s.height * .5),
+    Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = s.width * .011
+      ..strokeJoin = StrokeJoin.miter
+      ..color = color,
+  );
+
+  @override
+  bool shouldRepaint(covariant _SashLine old) => old.color != color;
 }
 
 class _ShieldClipper extends CustomClipper<Path> {
