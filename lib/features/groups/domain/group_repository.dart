@@ -129,6 +129,14 @@ abstract interface class GroupRepository {
   );
   Future<void> removeMember(String groupId, String memberUid);
 
+  /// Desativa o próprio vínculo depois de sair das listas de presença abertas.
+  /// O proprietário não sai: transfere o grupo ou o exclui.
+  Future<void> leaveGroup(String groupId);
+
+  /// Exclusão pelo proprietário: revoga os códigos, desvincula todos os
+  /// integrantes e apaga o grupo junto com o próprio vínculo.
+  Future<void> deleteGroup(String groupId);
+
   /// Ranking da temporada em andamento.
   Future<GroupRanking> getGroupRanking(String groupId);
 
