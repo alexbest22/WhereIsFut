@@ -161,11 +161,16 @@ class PlayerCardWidget extends StatelessWidget {
                       Positioned.fill(
                         child: CustomPaint(painter: _Pattern(theme)),
                       ),
+                      Positioned.fill(
+                        child: CustomPaint(
+                          painter: _CardBorder(theme, inner: true),
+                        ),
+                      ),
                       Positioned(
                         left: width * .24,
                         top: 0,
                         right: 0,
-                        height: h * .6,
+                        height: h * .56,
                         child: ClipPath(
                           clipper: const _SashClipper(),
                           child: AvatarImage(
@@ -289,8 +294,8 @@ class _SashLine extends CustomPainter {
   void paint(Canvas canvas, Size s) => canvas.drawPath(
     Path()
       ..moveTo(s.width * .36, 0)
-      ..lineTo(s.width * .24, s.height * .6)
-      ..lineTo(s.width, s.height * .5),
+      ..lineTo(s.width * .24, s.height * .56)
+      ..lineTo(s.width, s.height * .467),
     Paint()
       ..style = PaintingStyle.stroke
       ..strokeWidth = s.width * .011
@@ -327,13 +332,34 @@ class _ShieldClipper extends CustomClipper<Path> {
 }
 
 class _CardBorder extends CustomPainter {
-  _CardBorder(this.theme, {this.glow = false});
+  _CardBorder(this.theme, {this.glow = false, this.inner = false});
   final CardThemeConfig theme;
-  final bool glow;
+
+  /// `glow`: sombra e brilho atrás da carta. `inner`: filete recuado, pintado
+  /// sob a foto. Sem os dois: filete externo, por cima de tudo.
+  final bool glow, inner;
   @override
   void paint(Canvas canvas, Size size) {
     final path = const _ShieldClipper().getClip(size);
+    if (inner) {
+      canvas.save();
+      canvas.translate(size.width * .02, size.height * .015);
+      canvas.scale(.96, .97);
+      canvas.drawPath(
+        path,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = theme.special ? 2 : size.width * .005
+          ..color = theme.special
+              ? theme.secondary
+              : theme.border.withValues(alpha: .7),
+      );
+      canvas.restore();
+      return;
+    }
     if (glow) {
+      // Sombra suave para a carta se destacar do fundo.
+      canvas.drawShadow(path, Colors.black, size.width * .03, false);
       if (theme.special) {
         canvas.drawPath(
           path,
@@ -346,31 +372,40 @@ class _CardBorder extends CustomPainter {
       }
       return;
     }
-    canvas.drawPath(
-      path,
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = (theme.special ? 4.5 : 3.2)
-        ..color = theme.border,
-    );
     if (theme.special) {
-      canvas.save();
-      canvas.translate(size.width * .02, size.height * .015);
-      canvas.scale(.96, .97);
       canvas.drawPath(
         path,
         Paint()
           ..style = PaintingStyle.stroke
-          ..strokeWidth = 2
-          ..color = theme.secondary,
+          ..strokeWidth = 4.5
+          ..color = theme.border,
       );
-      canvas.restore();
+    } else {
+      // Borda metálica: filete externo com brilho e sombra ao longo do
+      // escudo, como o reflexo de uma placa.
+      canvas.drawPath(
+        path,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = size.width * .012
+          ..shader = LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [
+              theme.border,
+              theme.background.last,
+              theme.border,
+              theme.background.last,
+            ],
+            stops: const [0, .45, .7, 1],
+          ).createShader(Offset.zero & size),
+      );
     }
   }
 
   @override
   bool shouldRepaint(covariant _CardBorder old) =>
-      old.theme.tier != theme.tier || old.glow != glow;
+      old.theme.tier != theme.tier || old.glow != glow || old.inner != inner;
 }
 
 class _Pattern extends CustomPainter {
