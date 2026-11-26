@@ -138,7 +138,11 @@ service cloud.firestore {
   }
   match /groups/{g} {
    allow read: if member(g);
-   allow delete: if false;
+   // Exclusão pelo proprietário, no mesmo lote em que ele desativa o próprio vínculo.
+   // Antes, o aplicativo revoga os códigos e desativa os demais vínculos em lotes
+   // (regra de remoção abaixo); as regras não listam integrantes para conferir isso.
+   allow delete: if owner(g)
+    && getAfter(/databases/$(database)/documents/groups/$(g)/members/$(request.auth.uid)).data.ativo==false;
    allow update: if (admin(g) && groupEdit(request.resource.data,resource.data))
     || (owner(g) && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['ownerUid'])
      && transfer(g,request.resource.data.ownerUid));
@@ -191,7 +195,18 @@ service cloud.firestore {
      // tentativa retome pelos groupIds. O proprietário precisa transferir o grupo antes.
      || (self(uid) && !isGroupOwner(g,uid,resource.data)
       && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['ativo','nomeExibicao'])
-      && request.resource.data.ativo==false && request.resource.data.nomeExibicao=='Conta excluída');
+      && request.resource.data.ativo==false && request.resource.data.nomeExibicao=='Conta excluída')
+     // Sair do grupo: quem não é proprietário desativa o próprio vínculo. Volta só com
+     // convite individual (rejoinCode), como quem foi removido.
+     || (self(uid) && resource.data.ativo==true && !isGroupOwner(g,uid,resource.data)
+      && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['ativo'])
+      && request.resource.data.ativo==false)
+     // Exclusão do grupo: o proprietário desativa o próprio vínculo somente no lote
+     // que apaga o grupo.
+     || (self(uid) && owner(g)
+      && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['ativo'])
+      && request.resource.data.ativo==false
+      && !existsAfter(/databases/$(database)/documents/groups/$(g)));
    }
    match /private/{id} {
     allow read: if admin(g);
