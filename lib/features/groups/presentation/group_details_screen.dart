@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../core/presentation/error_message.dart';
 import '../../../core/presentation/form_page.dart';
+import '../../../core/presentation/session_cache.dart';
 import '../../auth/presentation/profile_screen.dart';
 import '../domain/group_repository.dart';
 import '../../matches/presentation/matches_screen.dart';
@@ -38,8 +39,8 @@ class _GroupDetailsScreenState extends ConsumerState<GroupDetailsScreen> {
       await ref
           .read(groupRepositoryProvider)
           .updateMemberRole(widget.groupId, member.uid, newRole);
-      ref.invalidate(groupMembersProvider(key));
-      ref.invalidate(groupRankingProvider(key));
+      ref.reloadMembers(key);
+      ref.reloadRanking(key);
     } catch (error) {
       if (mounted) setState(() => _error = errorMessage(error));
     } finally {
@@ -81,8 +82,8 @@ class _GroupDetailsScreenState extends ConsumerState<GroupDetailsScreen> {
       await ref
           .read(groupRepositoryProvider)
           .removeMember(widget.groupId, member.uid);
-      ref.invalidate(groupMembersProvider(key));
-      ref.invalidate(groupRankingProvider(key));
+      ref.reloadMembers(key);
+      ref.reloadRanking(key);
     } catch (error) {
       if (mounted) setState(() => _error = errorMessage(error));
     } finally {
@@ -96,7 +97,7 @@ class _GroupDetailsScreenState extends ConsumerState<GroupDetailsScreen> {
     final details = ref.watch(groupDetailsProvider(key));
     return FormPage(
       title: 'Meu grupo',
-      child: details.when(
+      child: details.whenCached(
         data: (group) => Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -166,7 +167,7 @@ class _GroupDetailsScreenState extends ConsumerState<GroupDetailsScreen> {
                 IconButton(
                   tooltip: 'Atualizar integrantes',
                   onPressed: () {
-                    ref.invalidate(groupMembersProvider(key));
+                    ref.reloadMembers(key);
                     // Novas entradas também mudam os contadores dos códigos.
                     if (group.canManageInvites) {
                       for (final kind in JoinCodeKind.values) {
@@ -182,7 +183,7 @@ class _GroupDetailsScreenState extends ConsumerState<GroupDetailsScreen> {
             ),
             ref
                 .watch(groupMembersProvider(key))
-                .when(
+                .whenCached(
                   data: (members) => Column(
                     children: members.map((member) {
                       final canChangeRole = group.canChangeRoleOf(
@@ -258,7 +259,7 @@ class _GroupDetailsScreenState extends ConsumerState<GroupDetailsScreen> {
           children: [
             InlineError(errorMessage(error)),
             TextButton(
-              onPressed: () => ref.invalidate(groupDetailsProvider(key)),
+              onPressed: () => ref.reloadGroup(key),
               child: const Text('Tentar novamente'),
             ),
           ],
