@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/firebase/firebase_providers.dart';
+import '../../../core/presentation/session_cache.dart';
 import '../data/firebase_group_repository.dart';
 import '../domain/group_ranking.dart';
 import '../domain/group_repository.dart';
@@ -11,18 +12,50 @@ final groupRepositoryProvider = Provider<GroupRepository>((ref) {
   return FirebaseGroupRepository(services.firestore, services.auth);
 });
 
-final myGroupsProvider = FutureProvider.autoDispose
+/// Chaves do [SessionCache] para os dados de grupo.
+abstract final class GroupCacheKeys {
+  static const myGroups = 'groups';
+  static String group(String groupId) => 'group/$groupId';
+  static String members(String groupId) => 'members/$groupId';
+  static String ranking(String groupId) => 'ranking/$groupId';
+  static String seasons(String groupId) => 'seasons/$groupId';
+}
+
+// As telas abrem com a última resposta desta sessão e são atualizadas
+// assim que o servidor responde (veja [SessionCache]).
+
+final myGroupsProvider = StreamProvider.autoDispose
     .family<List<PeladaGroup>, String>((ref, uid) {
-      return ref.watch(groupRepositoryProvider).listMyGroups();
+      final cache = ref.watch(sessionCacheProvider);
+      final repository = ref.watch(groupRepositoryProvider);
+      return cachedThenServer(cache, uid, GroupCacheKeys.myGroups, () async {
+        final groups = await repository.listMyGroups();
+        // Abrir um grupo da lista já mostra os dados que vieram com ela.
+        for (final group in groups) {
+          cache.write(uid, GroupCacheKeys.group(group.id), group);
+        }
+        return groups;
+      });
     });
-final groupDetailsProvider = FutureProvider.autoDispose
+final groupDetailsProvider = StreamProvider.autoDispose
     .family<PeladaGroup, (String, String)>((ref, key) {
-      return ref.watch(groupRepositoryProvider).getGroup(key.$2);
+      final repository = ref.watch(groupRepositoryProvider);
+      return cachedThenServer(
+        ref.watch(sessionCacheProvider),
+        key.$1,
+        GroupCacheKeys.group(key.$2),
+        () => repository.getGroup(key.$2),
+      );
     });
 
 final groupMembersProvider = StreamProvider.autoDispose
     .family<List<GroupMember>, (String, String)>((ref, key) {
-      return ref.watch(groupRepositoryProvider).watchMembers(key.$2);
+      return cachedThenStream(
+        ref.watch(sessionCacheProvider),
+        key.$1,
+        GroupCacheKeys.members(key.$2),
+        ref.watch(groupRepositoryProvider).watchMembers(key.$2),
+      );
     });
 
 final groupJoinCodeProvider = FutureProvider.autoDispose
@@ -30,12 +63,51 @@ final groupJoinCodeProvider = FutureProvider.autoDispose
       return ref.watch(groupRepositoryProvider).getJoinCode(key.$2, key.$3);
     });
 
-final groupRankingProvider = FutureProvider.autoDispose
+final groupRankingProvider = StreamProvider.autoDispose
     .family<GroupRanking, (String, String)>((ref, key) {
-      return ref.watch(groupRepositoryProvider).getGroupRanking(key.$2);
+      final repository = ref.watch(groupRepositoryProvider);
+      return cachedThenServer(
+        ref.watch(sessionCacheProvider),
+        key.$1,
+        GroupCacheKeys.ranking(key.$2),
+        () => repository.getGroupRanking(key.$2),
+      );
     });
 
-final hallOfFameProvider = FutureProvider.autoDispose
+final hallOfFameProvider = StreamProvider.autoDispose
     .family<List<HallOfFameSeason>, (String, String)>((ref, key) {
-      return ref.watch(groupRepositoryProvider).listSeasons(key.$2);
+      final repository = ref.watch(groupRepositoryProvider);
+      return cachedThenServer(
+        ref.watch(sessionCacheProvider),
+        key.$1,
+        GroupCacheKeys.seasons(key.$2),
+        () => repository.listSeasons(key.$2),
+      );
     });
+
+/// Atualizações pedidas pela pessoa ou feitas depois de uma alteração: vão
+/// direto ao servidor, sem reapresentar a cópia da sessão.
+extension GroupReload on WidgetRef {
+  void reloadMyGroups(String uid) =>
+      reloadFromServer(myGroupsProvider(uid), uid, GroupCacheKeys.myGroups);
+  void reloadGroup((String, String) key) => reloadFromServer(
+    groupDetailsProvider(key),
+    key.$1,
+    GroupCacheKeys.group(key.$2),
+  );
+  void reloadMembers((String, String) key) => reloadFromServer(
+    groupMembersProvider(key),
+    key.$1,
+    GroupCacheKeys.members(key.$2),
+  );
+  void reloadRanking((String, String) key) => reloadFromServer(
+    groupRankingProvider(key),
+    key.$1,
+    GroupCacheKeys.ranking(key.$2),
+  );
+  void reloadSeasons((String, String) key) => reloadFromServer(
+    hallOfFameProvider(key),
+    key.$1,
+    GroupCacheKeys.seasons(key.$2),
+  );
+}
