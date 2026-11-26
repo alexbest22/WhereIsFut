@@ -238,6 +238,30 @@ SHA-256 do arquivo:
 461BB00BA684A209850EDB76510D8D4E608A1605DD0749A61F02AB30FEA1793D
 ```
 
+O APK **0.2.2+13**, gerado em **26/11/2026**, integra a branch das lacunas de CRUD (commit `c6d44b7`), com **61.513.777 bytes**:
+
+* **Grupos:** proprietário e administradores editam nome, local, dia e horário, sem mudar o fuso. O proprietário transfere o grupo a um integrante ativo e continua como administrador. Quem saiu ou foi removido volta somente com convite individual.
+* **Partidas:** antes do início, os responsáveis editam data e vagas, sem ficar abaixo dos confirmados e promovendo a fila nas vagas novas, ou cancelam a partida, que é apagada da lista do grupo.
+* **Conta:** exclusão da conta confirmada no fim de **Meu perfil**, com a senha. Retira a pessoa das listas abertas, anonimiza os vínculos como "Conta excluída" e apaga perfil, foto e login. Proprietários precisam transferir o grupo antes.
+
+As regras do Firestore mudaram e foram publicadas em `where-is-fut` antes do APK. Detalhes e limitações em [crud_lacunas.md](crud_lacunas.md).
+
+O APK passou na auditoria do script de publicação (assinatura RSA 4096/v2 com o mesmo certificado, alinhamento de 16 KiB, pacote `com.whereisfut.where_is_fut`, target 36, arquiteturas ARM/ARM64/x86_64, ausência de `debuggable` e de segredos). Foi instalado como atualização direta da 0.2.1+12 no AVD exclusivo `WhereIsFut_Release_API_30`. Abriu nas boas-vindas conectado ao Firebase online, recusou o login de uma conta inexistente com a mensagem de credenciais e não registrou exceções no logcat.
+
+No código integrado passaram:
+
+* a análise estática e os 171 testes Flutter;
+* 82 testes de regras;
+* as integrações `firebase_emulators_test` e `live_match_test` no AVD com Firebase local;
+* a conferência em tela no Android, que cobriu todos os fluxos novos com fonte 1,3, sem conexão e com troca de conta;
+* os roteiros web base e de grupos, em release e debug.
+
+SHA-256 do arquivo:
+
+```text
+2F94B8BFA65DB6ADAF2C95295898A54000DE0C512650DF8DC71CB027CAD0777B
+```
+
 ## Publicar no GitHub Releases
 
 Cada nova alteração validada deve atualizar a versão em `pubspec.yaml`, recompilar o APK release assinado e publicar (ou atualizar) uma release em `https://github.com/alexbest22/WhereIsFut/releases` para download direto do aplicativo, descrevendo em português tudo o que foi adicionado naquela versão:
