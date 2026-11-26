@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../core/presentation/error_message.dart';
 import '../../../core/presentation/form_page.dart';
+import '../../../core/presentation/session_cache.dart';
 import '../../../core/widgets/player_card_widget.dart';
 import '../../auth/presentation/profile_screen.dart';
 import '../../../core/utils/group_time.dart';
@@ -64,8 +65,8 @@ class _GroupRankingScreenState extends ConsumerState<GroupRankingScreen> {
       final saved = await ref
           .read(groupRepositoryProvider)
           .closeSeason(widget.groupId, name: title);
-      ref.invalidate(groupRankingProvider(key));
-      ref.invalidate(hallOfFameProvider(key));
+      ref.reloadRanking(key);
+      ref.reloadSeasons(key);
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('${saved.name} salva no Hall da Fama.')),
@@ -299,11 +300,11 @@ class _GroupRankingScreenState extends ConsumerState<GroupRankingScreen> {
         IconButton(
           key: const Key('ranking-refresh'),
           tooltip: 'Atualizar ranking',
-          onPressed: () => ref.invalidate(groupRankingProvider(key)),
+          onPressed: () => ref.reloadRanking(key),
           icon: const Icon(Icons.refresh),
         ),
       ],
-      child: rankingAsync.when(
+      child: rankingAsync.whenCached(
         data: (ranking) => Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -382,7 +383,7 @@ class _GroupRankingScreenState extends ConsumerState<GroupRankingScreen> {
             InlineError(errorMessage(error)),
             FilledButton(
               key: const Key('ranking-retry'),
-              onPressed: () => ref.invalidate(groupRankingProvider(key)),
+              onPressed: () => ref.reloadRanking(key),
               child: const Text('Tentar novamente'),
             ),
           ],
