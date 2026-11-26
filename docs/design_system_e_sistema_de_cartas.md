@@ -40,9 +40,13 @@ O perfil legado preserva os atributos iniciais. A carta atual deriva atributos d
 | 80–89 | Gold | `#F6E27A → #C99E2C` | `#2B2308` |
 | 90–99 | Especial | `#15192B → #0E1324 → #1A102E` | Branco e magenta |
 
-Cartas base têm aparência metálica e divisórias horizontais, com corte limpo da foto acima do nome. A especial tem bordas dupla ciano `#00F5D4`/magenta `#FF2A85`, brilho ao redor do escudo e fade na base da foto. A textura geométrica é desenhada em Flutter.
+A foto ocupa uma área própria em **faixa diagonal**, como a faixa de uma camisa: começa na borda superior do escudo, tem a borda esquerda inclinada e a base subindo para a direita. Um filete na cor da borda do nível acompanha o corte (magenta na especial). Overall, posição e bola ficam no canto superior esquerdo, sobre o fundo da carta. Abaixo da foto vêm o nome e os seis atributos em 3 × 2, com o rótulo acima do valor, e `WHEREISFUT` no rodapé, afastado da ponta do escudo. Sem foto, a mesma área mostra a silhueta.
 
-Proporção da carta: largura × 1,48. A tela completa adapta a largura ao espaço disponível. O desenho mantém sua escala tipográfica para não quebrar a composição; a semântica continua expondo nome, Overall, posição e atributos aos leitores de tela. Nomes longos usam reticências.
+Cartas base têm aparência metálica. A especial tem bordas dupla ciano `#00F5D4`/magenta `#FF2A85` e brilho ao redor do escudo. A textura geométrica é desenhada em Flutter.
+
+A faixa diagonal substituiu, em 25/11/2026, a foto retangular colada à borda direita, que parecia recortada pelo escudo. Conferida no app normal com Firebase local e AVD API 30 (início, Minha carta, arte de compartilhamento, pódio, perfil e boas-vindas, com texto 1.3 e sem erros no logcat) e na web (roteiro base e roteiro de súmula, foto e carta em release e em debug, sem `RenderFlex`). Evidências em `.dart_tool/verification/` com os prefixos `carta-foto-local-` e `carta-foto-web-`.
+
+Proporção da carta: largura × 1,48. A tela completa adapta a largura ao espaço disponível. O desenho mantém sua escala tipográfica para não quebrar a composição; a semântica continua expondo nome, Overall, posição e atributos aos leitores de tela. Nomes com mais de 14 caracteres usam fonte menor e, se ainda não couberem, reticências.
 
 Código: [PlayerCardWidget](../lib/core/widgets/player_card_widget.dart), com `CardThemeConfig`, recorte e pintura do escudo.
 
