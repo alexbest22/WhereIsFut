@@ -218,6 +218,9 @@ async function cleanup({email, password, documents = []}) {
 }
 
 const report = [], cleaned = new Set();
+// Comentários não são ações; linhas extras do relatório também não são passos.
+const totalSteps = steps.filter((step) => Object.keys(step).some((key) => key !== 'note')).length;
+let completedSteps = 0;
 let failure;
 try {
   for (const step of steps) {
@@ -253,7 +256,11 @@ try {
         }
         if (typed !== '') break;
       }
-      if (typed !== value) throw Error(`Texto digitado divergente: esperado "${value}", obtido "${typed}".`);
+      if (typed !== value) {
+        throw Error(step.secret
+          ? 'Texto digitado divergente no campo secreto.'
+          : `Texto digitado divergente: esperado "${value}", obtido "${typed}".`);
+      }
     } else if (action === 'clear') {
       await evaluate(`(() => { const el = document.activeElement; if (el && 'value' in el) { el.select(); } })()`);
       await cdp('Input.dispatchKeyEvent', {type: 'keyDown', key: 'Backspace', code: 'Backspace', windowsVirtualKeyCode: 8});
@@ -307,6 +314,7 @@ try {
       await cleanup(value);
       cleaned.add(step);
     } else throw Error(`Passo desconhecido: ${action}.`);
+    completedSteps++;
   }
 } catch (error) {
   failure = error;
@@ -330,7 +338,7 @@ try {
 }
 
 const alerts = console_.filter((line) => /Unhandled Exception|EXCEPTION CAUGHT|RenderFlex|Uncaught|\[exception\]|FATAL/i.test(line));
-console.log(`Passos: ${report.length}/${steps.length}. Evidências em ${out} com prefixo ${args.prefix}.`);
+console.log(`Passos concluídos: ${completedSteps}/${totalSteps}. Evidências em ${out} com prefixo ${args.prefix}.`);
 if (alerts.length) console.log(`Alertas no console (${alerts.length}):\n${alerts.join('\n')}`);
 if (failure) { console.error(`FALHA: ${failure.message}`); process.exit(1); }
 if (alerts.length) process.exit(2);
