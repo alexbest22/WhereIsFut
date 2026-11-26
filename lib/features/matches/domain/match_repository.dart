@@ -68,6 +68,13 @@ abstract interface class MatchRepository {
     MatchDraft draft, {
     required String operationId,
   });
+
+  /// Altera data e vagas da partida aberta. As vagas não podem ficar abaixo
+  /// dos confirmados; a fila de espera ocupa as vagas novas, na ordem.
+  Future<void> updateMatch(String groupId, String matchId, MatchDraft draft);
+
+  /// Cancela a partida antes do início, apagando-a para todo o grupo.
+  Future<void> deleteMatch(String groupId, String matchId);
   Future<AttendanceResult> confirm(
     String groupId,
     String matchId, {
