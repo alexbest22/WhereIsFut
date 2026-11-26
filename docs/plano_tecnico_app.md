@@ -21,7 +21,7 @@ O cliente propõe transações. As Security Rules são a autoridade que decide s
 | Local, padrão | `demo-whereisfut` | Authentication 9099 e Firestore 8080, somente loopback |
 | Online, explícito | `where-is-fut` | Firebase Spark; Firestore Standard em `southamerica-east1` |
 
-O build online recebe as opções por `config/firebase.online.json`. A configuração incompleta falha antes da inicialização. Persistência em disco do Firestore desativada; consultas sensíveis usam `Source.server` e streams descartam snapshots de cache. Providers e rotas privadas são isolados por UID e descartados no logout.
+O build online recebe as opções por `config/firebase.online.json`. A configuração incompleta falha antes da inicialização. Persistência em disco do Firestore desativada; consultas sensíveis usam `Source.server` e streams descartam snapshots de cache. A última resposta de algumas consultas fica só em memória, isolada por UID, para reabrir telas na hora enquanto o servidor responde (veja `SessionCache` em [arquitetura_de_seguranca.md](arquitetura_de_seguranca.md)). Providers e rotas privadas são isolados por UID e descartados no logout.
 
 ## Cadastro e confirmação de e-mail
 
