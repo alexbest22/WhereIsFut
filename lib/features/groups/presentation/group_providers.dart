@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/firebase/firebase_providers.dart';
 import '../../../core/presentation/session_cache.dart';
+import '../../matches/presentation/match_providers.dart';
 import '../data/firebase_group_repository.dart';
 import '../domain/group_ranking.dart';
 import '../domain/group_repository.dart';
@@ -9,7 +10,11 @@ import '../domain/season.dart';
 
 final groupRepositoryProvider = Provider<GroupRepository>((ref) {
   final services = ref.watch(firebaseServicesProvider);
-  return FirebaseGroupRepository(services.firestore, services.auth);
+  return FirebaseGroupRepository(
+    services.firestore,
+    services.auth,
+    matches: ref.watch(matchRepositoryProvider),
+  );
 });
 
 /// Chaves do [SessionCache] para os dados de grupo.
