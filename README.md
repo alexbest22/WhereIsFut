@@ -202,7 +202,7 @@ A limpeza de inscrições inativas é validada individualmente antes de novas a�
 
 Convites têm 256 bits aleatórios, hash SHA-256, validade de 24 horas pelo horário do servidor e uso único. Um usuário autenticado que conhece o hash pode consultar os metadados mínimos do convite; a listagem é proibida. Gerar outro convite revoga o anterior.
 
-Detalhes no [plano técnico](docs/plano_tecnico_app.md) e na [arquitetura de segurança](docs/arquitetura_de_seguranca.md).
+Detalhes no [plano técnico](docs/plano_tecnico_app.md) e na [arquitetura de segurança](docs/arquitetura_de_seguranca.md). O que é coletado, quem vê e por quanto tempo fica guardado está na [política de privacidade](docs/politica_privacidade.md).
 
 ## Verificação
 
