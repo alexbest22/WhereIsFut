@@ -2,11 +2,9 @@
 
 **Versão de 27/11/2026.** Vale para o aplicativo Android e para o site <https://where-is-fut.web.app>.
 
-> **Antes de publicar:** preencha os campos entre colchetes e revise o texto. Este documento descreve o funcionamento técnico do app e não substitui orientação jurídica.
-
 ## Quem cuida dos seus dados
 
-O WhereIsFut é mantido por **[nome do responsável]**, que decide como os dados são tratados (controlador, na Lei Geral de Proteção de Dados, LGPD). Contato para qualquer assunto de privacidade: **[e-mail de contato]**.
+O WhereIsFut é mantido por **Álex de Souza Rios Lima**, que decide como os dados são tratados (controlador, na Lei Geral de Proteção de Dados, LGPD). Contato para qualquer assunto de privacidade: **limaalekinho4@gmail.com**.
 
 ## O que coletamos
 
@@ -54,7 +52,7 @@ Pela LGPD (art. 18), você pode pedir:
 * cópia dos seus dados em formato legível (portabilidade);
 * informação sobre com quem os dados são compartilhados.
 
-Para qualquer pedido que o app ainda não faz sozinho, como receber a cópia dos seus dados, escreva para **[e-mail de contato]**. Respondemos em até 15 dias. Você também pode reclamar à Autoridade Nacional de Proteção de Dados (ANPD).
+Para qualquer pedido que o app ainda não faz sozinho, como receber a cópia dos seus dados, escreva para **limaalekinho4@gmail.com**. Respondemos em até 15 dias. Você também pode reclamar à Autoridade Nacional de Proteção de Dados (ANPD).
 
 ## Segurança
 
@@ -62,7 +60,7 @@ O acesso aos dados é controlado no servidor: cada leitura e gravação é confe
 
 ## Idade
 
-**[Defina a regra para menores de idade. Sugestão: "O WhereIsFut não é destinado a menores de 12 anos. Adolescentes devem usá-lo com o conhecimento do responsável."]**
+O WhereIsFut é livre para todas as idades. Para crianças com menos de 12 anos, a LGPD (art. 14) exige que o cadastro seja feito ou autorizado por um dos pais ou pelo responsável legal, que responde pelo uso da conta. Se soubermos de uma conta de criança criada sem essa autorização, ela poderá ser excluída. Pais e responsáveis podem pedir acesso aos dados ou a exclusão pelo e-mail de contato.
 
 ## Mudanças nesta política
 
