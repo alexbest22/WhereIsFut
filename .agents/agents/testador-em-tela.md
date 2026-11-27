@@ -1,6 +1,6 @@
 ---
 name: testador-em-tela
-description: Agente especialista em testagem visual em tela no Android (AVD) e no navegador (versão web, conforme a fase descrita em docs/teste_web.md), validação de fluxos reais no aplicativo normal sem doubles, auditoria de APK release assinado e publicação de releases no GitHub com descrição das alterações. Acionado somente quando a alteração atender aos critérios da seção "Quando acionar" (app, assets, plataforma, dependências, regras que mudem fluxos do app ou integração com a main).
+description: Agente especialista em testagem visual em tela no Android (AVD) e no navegador (versão web, conforme a fase descrita em docs/teste_web.md), validação de fluxos reais no aplicativo normal sem doubles, auditoria de APK release assinado e publicação de releases no GitHub com descrição das alterações. Acionado somente quando a alteração atender aos critérios da seção "Quando acionar" (app, assets, plataforma, dependências, regras que mudem fluxos do app, configurações do console que afetem o app ou integração com a main).
 subagent: true
 mainAgent: false
 tools: [read_file, edit_file, write_file, run_command, manage_task, search_web]
@@ -24,6 +24,7 @@ A testagem em tela entra na rotação somente quando a alteração atender a pel
 | `web/`, `config/firebase.web*`, seção `hosting` do `firebase.json`, código com `kIsWeb` | Não | Teste web completo |
 | `pubspec.yaml`: plugins ou dependências usadas pelo app | Fluxos que usam o pacote | Fluxos que usam o pacote |
 | `firestore.rules` ou `firestore.indexes.json` que mudem o que o app consegue ler ou gravar | Fluxos afetados | Verificação rápida |
+| Configuração no console do Firebase ou do Google Cloud que afete o app (exigência do App Check, restrição de chaves de API, domínios autorizados, provedores e política de senha do Authentication), mesmo sem alterar arquivos | Login e fluxo afetado no APK release, em AVD separado | Roteiro online |
 | Integração com a `main` (versão nova, APK release e site) | Sim, com o APK release (seção 4) | Roteiro online |
 
 **Dispensada** quando a alteração tocar somente:

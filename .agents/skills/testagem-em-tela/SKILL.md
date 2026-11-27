@@ -6,7 +6,8 @@ description: >-
   assinado e publicação de release no GitHub com notas do que foi adicionado.
   Use quando a alteração atender aos critérios de "Quando acionar" em
   .agents/agents/testador-em-tela.md (app, assets, plataforma, dependências,
-  regras que mudem fluxos do app ou integração com a main).
+  regras que mudem fluxos do app, configurações do console que afetem o app
+  ou integração com a main).
 ---
 
 # Testagem em Tela e Publicação de APK Release (`testagem-em-tela`)
