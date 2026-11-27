@@ -1,15 +1,19 @@
 ---
 name: testagem-em-tela
 description: >-
-  Executa o protocolo obrigatório de testagem visual em tela no Android (AVD)
-  e no navegador (versão web, conforme docs/teste_web.md), auditoria de APK release assinado e publicação de release no GitHub com
-  notas do que foi adicionado. Use sempre que qualquer alteração de código,
-  interface, fluxo, regra de segurança ou versão for realizada no WhereIsFut.
+  Executa o protocolo de testagem visual em tela no Android (AVD) e no
+  navegador (versão web, conforme docs/teste_web.md), auditoria de APK release
+  assinado e publicação de release no GitHub com notas do que foi adicionado.
+  Use quando a alteração atender aos critérios de "Quando acionar" em
+  .agents/agents/testador-em-tela.md (app, assets, plataforma, dependências,
+  regras que mudem fluxos do app ou integração com a main).
 ---
 
 # Testagem em Tela e Publicação de APK Release (`testagem-em-tela`)
 
-Esta skill define o procedimento passo a passo para validar alterações do **WhereIsFut** diretamente na tela do Android (aplicativo normal, sem doubles) e atualizar o APK release no GitHub Releases a cada entrega.
+Esta skill define o procedimento passo a passo para validar alterações do **WhereIsFut** diretamente na tela do Android (aplicativo normal, sem doubles) e atualizar o APK release no GitHub Releases a cada integração com a `main`.
+
+Antes de começar, confira na tabela [Quando acionar](../../agents/testador-em-tela.md#0-quando-acionar) se a alteração aciona a testagem e quais plataformas e fluxos entram. Alterações só de documentação, CI, scripts de manutenção ou testes dispensam a testagem em tela; registre a dispensa e o critério na entrega.
 
 ## 1. Pré-checagem de Ambiente e Trabalho Paralelo
 
@@ -31,7 +35,7 @@ Esta skill define o procedimento passo a passo para validar alterações do **Wh
    & "$env:LOCALAPPDATA\Android\Sdk\platform-tools\adb.exe" -s <device> exec-out cat /sdcard/window.xml > .dart_tool/verification/<prefixo>-<etapa>.xml
    & "$env:LOCALAPPDATA\Android\Sdk\platform-tools\adb.exe" -s <device> exec-out screencap -p > .dart_tool/verification/<prefixo>-<etapa>.png
    ```
-3. Confira obrigatoriamente em tela:
+3. Confira em tela, nos fluxos afetados:
    - Textos digitados confirmados no XML antes de enviar formulários;
    - Navegação, rolagem completa, legibilidade e ausência de cortes/sobreposições;
    - Escala de fonte ampliada (`adb shell settings put system font_scale 1.3`, restaurando `1.0` ao final);
