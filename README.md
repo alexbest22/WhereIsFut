@@ -128,6 +128,12 @@ Configuração única do workflow, feita pelo responsável do projeto:
 
 Sem esses segredos, o workflow falha sem excluir nada. Para executar localmente: `node scripts/cleanup-unverified-accounts.mjs --project demo-whereisfut --dry-run` com os emuladores abertos, ou `--project where-is-fut` com credencial administrativa em `GOOGLE_APPLICATION_CREDENTIALS`. Neste checkout, o registro local das contas protegidas também é respeitado.
 
+### Backup do Firestore
+
+O workflow [backup-firestore](.github/workflows/backup-firestore.yml) exporta o Firestore de `where-is-fut` às segundas-feiras, com uma conta de serviço somente leitura, e guarda o arquivo como artefato privado por 14 dias. As contas do Authentication não entram no backup. Configuração, cota, privacidade e restauração em [backup do Firestore](docs/backup_firestore.md).
+
+### Envio da confirmação
+
 O envio usa o Firebase Authentication no Spark, sem Functions ou Storage. O modelo da mensagem pode ser personalizado em **Authentication → Modelos → Verificação de endereço de e-mail** no Firebase Console. O tratamento do link usa a página hospedada do Firebase.
 
 Em **17/11/2026**, a confirmação foi integrada à `main` e suas regras foram publicadas no Firebase `where-is-fut`. Para usar a tela nova, instale o APK assinado **0.1.1+2** ou execute a versão atual da `main` com a configuração online. As contas anteriores ainda não confirmadas precisam abrir o link antes de acessar os dados. As contas permanentes de teste e seus perfis foram preservados. Detalhes e limites na [validação da confirmação](docs/teste_confirmacao_email.md).
@@ -209,7 +215,7 @@ npm run test:backend
 Se a suíte local já estiver aberta, reutilize-a:
 
 ```powershell
-node --test --test-concurrency=1 tests/security/spark.test.mjs tests/security/live.test.mjs tests/security/statistics.test.mjs tests/maintenance/cleanup.test.mjs
+node --test --test-concurrency=1 tests/security/spark.test.mjs tests/security/live.test.mjs tests/security/statistics.test.mjs tests/security/rotation.test.mjs tests/security/mvp.test.mjs tests/security/crud.test.mjs tests/maintenance/cleanup.test.mjs tests/maintenance/backup.test.mjs
 flutter analyze
 flutter test
 flutter test integration_test/firebase_emulators_test.dart -d emulator-5554
