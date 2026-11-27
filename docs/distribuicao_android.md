@@ -262,6 +262,32 @@ SHA-256 do arquivo:
 2F94B8BFA65DB6ADAF2C95295898A54000DE0C512650DF8DC71CB027CAD0777B
 ```
 
+O APK **0.2.3+14**, gerado em **27/11/2026**, integra as branches `fix/iphone-voltar` e `feat/sair-excluir-grupo` (commit da versão `c6e37f1`), com **61.546.577 bytes**:
+
+* **Sair do grupo:** jogadores e administradores saem pelo fim de **Meu grupo**. A presença nas listas abertas é cancelada antes, com a fila promovida, e a volta exige convite individual. Se a confirmação da gravação se perder na reconexão, o app confere o vínculo no servidor antes de mostrar erro.
+* **Excluir o grupo:** o proprietário exclui numa tela própria, digitando o nome do grupo (sem diferenciar maiúsculas e acentos). Os códigos são revogados, todos os vínculos desativados e o grupo apagado junto com o vínculo do proprietário. Sozinho no grupo, o proprietário sai excluindo. A exclusão da conta passa a sugerir excluir o grupo.
+* **Voltar no iPhone (web):** o app não cria entradas no histórico do navegador no iPhone, e o gesto da lateral passa a ser a transição do iOS do próprio app. No Android nada muda.
+
+As regras do Firestore mudaram e foram publicadas em `where-is-fut` antes do APK. Detalhes e limitações em [sair_excluir_grupo.md](sair_excluir_grupo.md).
+
+O APK passou na auditoria do script de publicação (assinatura RSA 4096/v2 com o mesmo certificado, alinhamento de 16 KiB, pacote `com.whereisfut.where_is_fut`, target 36, arquiteturas ARM/ARM64/x86_64, ausência de `debuggable` e de segredos). Foi instalado como atualização direta da 0.2.2+13 no AVD exclusivo `WhereIsFut_Release_API_30`. Abriu nas boas-vindas conectado ao Firebase online, recusou o login de uma conta inexistente com a mensagem de credenciais e não registrou exceções no logcat.
+
+No código integrado passaram:
+
+* a análise estática e os 191 testes Flutter;
+* 85 testes de regras e 4 testes do relatório da conferência web;
+* as integrações `firebase_emulators_test` e `live_match_test` no AVD com Firebase local;
+* a conferência em tela no Android: o jogador inscrito numa lista aberta saiu (presença cancelada e vínculo inativo), e o organizador excluiu o grupo com o jogador ainda vinculado, com fonte 1,3 e teclado aberto (grupo apagado e vínculos inativos);
+* os roteiros web em release: base, grupos, saída, exclusão, voltar no iPhone (simulado) e voltar do navegador.
+
+O gesto do Safari num iPhone real não é automatizável no Windows e não foi conferido.
+
+SHA-256 do arquivo:
+
+```text
+788459BC3317C38A46EA21AB8D6208F7CEC60F75209D8FA4797B3CD8F78F5C27
+```
+
 ## Publicar no GitHub Releases
 
 Cada nova alteração validada deve atualizar a versão em `pubspec.yaml`, recompilar o APK release assinado e publicar (ou atualizar) uma release em `https://github.com/alexbest22/WhereIsFut/releases` para download direto do aplicativo, descrevendo em português tudo o que foi adicionado naquela versão:
