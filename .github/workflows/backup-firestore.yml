@@ -1,0 +1,56 @@
+name: Backup do Firestore
+
+# Exporta o Firestore de where-is-fut uma vez por semana e guarda o arquivo
+# como artefato privado do repositório por 14 dias. O plano Spark não
+# oferece exportação gerenciada nem recuperação para um ponto no tempo.
+# Detalhes, restauração e limites em docs/backup_firestore.md.
+on:
+  schedule:
+    # 08:00 UTC (05:00 em Brasília), às segundas-feiras.
+    - cron: '0 8 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: backup-firestore
+  cancel-in-progress: false
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      # Actions fixadas por SHA, como no workflow de limpeza.
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: '24'
+          cache: npm
+
+      - name: Instalar dependências
+        run: npm ci --ignore-scripts --no-audit --no-fund
+
+      # Conta de serviço própria, somente leitura (Cloud Datastore Viewer).
+      # Não reutilize a da limpeza, que pode excluir usuários.
+      - name: Autenticar no Google Cloud
+        uses: google-github-actions/auth@c200f3691d83b41bf9bbd8638997a462592937ed # v2.1.13
+        with:
+          credentials_json: ${{ secrets.FIREBASE_BACKUP_SERVICE_ACCOUNT }}
+
+      - name: Exportar o Firestore
+        run: node scripts/backup-firestore.mjs --project where-is-fut --out backup --max-documents 20000
+
+      - name: Guardar o backup
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: firestore-where-is-fut-${{ github.run_id }}
+          path: backup/*.jsonl.gz
+          if-no-files-found: error
+          retention-days: 14
+          # O arquivo já é gzip.
+          compression-level: 0
