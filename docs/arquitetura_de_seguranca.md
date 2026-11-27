@@ -6,9 +6,11 @@
 
 Flutter é um cliente não confiável: formulários e repositórios podem ser alterados por um atacante. Authentication fornece a identidade; Firestore Security Rules valida cada leitura/escrita, inclusive transações. IDs, papéis, categoria, ordem, contadores e timestamps propostos não são aceitos sem verificação.
 
-Não há Admin SDK nem credencial privilegiada no app, e não há serviço próprio executando na nuvem. Admin SDK existe no seed local, com projeto/hosts verificados, e na limpeza de cadastros não confirmados. Credenciais da CLI não entram no Git nem no APK.
+Não há Admin SDK nem credencial privilegiada no app, e não há serviço próprio executando na nuvem. Admin SDK existe no seed local, com projeto/hosts verificados, na limpeza de cadastros não confirmados e no backup do Firestore. Credenciais da CLI não entram no Git nem no APK.
 
 A limpeza roda no GitHub Actions a cada dois dias, fora do Firebase, com uma conta de serviço dedicada cuja chave fica somente no segredo `FIREBASE_CLEANUP_SERVICE_ACCOUNT` do repositório. Os papéis concedidos são o mínimo necessário: administrar o Authentication (listar/excluir usuários) e ler o Firestore (conferir se a conta tem dados). A chave não deve ser copiada para o projeto, o APK ou máquinas de teste; revogue-a no Google Cloud se houver suspeita de exposição.
+
+O backup semanal do Firestore também roda no GitHub Actions, com outra conta de serviço, somente leitura (`roles/datastore.viewer`), no segredo `FIREBASE_BACKUP_SERVICE_ACCOUNT`. O arquivo fica como artefato privado por 14 dias e contém dados pessoais (nomes, fotos, estatísticas); as contas do Authentication não entram. A restauração usa o Admin SDK, ignora as regras e, por padrão, só cria documentos ausentes; no projeto online exige confirmação explícita e uma credencial com escrita, que não fica no repositório. Detalhes em [backup do Firestore](backup_firestore.md).
 
 ## Ambientes
 
