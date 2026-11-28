@@ -4,8 +4,6 @@ import 'package:path_provider/path_provider.dart';
 import 'package:where_is_fut/core/theme/app_theme.dart';
 import 'package:where_is_fut/features/cards/domain/player_attributes.dart';
 
-import 'dart:typed_data';
-
 import 'package:where_is_fut/features/auth/data/avatar_picker.dart';
 import 'package:where_is_fut/features/auth/domain/avatar.dart';
 import 'package:where_is_fut/features/cards/data/card_exporter.dart';
@@ -19,6 +17,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:where_is_fut/features/matches/data/firebase_match_repository.dart';
 import 'package:where_is_fut/features/matches/domain/match_repository.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
@@ -59,12 +58,22 @@ Future<void> settle(WidgetTester tester) => tester.pumpAndSettle(
 /// cada quadro enquanto o teclado fecha, e um toque calculado nesse meio
 /// tempo cai fora do botão.
 Future<void> closeKeyboard(WidgetTester tester) async {
+  Future<void> waitClosed() async {
+    final clock = Stopwatch()..start();
+    while (tester.view.viewInsets.bottom > 0 &&
+        clock.elapsed < const Duration(seconds: 3)) {
+      await tester.pump(const Duration(milliseconds: 100));
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+    }
+  }
+
   FocusManager.instance.primaryFocus?.unfocus();
-  final clock = Stopwatch()..start();
-  while (tester.view.viewInsets.bottom > 0 &&
-      clock.elapsed < const Duration(seconds: 3)) {
-    await tester.pump(const Duration(milliseconds: 100));
-    await Future<void>.delayed(const Duration(milliseconds: 100));
+  await waitClosed();
+  // Depois de uma execução interrompida, o teclado do Android pode continuar
+  // aberto sem campo com foco no Flutter; só o pedido direto o fecha.
+  if (tester.view.viewInsets.bottom > 0) {
+    await SystemChannels.textInput.invokeMethod<void>('TextInput.hide');
+    await waitClosed();
   }
   await settle(tester);
 }
@@ -72,8 +81,25 @@ Future<void> closeKeyboard(WidgetTester tester) async {
 Future<void> tap(WidgetTester tester, String key) async {
   await closeKeyboard(tester);
   final finder = find.byKey(Key(key));
+  // A troca de telas da sessão (por exemplo, ao sair) chega de forma
+  // assíncrona e pode vir depois de a animação anterior terminar.
+  await waitFor(tester, finder);
   await tester.ensureVisible(finder);
   await tester.pump();
+  // Um toque que cai em outro elemento (como o teclado) só gera aviso no
+  // log; aqui ele falha na hora, com o motivo, em vez de esperar 60 s pela
+  // tela seguinte.
+  final target = tester.renderObject(finder);
+  expect(
+    tester
+        .hitTestOnBinding(tester.getCenter(finder))
+        .path
+        .any((entry) => entry.target == target),
+    isTrue,
+    reason:
+        'Outro elemento cobre o botão $key '
+        '(teclado: ${tester.view.viewInsets.bottom}).',
+  );
   await tester.tap(finder);
   await settle(tester);
 }
