@@ -16,6 +16,9 @@ import 'package:where_is_fut/features/groups/presentation/group_providers.dart';
 import '../support/fake_repositories.dart';
 
 Future<void> tapKey(WidgetTester tester, String key) async {
+  // Conclui a rolagem pendente do campo que acabou de receber texto; sem
+  // isso, ela desfaz o ensureVisible em formulários mais altos que a tela.
+  await tester.pumpAndSettle();
   final finder = find.byKey(Key(key));
   await tester.ensureVisible(finder);
   await tester.pumpAndSettle();
