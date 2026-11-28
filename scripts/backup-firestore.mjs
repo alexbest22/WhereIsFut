@@ -15,9 +15,42 @@
 // - a restauração só cria documentos ausentes; sobrescrever exige
 //   --overwrite;
 // - no projeto online, a restauração exige --confirm-project where-is-fut;
+// - no projeto online, o backup exige --public-key e nunca grava o arquivo
+//   aberto em disco;
 // - o relatório mostra apenas contagens, sem dados pessoais.
+//
+// Criptografia (arquivo .jsonl.gz.enc): o gzip passa por AES-256-GCM com uma
+// chave aleatória por backup, e essa chave é cifrada com RSA-OAEP (SHA-256)
+// pela chave pública do projeto. Quem grava (o GitHub Actions) só tem a chave
+// pública e não consegue ler os backups; abrir exige a chave privada, que fica
+// fora do repositório. Layout: "WIFENC01" | tamanho da chave cifrada (uint16)
+// | chave cifrada | IV (12 bytes) | dados cifrados | tag GCM (16 bytes).
+import {
+  constants,
+  createCipheriv,
+  createDecipheriv,
+  createPrivateKey,
+  createPublicKey,
+  generateKeyPairSync,
+  privateDecrypt,
+  publicEncrypt,
+  randomBytes,
+} from 'node:crypto';
 import {once} from 'node:events';
-import {createReadStream, createWriteStream, mkdirSync, rmSync} from 'node:fs';
+import {
+  closeSync,
+  createReadStream,
+  createWriteStream,
+  existsSync,
+  fstatSync,
+  mkdirSync,
+  openSync,
+  readFileSync,
+  readSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
+import {homedir} from 'node:os';
 import path from 'node:path';
 import {createInterface} from 'node:readline';
 import {pipeline} from 'node:stream/promises';
@@ -32,6 +65,84 @@ export const backupFormat = 'whereisfut-firestore-backup';
 export const backupVersion = 1;
 const typeKey = '__wif';
 const readChunk = 300;
+const encryptedMagic = Buffer.from('WIFENC01', 'ascii');
+const ivLength = 12;
+const tagLength = 16;
+export const encryptedExtension = '.jsonl.gz.enc';
+export const defaultPublicKeyFile = path.join('config', 'backup-public.pem');
+export const defaultPrivateKeyFile = process.env.WHEREISFUT_BACKUP_PRIVATE_KEY
+  || path.join(homedir(), '.android', 'whereisfut', 'backup-private.pem');
+
+const loadPublicKey = key => (typeof key === 'string' && !key.includes('BEGIN') ? createPublicKey(readFileSync(key)) : createPublicKey(key));
+const loadPrivateKey = key => (typeof key === 'string' && !key.includes('BEGIN') ? createPrivateKey(readFileSync(key)) : createPrivateKey(key));
+
+// Gera o par RSA-4096. A privada nunca sobrescreve uma existente (perder a
+// antiga tornaria ilegíveis os backups feitos com ela).
+export function generateBackupKeys({privateFile = defaultPrivateKeyFile, publicFile = defaultPublicKeyFile} = {}) {
+  if (existsSync(privateFile)) throw new Error('Já existe uma chave privada em ' + privateFile + '. Não foi alterada.');
+  const {privateKey, publicKey} = generateKeyPairSync('rsa', {
+    modulusLength: 4096,
+    publicKeyEncoding: {type: 'spki', format: 'pem'},
+    privateKeyEncoding: {type: 'pkcs8', format: 'pem'},
+  });
+  mkdirSync(path.dirname(privateFile), {recursive: true});
+  writeFileSync(privateFile, privateKey, {mode: 0o600, flag: 'wx'});
+  mkdirSync(path.dirname(publicFile), {recursive: true});
+  writeFileSync(publicFile, publicKey);
+  return {privateFile, publicFile};
+}
+
+function encryptionHeader(publicKey) {
+  const key = randomBytes(32);
+  const iv = randomBytes(ivLength);
+  const wrapped = publicEncrypt({key: loadPublicKey(publicKey), padding: constants.RSA_PKCS1_OAEP_PADDING, oaepHash: 'sha256'}, key);
+  const size = Buffer.alloc(2);
+  size.writeUInt16BE(wrapped.length);
+  return {cipher: createCipheriv('aes-256-gcm', key, iv), header: Buffer.concat([encryptedMagic, size, wrapped, iv])};
+}
+
+export function isEncryptedBackup(file) {
+  const fd = openSync(file, 'r');
+  try {
+    const magic = Buffer.alloc(encryptedMagic.length);
+    return readSync(fd, magic, 0, magic.length, 0) === magic.length && magic.equals(encryptedMagic);
+  } finally {
+    closeSync(fd);
+  }
+}
+
+// Devolve os fluxos [arquivo, decifrador] que entregam o gzip aberto. A tag
+// GCM é conferida no fim da leitura: um arquivo alterado faz a leitura falhar
+// antes de readBackup devolver qualquer documento.
+function decryptStreams(file, privateKey) {
+  if (!privateKey) throw new Error('Backup criptografado: informe a chave privada (--private-key).');
+  const fd = openSync(file, 'r');
+  let decipher, start, end;
+  try {
+    const size = fstatSync(fd).size;
+    const prefix = Buffer.alloc(encryptedMagic.length + 2);
+    readSync(fd, prefix, 0, prefix.length, 0);
+    const wrappedLength = prefix.readUInt16BE(encryptedMagic.length);
+    const meta = Buffer.alloc(wrappedLength + ivLength);
+    readSync(fd, meta, 0, meta.length, prefix.length);
+    const tag = Buffer.alloc(tagLength);
+    start = prefix.length + meta.length;
+    end = size - tagLength;
+    if (end <= start) throw new Error('Backup criptografado incompleto.');
+    readSync(fd, tag, 0, tagLength, end);
+    let key;
+    try {
+      key = privateDecrypt({key: loadPrivateKey(privateKey), padding: constants.RSA_PKCS1_OAEP_PADDING, oaepHash: 'sha256'}, meta.subarray(0, wrappedLength));
+    } catch {
+      throw new Error('A chave privada não abre este backup.');
+    }
+    decipher = createDecipheriv('aes-256-gcm', key, meta.subarray(wrappedLength));
+    decipher.setAuthTag(tag);
+  } finally {
+    closeSync(fd);
+  }
+  return [createReadStream(file, {start, end: end - 1}), decipher];
+}
 
 export function encodeValue(value) {
   if (value === null || typeof value === 'string' || typeof value === 'boolean') return value;
@@ -94,11 +205,21 @@ export async function exportFirestore({firestore, onDocument, maxDocuments = 200
 }
 
 // Grava em fluxo, sem manter o banco inteiro na memória. Um backup abortado
-// não deixa arquivo parcial que pareça completo.
-export async function writeBackup({firestore, project, file, maxDocuments, collections, now = new Date()}) {
-  mkdirSync(path.dirname(file), {recursive: true});
+// não deixa arquivo parcial que pareça completo. Com publicKey, os dados são
+// cifrados no próprio fluxo: o conteúdo aberto não chega ao disco.
+export async function writeBackup({firestore, project, file, maxDocuments, collections, publicKey, now = new Date()}) {
+  const stages = [];
   const gzip = createGzip();
-  const written = pipeline(gzip, createWriteStream(file));
+  if (publicKey) {
+    const {cipher, header} = encryptionHeader(publicKey);
+    stages.push(cipher, async function* (source) {
+      yield header;
+      for await (const chunk of source) yield chunk;
+      yield cipher.getAuthTag();
+    });
+  }
+  mkdirSync(path.dirname(file), {recursive: true});
+  const written = pipeline(gzip, ...stages, createWriteStream(file));
   const write = async entry => {
     if (!gzip.write(JSON.stringify(entry) + '\n')) await once(gzip, 'drain');
   };
@@ -116,21 +237,34 @@ export async function writeBackup({firestore, project, file, maxDocuments, colle
   }
 }
 
-export async function readBackup(file) {
-  const reader = createInterface({input: createReadStream(file).pipe(createGunzip()), crlfDelay: Infinity});
+// Lê o backup aberto (.jsonl.gz) ou criptografado (.jsonl.gz.enc); o formato
+// é reconhecido pelo conteúdo, não pela extensão.
+export async function readBackup(file, {privateKey} = {}) {
+  const encrypted = isEncryptedBackup(file);
+  const sources = encrypted ? decryptStreams(file, privateKey) : [createReadStream(file)];
+  const gunzip = createGunzip();
+  const done = pipeline(...sources, gunzip);
+  done.catch(() => {});
   let header;
   const documents = [];
-  for await (const line of reader) {
-    if (!line) continue;
-    const entry = JSON.parse(line);
-    if (!header) {
-      if (entry.formato !== backupFormat || entry.versao !== backupVersion) {
-        throw new Error('Arquivo não é um backup do WhereIsFut nesta versão de formato.');
+  try {
+    for await (const line of createInterface({input: gunzip, crlfDelay: Infinity})) {
+      if (!line) continue;
+      const entry = JSON.parse(line);
+      if (!header) {
+        if (entry.formato !== backupFormat || entry.versao !== backupVersion) {
+          throw new Error('Arquivo não é um backup do WhereIsFut nesta versão de formato.');
+        }
+        header = entry;
+      } else {
+        documents.push(entry);
       }
-      header = entry;
-    } else {
-      documents.push(entry);
     }
+    await done;
+  } catch (error) {
+    sources.forEach(stream => stream.destroy());
+    if (encrypted) throw new Error('Backup criptografado alterado ou corrompido; nada foi lido.', {cause: error});
+    throw error;
   }
   if (!header) throw new Error('Backup vazio ou sem cabeçalho.');
   return {header, documents};
@@ -158,7 +292,7 @@ export async function restoreFirestore({firestore, documents, overwrite = false}
   return summary;
 }
 
-function parseArgs(argv) {
+export function parseArgs(argv) {
   const options = {maxDocuments: 20000, overwrite: false};
   for (let index = 0; index < argv.length; index++) {
     const arg = argv[index];
@@ -173,15 +307,29 @@ function parseArgs(argv) {
     else if (arg === '--max-documents') options.maxDocuments = Number(value());
     else if (arg === '--overwrite') options.overwrite = true;
     else if (arg === '--confirm-project') options.confirmProject = value();
+    else if (arg === '--public-key') options.publicKey = value();
+    else if (arg === '--private-key') options.privateKey = value();
+    else if (arg === '--generate-keys') options.generateKeys = true;
     else throw new Error('Argumento desconhecido: ' + arg);
   }
+  if (options.generateKeys) return options;
   if (!Number.isInteger(options.maxDocuments) || options.maxDocuments < 1) throw new Error('--max-documents inválido.');
   if (!options.out === !options.restore) throw new Error('Informe --out <pasta> para exportar ou --restore <arquivo> para restaurar.');
+  if (options.out && options.project === onlineProject && !options.publicKey) {
+    throw new Error(`O backup de ${onlineProject} contém dados pessoais e exige --public-key (ex.: ${defaultPublicKeyFile.replaceAll('\\', '/')}).`);
+  }
+  if (options.restore && !options.privateKey && existsSync(defaultPrivateKeyFile)) options.privateKey = defaultPrivateKeyFile;
   return options;
 }
 
 async function main() {
   const options = parseArgs(process.argv.slice(2));
+  if (options.generateKeys) {
+    const {privateFile, publicFile} = generateBackupKeys();
+    console.log('Chave privada (guarde uma cópia fora deste computador): ' + privateFile);
+    console.log('Chave pública (versionada, usada pelo workflow): ' + publicFile);
+    return;
+  }
   if (options.project === demoProject) {
     const {configureLocalAdmin} = await import('./local-firebase.mjs');
     configureLocalAdmin();
@@ -200,14 +348,21 @@ async function main() {
     const firestore = getFirestore(app);
     if (options.out) {
       const stamp = new Date().toISOString().replace(/[:.]/g, '-');
-      const file = path.join(options.out, `firestore-${options.project}-${stamp}.jsonl.gz`);
-      const summary = await writeBackup({firestore, project: options.project, file, maxDocuments: options.maxDocuments});
+      const extension = options.publicKey ? encryptedExtension : '.jsonl.gz';
+      const file = path.join(options.out, `firestore-${options.project}-${stamp}${extension}`);
+      const summary = await writeBackup({
+        firestore,
+        project: options.project,
+        file,
+        maxDocuments: options.maxDocuments,
+        publicKey: options.publicKey,
+      });
       console.log(`Projeto: ${options.project}`);
       console.log(`Documentos: ${summary.documentos} (ausentes com subcoleções: ${summary.ausentes})`);
       for (const [collection, count] of Object.entries(summary.colecoes).sort()) console.log(`  ${collection}: ${count}`);
       console.log('Arquivo: ' + file);
     } else {
-      const {header, documents} = await readBackup(options.restore);
+      const {header, documents} = await readBackup(options.restore, {privateKey: options.privateKey});
       if (header.projeto !== options.project) {
         console.log(`Atenção: backup de ${header.projeto} restaurado em ${options.project}.`);
       }
