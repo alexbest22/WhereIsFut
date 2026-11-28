@@ -1,8 +1,10 @@
 import 'group_ranking.dart';
 import 'invite_code.dart';
 import 'season.dart';
+import 'weekly_match.dart';
 
 export 'invite_code.dart' show JoinCodeKind;
+export 'weekly_match.dart';
 
 enum GroupRole { proprietario, administrador, jogador }
 
@@ -15,6 +17,7 @@ final class PeladaGroup {
     this.startTime = '19:00',
     this.timeZone = 'America/Bahia',
     this.role = GroupRole.jogador,
+    this.weeklyMatch,
   });
   final String id;
   final String name;
@@ -23,7 +26,29 @@ final class PeladaGroup {
   final String startTime;
   final String timeZone;
   final GroupRole role;
+
+  /// Ausente nos grupos que nunca configuraram a partida semanal.
+  final WeeklyMatchSettings? weeklyMatch;
   bool get canManageInvites => role != GroupRole.jogador;
+
+  /// Próxima ocorrência do horário semanal, estritamente depois de [now].
+  WeeklyOccurrence nextOccurrence(DateTime now) => WeeklyOccurrence.next(
+    now,
+    weekday: weekday,
+    startTime: startTime,
+    timeZone: timeZone,
+  );
+
+  /// Ocorrência que um responsável deve criar agora, ou `null`: a partida
+  /// semanal está desligada, ainda faltam mais de 3 dias ou a semana já foi
+  /// tratada (criada, cancelada ou com partida feita à mão no mesmo dia).
+  WeeklyOccurrence? dueWeeklyMatch(DateTime now) {
+    final settings = weeklyMatch;
+    if (!canEdit || settings == null || !settings.enabled) return null;
+    final next = nextOccurrence(now);
+    if (!next.isDue(now) || settings.lastCreated == next.key) return null;
+    return next;
+  }
 
   /// Proprietário e administradores editam nome, local, dia e horário.
   bool get canEdit => role != GroupRole.jogador;
@@ -53,12 +78,17 @@ final class GroupDraft {
     required this.weekday,
     required this.startTime,
     this.timeZone = 'America/Bahia',
+    this.weeklyMatch,
   });
   final String name;
   final String location;
   final int weekday;
   final String startTime;
   final String timeZone;
+
+  /// `null` mantém a configuração atual; o repositório preserva a última
+  /// semana criada ao gravar uma configuração nova.
+  final WeeklyMatchSettings? weeklyMatch;
 }
 
 /// Código de convite vigente (`FUT-XXXX-XXXX`). Não expira: vale até que um
