@@ -25,6 +25,14 @@ class _CreateGroupScreenState extends ConsumerState<CreateGroupScreen> {
     text: widget.group?.startTime ?? '19:00',
   );
   late int _day = widget.group?.weekday ?? 6;
+  late bool _weekly = widget.group?.weeklyMatch?.enabled ?? false;
+  late final _weeklyPlayers = TextEditingController(
+    text: '${widget.group?.weeklyMatch?.maxPlayers ?? defaultWeeklyPlayers}',
+  );
+  late final _weeklyKeepers = TextEditingController(
+    text:
+        '${widget.group?.weeklyMatch?.maxGoalkeepers ?? defaultWeeklyGoalkeepers}',
+  );
   bool get _editing => widget.group != null;
   String? _operation;
   String? _error;
@@ -34,7 +42,32 @@ class _CreateGroupScreenState extends ConsumerState<CreateGroupScreen> {
     _name.dispose();
     _location.dispose();
     _time.dispose();
+    _weeklyPlayers.dispose();
+    _weeklyKeepers.dispose();
     super.dispose();
+  }
+
+  /// Só grava a partida semanal quando ligada ou já configurada antes; ao
+  /// desligar, as vagas ficam guardadas para quando ela voltar.
+  WeeklyMatchSettings? get _weeklyDraft {
+    final current = widget.group?.weeklyMatch;
+    if (!_weekly && current == null) return null;
+    final players = int.tryParse(_weeklyPlayers.text);
+    final keepers = int.tryParse(_weeklyKeepers.text);
+    final valid =
+        players != null &&
+        keepers != null &&
+        players >= 1 &&
+        players <= 100 &&
+        keepers >= 0 &&
+        keepers <= players;
+    return WeeklyMatchSettings(
+      enabled: _weekly,
+      maxPlayers: valid ? players : current?.maxPlayers ?? defaultWeeklyPlayers,
+      maxGoalkeepers: valid
+          ? keepers
+          : current?.maxGoalkeepers ?? defaultWeeklyGoalkeepers,
+    );
   }
 
   Future<void> _create() async {
@@ -50,6 +83,7 @@ class _CreateGroupScreenState extends ConsumerState<CreateGroupScreen> {
       startTime: _time.text.trim(),
       // A tela não muda o fuso: a edição preserva o do grupo.
       timeZone: widget.group?.timeZone ?? 'America/Bahia',
+      weeklyMatch: _weeklyDraft,
     );
     final repository = ref.read(groupRepositoryProvider);
     try {
@@ -147,14 +181,73 @@ class _CreateGroupScreenState extends ConsumerState<CreateGroupScreen> {
               border: OutlineInputBorder(),
             ),
             keyboardType: TextInputType.datetime,
-            textInputAction: TextInputAction.done,
-            onFieldSubmitted: (_) => _create(),
+            textInputAction: _weekly
+                ? TextInputAction.next
+                : TextInputAction.done,
+            onFieldSubmitted: (_) => _weekly ? null : _create(),
             validator: (value) =>
                 RegExp(r'^([01][0-9]|2[0-3]):[0-5][0-9]$')
                     .hasMatch(value?.trim() ?? '')
                 ? null
                 : 'Use o formato HH:mm.',
           ),
+          const SizedBox(height: 12),
+          SwitchListTile(
+            key: const Key('group-weekly'),
+            contentPadding: EdgeInsets.zero,
+            value: _weekly,
+            onChanged: _busy
+                ? null
+                : (value) => setState(() {
+                    _weekly = value;
+                    _operation = null;
+                  }),
+            title: const Text('Criar a partida toda semana'),
+            subtitle: const Text(
+              'A lista abre 3 dias antes do horário, quando um responsável '
+              'abrir o grupo. Uma semana cancelada não volta.',
+            ),
+          ),
+          if (_weekly) ...[
+            const SizedBox(height: 12),
+            TextFormField(
+              key: const Key('group-weekly-total'),
+              controller: _weeklyPlayers,
+              enabled: !_busy,
+              keyboardType: TextInputType.number,
+              textInputAction: TextInputAction.next,
+              decoration: const InputDecoration(
+                labelText: 'Total de vagas (inclui goleiros)',
+                border: OutlineInputBorder(),
+              ),
+              validator: (value) {
+                final number = int.tryParse(value ?? '');
+                return number == null || number < 1 || number > 100
+                    ? 'Use de 1 a 100 vagas.'
+                    : null;
+              },
+            ),
+            const SizedBox(height: 20),
+            TextFormField(
+              key: const Key('group-weekly-keepers'),
+              controller: _weeklyKeepers,
+              enabled: !_busy,
+              keyboardType: TextInputType.number,
+              textInputAction: TextInputAction.done,
+              onFieldSubmitted: (_) => _create(),
+              decoration: const InputDecoration(
+                labelText: 'Vagas reservadas para goleiros',
+                border: OutlineInputBorder(),
+              ),
+              validator: (value) {
+                final number = int.tryParse(value ?? '');
+                final total = int.tryParse(_weeklyPlayers.text) ?? 0;
+                return number == null || number < 0 || number > total
+                    ? 'Use de zero até o total de vagas.'
+                    : null;
+              },
+            ),
+          ],
           if (_error != null) InlineError(_error!),
           const SizedBox(height: 24),
           FilledButton(
