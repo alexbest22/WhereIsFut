@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:where_is_fut/features/groups/domain/weekly_match.dart';
 import 'package:where_is_fut/features/matches/domain/match_repository.dart';
 
 class FakeMatches implements MatchRepository {
@@ -61,6 +62,35 @@ class FakeMatches implements MatchRepository {
       [],
     );
     return operationId;
+  }
+
+  /// Ocorrências pedidas; a partida só nasce na primeira vez, como a
+  /// transação que marca a semana no grupo.
+  final weeklyCalls = <WeeklyOccurrence>[];
+  Object? weeklyError;
+  int weeklyPlayers = 14, weeklyKeepers = 2;
+  @override
+  Future<String?> ensureWeeklyMatch(
+    String groupId,
+    WeeklyOccurrence occurrence,
+  ) async {
+    weeklyCalls.add(occurrence);
+    if (weeklyError case final error?) throw error;
+    if (weeklyCalls.where((o) => o.key == occurrence.key).length > 1) {
+      return null;
+    }
+    publish(
+      FootballMatch(
+        id: occurrence.matchId,
+        groupId: groupId,
+        startsAt: occurrence.startsAt,
+        maxPlayers: weeklyPlayers,
+        maxGoalkeepers: weeklyKeepers,
+        status: MatchStatus.aberta,
+      ),
+      [],
+    );
+    return occurrence.matchId;
   }
 
   final edits = <String, MatchDraft>{};
