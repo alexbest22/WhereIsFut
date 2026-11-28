@@ -6,6 +6,7 @@ import '../../../core/presentation/error_message.dart';
 import '../../../core/presentation/form_page.dart';
 import '../../../core/presentation/session_cache.dart';
 import '../../groups/presentation/groups_screen.dart';
+import '../../reminders/presentation/reminder_providers.dart';
 import 'auth_providers.dart';
 import 'auth_screen.dart';
 import 'profile_screen.dart';
@@ -19,6 +20,12 @@ class SessionGate extends ConsumerWidget {
       // As cópias em memória da conta anterior saem junto com a sessão.
       if (previous?.asData?.value?.uid != next.asData?.value?.uid) {
         ref.read(sessionCacheProvider).clear();
+        // Saída ou troca de conta: os lembretes da conta anterior somem. Na
+        // abertura do app (sem conta anterior) eles ficam, inclusive sem
+        // conexão para refazê-los.
+        if (previous?.asData?.value?.uid != null) {
+          ref.read(reminderServiceProvider)?.clear();
+        }
       }
       if (previous?.asData?.value?.uid != next.asData?.value?.uid ||
           previous?.asData?.value?.emailVerified !=
