@@ -63,6 +63,13 @@ app.*.map.json
 **/service-account*.json
 **/serviceAccount*.json
 
+# Backups do Firestore e chave privada que os abre (só a pública é versionada)
+*.pem
+!/config/backup-public.pem
+/backup/
+*.jsonl.gz
+*.jsonl.gz.enc
+
 # Firebase development dependencies, generated data and local caches
 node_modules/
 .firebase/
