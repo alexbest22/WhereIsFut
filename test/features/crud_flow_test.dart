@@ -223,6 +223,16 @@ void main() {
     expect(find.text('Partidas do grupo'), findsOneWidget);
   });
 
+  testWidgets('mostrar a política de privacidade no fim do perfil', (
+    tester,
+  ) async {
+    final world = _World();
+    await world.mount(tester);
+    await tapKey(tester, 'profile-open');
+    expect(find.byKey(const Key('privacy-policy-link')), findsOneWidget);
+    expect(find.text('Política de privacidade'), findsOneWidget);
+  });
+
   testWidgets('excluir a conta pedindo a senha e encerrar a sessão', (
     tester,
   ) async {
