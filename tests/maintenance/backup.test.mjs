@@ -1,13 +1,21 @@
 import {after, before, test} from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
-import {existsSync, mkdtempSync, rmSync} from 'node:fs';
+import {existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import path from 'node:path';
 import {deleteApp, initializeApp} from 'firebase-admin/app';
 import {GeoPoint, Timestamp, getFirestore} from 'firebase-admin/firestore';
 import {configureLocalAdmin, projectId} from '../../scripts/local-firebase.mjs';
-import {encodeValue, readBackup, restoreFirestore, writeBackup} from '../../scripts/backup-firestore.mjs';
+import {
+  encodeValue,
+  generateBackupKeys,
+  isEncryptedBackup,
+  parseArgs,
+  readBackup,
+  restoreFirestore,
+  writeBackup,
+} from '../../scripts/backup-firestore.mjs';
 
 let app, firestore, folder;
 
@@ -113,6 +121,66 @@ test('aborta acima do limite de documentos sem deixar arquivo parcial', async ()
   );
   assert.equal(existsSync(file), false);
   await wipe(root);
+});
+
+// Par de chaves fictício, gerado só para estes testes e apagado no after.
+function keys(name) {
+  return generateBackupKeys({
+    privateFile: path.join(folder, name, 'backup-private.pem'),
+    publicFile: path.join(folder, name, 'backup-public.pem'),
+  });
+}
+
+test('criptografado: só a chave privada abre e restaura os dados idênticos', async () => {
+  const {root, documents} = await scenario();
+  const {privateFile, publicFile} = keys('par-' + root);
+  const file = path.join(folder, root + '.jsonl.gz.enc');
+  await writeBackup({firestore, project: projectId, file, collections: [root], publicKey: publicFile});
+
+  assert.equal(isEncryptedBackup(file), true);
+  const bytes = readFileSync(file);
+  assert.equal(bytes.subarray(0, 8).toString('ascii'), 'WIFENC01');
+  await assert.rejects(readBackup(file), /informe a chave privada/);
+
+  await wipe(root);
+  const {header, documents: lines} = await readBackup(file, {privateKey: privateFile});
+  assert.equal(header.projeto, projectId);
+  const summary = await restoreFirestore({firestore, documents: lines});
+  assert.deepEqual(summary, {criados: 4, substituidos: 0, existentes: 0, ausentes: 1, falhas: 0});
+  assert.deepEqual(await current(documents), encoded(documents));
+  await wipe(root);
+});
+
+test('criptografado: recusa outra chave e arquivo adulterado', async () => {
+  const {root} = await scenario();
+  const {privateFile, publicFile} = keys('par-' + root);
+  const other = keys('outra-' + root);
+  const file = path.join(folder, root + '.jsonl.gz.enc');
+  await writeBackup({firestore, project: projectId, file, collections: [root], publicKey: publicFile});
+  await wipe(root);
+
+  await assert.rejects(readBackup(file, {privateKey: other.privateFile}), /não abre este backup/);
+
+  const tampered = readFileSync(file);
+  tampered[tampered.length - 40] ^= 0x01;
+  const tamperedFile = path.join(folder, root + '-alterado.jsonl.gz.enc');
+  writeFileSync(tamperedFile, tampered);
+  await assert.rejects(readBackup(tamperedFile, {privateKey: privateFile}), /alterado ou corrompido/);
+
+  const cut = path.join(folder, root + '-cortado.jsonl.gz.enc');
+  writeFileSync(cut, readFileSync(file).subarray(0, -1));
+  await assert.rejects(readBackup(cut, {privateKey: privateFile}), /alterado ou corrompido/);
+});
+
+test('backup online exige chave pública e chave privada nunca é sobrescrita', () => {
+  assert.throws(() => parseArgs(['--project', 'where-is-fut', '--out', 'backup']), /exige --public-key/);
+  assert.equal(parseArgs(['--project', 'where-is-fut', '--out', 'backup', '--public-key', 'p.pem']).publicKey, 'p.pem');
+  assert.equal(parseArgs(['--project', 'demo-whereisfut', '--out', 'backup']).publicKey, undefined);
+
+  const {privateFile, publicFile} = keys('unica');
+  const before = readFileSync(privateFile, 'utf8');
+  assert.throws(() => generateBackupKeys({privateFile, publicFile}), /Já existe uma chave privada/);
+  assert.equal(readFileSync(privateFile, 'utf8'), before);
 });
 
 test('recusa dados com o campo reservado e tipos desconhecidos', () => {
