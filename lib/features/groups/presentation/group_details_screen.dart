@@ -4,8 +4,11 @@ import 'package:material_ui/material_ui.dart';
 import '../../../core/presentation/error_message.dart';
 import '../../../core/presentation/form_page.dart';
 import '../../../core/presentation/session_cache.dart';
+import '../../../core/utils/group_time.dart';
 import '../../auth/presentation/profile_screen.dart';
 import '../domain/group_repository.dart';
+import '../../matches/domain/match_repository.dart';
+import '../../matches/presentation/match_providers.dart';
 import '../../matches/presentation/matches_screen.dart';
 import 'create_group_screen.dart';
 import 'group_invites_section.dart';
@@ -29,6 +32,61 @@ class GroupDetailsScreen extends ConsumerStatefulWidget {
 class _GroupDetailsScreenState extends ConsumerState<GroupDetailsScreen> {
   bool _busy = false;
   String? _error;
+
+  /// Semana já tentada nesta tela: uma falha (por exemplo, sem conexão) não
+  /// se repete a cada atualização do grupo; a próxima abertura tenta de novo.
+  String? _weeklyTried;
+
+  @override
+  void initState() {
+    super.initState();
+    ref.listenManual(groupDetailsProvider((widget.uid, widget.groupId)), (
+      _,
+      next,
+    ) {
+      if (next.asData?.value case final group?) _ensureWeekly(group);
+    }, fireImmediately: true);
+  }
+
+  /// Sem Cloud Functions, a partida semanal nasce quando um responsável
+  /// abre o grupo, a partir de 3 dias antes do horário.
+  Future<void> _ensureWeekly(PeladaGroup group) async {
+    final occurrence = group.dueWeeklyMatch(DateTime.now());
+    if (occurrence == null || _weeklyTried == occurrence.key) return;
+    _weeklyTried = occurrence.key;
+    try {
+      final created = await ref
+          .read(matchRepositoryProvider)
+          .ensureWeeklyMatch(group.id, occurrence);
+      if (!mounted) return;
+      ref.reloadGroup((widget.uid, widget.groupId));
+      if (created == null) return;
+      // Substitui o "Grupo atualizado." quando a criação vem logo depois de
+      // ligar a partida semanal: o aviso da partida é o que importa.
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(
+            content: Text(
+              'Partida de '
+              '${groupDateTime(occurrence.startsAt, group.timeZone)} criada. '
+              'A lista de presença já está aberta.',
+            ),
+          ),
+        );
+    } catch (_) {
+      // Sem conexão ou recusa das regras: a próxima abertura tenta de novo.
+    }
+  }
+
+  /// "Criar partida" já vem com a próxima data do horário semanal e as vagas
+  /// da partida semanal (ou as sugeridas).
+  MatchDraft _suggestion(PeladaGroup group) => MatchDraft(
+    startsAt: group.nextOccurrence(DateTime.now()).startsAt,
+    maxPlayers: group.weeklyMatch?.maxPlayers ?? defaultWeeklyPlayers,
+    maxGoalkeepers:
+        group.weeklyMatch?.maxGoalkeepers ?? defaultWeeklyGoalkeepers,
+  );
 
   Future<void> _changeRole(GroupMember member, GroupRole newRole) async {
     if (_busy) return;
@@ -261,6 +319,12 @@ class _GroupDetailsScreenState extends ConsumerState<GroupDetailsScreen> {
             GroupLocationTile(location: group.location),
             const SizedBox(height: 4),
             Text('${weekdays[group.weekday]} • ${group.startTime}'),
+            if (group.weeklyMatch?.enabled ?? false)
+              Text(
+                'Partida toda semana, com a lista aberta 3 dias antes.',
+                key: const Key('group-weekly-info'),
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
             const SizedBox(height: 12),
             Text('Seu papel: ${roleLabel(group.role)}'),
             const SizedBox(height: 16),
@@ -275,6 +339,7 @@ class _GroupDetailsScreenState extends ConsumerState<GroupDetailsScreen> {
                     groupId: widget.groupId,
                     timeZone: group.timeZone,
                     canManage: group.role != GroupRole.jogador,
+                    suggestion: _suggestion(group),
                   ),
                 ),
               ),
