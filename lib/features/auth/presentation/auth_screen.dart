@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../core/presentation/error_message.dart';
 import '../../../core/presentation/form_page.dart';
+import '../../../core/presentation/privacy_policy_link.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/widgets/player_card_widget.dart';
 import '../../cards/domain/player_attributes.dart';
@@ -292,6 +293,21 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                     : 'Entrar',
               ),
             ),
+            if (_register) ...[
+              const SizedBox(height: 12),
+              Text(
+                'Ao criar a conta, seus dados são tratados como descrito na '
+                'política de privacidade.',
+                key: const Key('auth-privacy-notice'),
+                textAlign: TextAlign.center,
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+              const Center(
+                child: PrivacyPolicyLink(
+                  label: 'Ler a política de privacidade',
+                ),
+              ),
+            ],
             if (!_register)
               Wrap(
                 alignment: WrapAlignment.spaceBetween,
