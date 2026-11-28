@@ -36,5 +36,16 @@
   {"tap": "Abrir no mapa", "after": 600},
   {"waitText": "Copiar endereço"},
   {"shot": "06-opcoes-fonte-1.3"},
-  {"textScale": 1}
+  {"tap": "Dispensar", "after": 600},
+
+  {"note": "O campo do local orienta a incluir rua, bairro e cidade, para a busca no mapa achar o lugar. O roteiro só abre o formulário, sem criar grupo."},
+  {"tap": "Voltar", "after": 600},
+  {"waitText": "Criar grupo"},
+  {"tap": "Criar grupo", "after": 800},
+  {"waitText": "Inclua rua, bairro e cidade para abrir certo no mapa."},
+  {"shot": "07-formulario-fonte-1.3"},
+  {"textScale": 1},
+  {"shot": "08-formulario"},
+  {"tap": "Voltar", "after": 600},
+  {"waitText": "Meus grupos"}
 ]
