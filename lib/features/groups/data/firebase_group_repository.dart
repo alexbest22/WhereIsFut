@@ -37,7 +37,28 @@ final class FirebaseGroupRepository implements GroupRepository {
     startTime: d['horarioPadrao'] as String,
     timeZone: d['fusoHorario'] as String,
     role: GroupRole.values.byName(member['papel'] as String),
+    weeklyMatch: switch (d['recorrencia']) {
+      final Map r => WeeklyMatchSettings(
+        enabled: r['ativa'] == true,
+        maxPlayers: r['limiteJogadores'] as int,
+        maxGoalkeepers: r['limiteGoleiros'] as int,
+        lastCreated: r['ultimaCriada'] as String?,
+      ),
+      _ => null,
+    },
   );
+
+  /// Campo `recorrencia` do grupo. A última semana tratada só avança junto
+  /// com a criação da partida semanal, no repositório de partidas.
+  static Map<String, dynamic> _weekly(
+    WeeklyMatchSettings settings, {
+    String? lastCreated,
+  }) => {
+    'ativa': settings.enabled,
+    'limiteJogadores': settings.maxPlayers,
+    'limiteGoleiros': settings.maxGoalkeepers,
+    'ultimaCriada': lastCreated,
+  };
   @override
   Future<PeladaGroup> getGroup(String groupId) async {
     final uid = requireUid(_auth);
@@ -134,6 +155,8 @@ final class FirebaseGroupRepository implements GroupRepository {
         'ownerUid': uid,
         'creationOperationId': operationId,
         'criadoEm': FieldValue.serverTimestamp(),
+        if (draft.weeklyMatch case final weekly?)
+          'recorrencia': _weekly(weekly),
       });
       tx.set(
         group.collection('members').doc(uid),
@@ -179,6 +202,12 @@ final class FirebaseGroupRepository implements GroupRepository {
         'diaSemana': draft.weekday,
         'horarioPadrao': draft.startTime,
         'fusoHorario': draft.timeZone,
+        if (draft.weeklyMatch case final weekly?)
+          'recorrencia': _weekly(
+            weekly,
+            lastCreated:
+                (group['recorrencia'] as Map?)?['ultimaCriada'] as String?,
+          ),
         'atualizadoEm': FieldValue.serverTimestamp(),
       });
       return null;
