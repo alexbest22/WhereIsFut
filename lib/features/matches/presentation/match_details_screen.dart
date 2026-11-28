@@ -11,6 +11,7 @@ import '../../../core/utils/operation_id.dart';
 import '../../../core/utils/plural.dart';
 import '../../groups/domain/group_repository.dart';
 import '../../groups/presentation/group_providers.dart';
+import '../../reminders/presentation/reminder_providers.dart';
 import '../domain/match_repository.dart';
 import 'create_match_screen.dart';
 import 'match_providers.dart';
@@ -84,6 +85,9 @@ class _MatchDetailsScreenState extends ConsumerState<MatchDetailsScreen> {
         message = 'Próximo integrante elegível promovido.';
       }
       _operation = null;
+      // Confirmar tira o lembrete de presença desta partida; cancelar o traz
+      // de volta.
+      ref.resyncReminders();
       if (mounted) {
         ScaffoldMessenger.of(context)
             .showSnackBar(SnackBar(content: Text(message)));
