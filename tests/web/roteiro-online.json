@@ -9,5 +9,13 @@
   {"waitText": "Confira seu e-mail e sua senha", "timeout": 30000, "note": "Se aparecer 'Não foi possível conectar', o site não alcançou o Firebase online."},
   {"shot": "02-login-recusado"},
   {"viewport": {"width": 1280, "height": 800, "deviceScaleFactor": 1, "mobile": false}},
-  {"shot": "03-login-tela-larga"}
+  {"shot": "03-login-tela-larga"},
+  {"viewport": {"width": 360, "height": 640, "deviceScaleFactor": 1.5, "mobile": true}},
+  {"note": "Política de privacidade pública e cabeçalhos de segurança, que só o Hosting publicado aplica."},
+  {"goto": "/privacidade.html", "semantics": false},
+  {"wait": 1000},
+  {"eval": "document.querySelector('h1').textContent", "expect": "Política de privacidade do WhereIsFut"},
+  {"shot": "04-politica-privacidade"},
+  {"eval": "Promise.all(['/privacidade.html', '/', '/index.html'].map((p) => fetch(p, {cache: 'no-store'}).then((r) => [p, r.headers.get('x-frame-options'), r.headers.get('content-security-policy'), r.headers.get('x-content-type-options'), r.headers.get('referrer-policy')])))", "expect": [["/privacidade.html", "DENY", "frame-ancestors 'none'", "nosniff", "strict-origin-when-cross-origin"], ["/", "DENY", "frame-ancestors 'none'", "nosniff", "strict-origin-when-cross-origin"], ["/index.html", "DENY", "frame-ancestors 'none'", "nosniff", "strict-origin-when-cross-origin"]]},
+  {"eval": "fetch('/main.dart.js', {cache: 'no-store'}).then((r) => [r.status, r.headers.get('x-frame-options'), r.headers.get('x-content-type-options')])", "expect": [200, null, "nosniff"], "note": "Arquivos do app recebem só os cabeçalhos gerais; a proteção contra enquadramento fica nas páginas."}
 ]
