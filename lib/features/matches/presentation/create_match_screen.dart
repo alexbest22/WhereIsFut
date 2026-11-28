@@ -14,34 +14,40 @@ class CreateMatchScreen extends ConsumerStatefulWidget {
     required this.groupId,
     required this.timeZone,
     this.match,
+    this.suggestion,
   });
   final String groupId;
   final String timeZone;
 
   /// Partida aberta a editar; sem ela, a tela cria uma partida nova.
   final FootballMatch? match;
+
+  /// Valores iniciais da partida nova: a próxima data do horário semanal do
+  /// grupo e as vagas da partida semanal.
+  final MatchDraft? suggestion;
   @override
   ConsumerState<CreateMatchScreen> createState() => _CreateMatchScreenState();
 }
 
 class _CreateMatchScreenState extends ConsumerState<CreateMatchScreen> {
   final _form = GlobalKey<FormState>();
+  late final DateTime? _start =
+      widget.match?.startsAt ?? widget.suggestion?.startsAt;
   late final _date = TextEditingController(
     text: groupDate(
-      widget.match?.startsAt ?? DateTime.now().add(const Duration(days: 1)),
+      _start ?? DateTime.now().add(const Duration(days: 1)),
       widget.timeZone,
     ),
   );
   late final _time = TextEditingController(
-    text: widget.match == null
-        ? '19:00'
-        : groupTime(widget.match!.startsAt, widget.timeZone),
+    text: _start == null ? '19:00' : groupTime(_start, widget.timeZone),
   );
   late final _total = TextEditingController(
-    text: '${widget.match?.maxPlayers ?? 14}',
+    text: '${widget.match?.maxPlayers ?? widget.suggestion?.maxPlayers ?? 14}',
   );
   late final _keepers = TextEditingController(
-    text: '${widget.match?.maxGoalkeepers ?? 2}',
+    text:
+        '${widget.match?.maxGoalkeepers ?? widget.suggestion?.maxGoalkeepers ?? 2}',
   );
   bool get _editing => widget.match != null;
   String? _operation;
