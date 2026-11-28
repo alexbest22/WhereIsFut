@@ -1,8 +1,11 @@
 name: Backup do Firestore
 
 # Exporta o Firestore de where-is-fut uma vez por semana e guarda o arquivo
-# como artefato privado do repositório por 14 dias. O plano Spark não
-# oferece exportação gerenciada nem recuperação para um ponto no tempo.
+# como artefato do repositório por 14 dias. O plano Spark não oferece
+# exportação gerenciada nem recuperação para um ponto no tempo.
+# O arquivo sai criptografado com a chave pública config/backup-public.pem:
+# o artefato pode ser baixado por quem vê o repositório (qualquer pessoa, se
+# ele for público), mas só abre com a chave privada, que não está no GitHub.
 # Detalhes, restauração e limites em docs/backup_firestore.md.
 on:
   schedule:
@@ -43,14 +46,26 @@ jobs:
           credentials_json: ${{ secrets.FIREBASE_BACKUP_SERVICE_ACCOUNT }}
 
       - name: Exportar o Firestore
-        run: node scripts/backup-firestore.mjs --project where-is-fut --out backup --max-documents 20000
+        run: node scripts/backup-firestore.mjs --project where-is-fut --out backup --max-documents 20000 --public-key config/backup-public.pem
+
+      # Trava extra: não envia nada se houver um arquivo sem criptografia.
+      - name: Conferir a criptografia
+        run: |
+          set -euo pipefail
+          if find backup -type f ! -name '*.jsonl.gz.enc' | grep -q .; then
+            echo "Arquivo sem criptografia encontrado; nada foi enviado."
+            exit 1
+          fi
+          for file in backup/*.jsonl.gz.enc; do
+            [ "$(head -c 8 "$file")" = "WIFENC01" ] || { echo "Cabeçalho de criptografia ausente."; exit 1; }
+          done
 
       - name: Guardar o backup
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: firestore-where-is-fut-${{ github.run_id }}
-          path: backup/*.jsonl.gz
+          path: backup/*.jsonl.gz.enc
           if-no-files-found: error
           retention-days: 14
-          # O arquivo já é gzip.
+          # O arquivo já é gzip criptografado.
           compression-level: 0
