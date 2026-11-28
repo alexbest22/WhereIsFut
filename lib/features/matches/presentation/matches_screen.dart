@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../core/presentation/error_message.dart';
 import '../../../core/presentation/form_page.dart';
 import '../../../core/utils/group_time.dart';
+import '../domain/match_repository.dart';
 import 'create_match_screen.dart';
 import 'match_details_screen.dart';
 import 'match_providers.dart';
@@ -17,15 +18,23 @@ class MatchesScreen extends ConsumerWidget {
     required this.groupId,
     required this.timeZone,
     required this.canManage,
+    this.suggestion,
   });
   final String uid;
   final String groupId;
   final String timeZone;
   final bool canManage;
+
+  /// Valores iniciais de "Criar partida" (próxima data do horário semanal).
+  final MatchDraft? suggestion;
   Future<void> _create(BuildContext context) async {
     final matchId = await Navigator.of(context).push<String>(
       MaterialPageRoute(
-        builder: (_) => CreateMatchScreen(groupId: groupId, timeZone: timeZone),
+        builder: (_) => CreateMatchScreen(
+          groupId: groupId,
+          timeZone: timeZone,
+          suggestion: suggestion,
+        ),
       ),
     );
     if (matchId != null && context.mounted) {
