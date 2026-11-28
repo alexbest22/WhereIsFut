@@ -11,6 +11,7 @@ import 'create_group_screen.dart';
 import 'group_invites_section.dart';
 import 'group_providers.dart';
 import 'group_labels.dart';
+import 'group_location.dart';
 import 'group_ranking_screen.dart';
 
 class GroupDetailsScreen extends ConsumerStatefulWidget {
@@ -256,8 +257,9 @@ class _GroupDetailsScreenState extends ConsumerState<GroupDetailsScreen> {
               key: const Key('group-details-name'),
               style: Theme.of(context).textTheme.headlineMedium,
             ),
-            const SizedBox(height: 12),
-            Text(group.location),
+            const SizedBox(height: 4),
+            GroupLocationTile(location: group.location),
+            const SizedBox(height: 4),
             Text('${weekdays[group.weekday]} • ${group.startTime}'),
             const SizedBox(height: 12),
             Text('Seu papel: ${roleLabel(group.role)}'),
