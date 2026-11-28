@@ -13,6 +13,7 @@ import '../../../core/presentation/form_page.dart';
 import '../../../core/presentation/privacy_policy_link.dart';
 import '../domain/profile_repository.dart';
 import 'auth_providers.dart';
+import '../../reminders/presentation/reminder_settings_section.dart';
 import 'card_photo_preview_sheet.dart';
 import 'delete_account_section.dart';
 
@@ -337,6 +338,10 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                 photo: image,
               ),
             ),
+            if (!widget.requiredProfile) ...[
+              const SizedBox(height: 32),
+              const ReminderSettingsSection(),
+            ],
             // Também no perfil obrigatório: se a exclusão parar depois de
             // apagar o perfil, a pessoa volta aqui e conclui.
             DeleteAccountSection(uid: widget.uid, enabled: !_busy),
