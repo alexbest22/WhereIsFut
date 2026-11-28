@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- O plugin de lembretes procura o ícone pelo nome; sem esta regra, a
+     redução de recursos do build release o removeria. -->
+<resources xmlns:tools="http://schemas.android.com/tools"
+    tools:keep="@drawable/ic_notificacao" />
