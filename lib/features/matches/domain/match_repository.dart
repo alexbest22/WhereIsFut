@@ -1,3 +1,5 @@
+import '../../groups/domain/weekly_match.dart';
+
 enum MatchStatus { aberta, emAndamento, finalizada }
 
 enum AttendanceStatus { confirmado, espera, cancelado }
@@ -68,6 +70,16 @@ abstract interface class MatchRepository {
     MatchDraft draft, {
     required String operationId,
   });
+
+  /// Cria a partida semanal de [occurrence] (ID `semanal_AAAAMMDD`) e marca
+  /// a semana como tratada no grupo, numa única transação: dois responsáveis
+  /// abrindo o grupo juntos não duplicam a partida, e a partida cancelada não
+  /// volta. Se já houver partida no mesmo dia, só marca a semana. Devolve o
+  /// ID criado ou `null`.
+  Future<String?> ensureWeeklyMatch(
+    String groupId,
+    WeeklyOccurrence occurrence,
+  );
 
   /// Altera data e vagas da partida aberta. As vagas não podem ficar abaixo
   /// dos confirmados; a fila de espera ocupa as vagas novas, na ordem.
