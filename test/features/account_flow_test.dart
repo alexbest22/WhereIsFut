@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:where_is_fut/app.dart';
+import 'package:where_is_fut/core/presentation/privacy_policy_link.dart';
 import 'package:where_is_fut/core/widgets/player_card_widget.dart';
 import 'package:where_is_fut/features/cards/domain/player_attributes.dart';
 import 'package:where_is_fut/features/auth/domain/profile_repository.dart';
@@ -104,6 +105,48 @@ void main() {
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('auth-start-register')), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+  testWidgets('mostrar a política de privacidade só no cadastro', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(540, 960);
+    tester.view.devicePixelRatio = 1.5;
+    tester.platformDispatcher.textScaleFactorTestValue = 1.3;
+    addTearDown(tester.view.reset);
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    final auth = FakeAuth();
+    addTearDown(auth.close);
+    await mount(tester, auth, FakeProfiles(), FakeGroups(auth));
+
+    await tapKey(tester, 'auth-start-login');
+    expect(find.byKey(const Key('privacy-policy-link')), findsNothing);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+
+    await tapKey(tester, 'auth-start-register');
+    expect(find.byKey(const Key('auth-privacy-notice')), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    final opened = <Uri>[];
+    final original = PrivacyPolicyLink.launcher;
+    addTearDown(() => PrivacyPolicyLink.launcher = original);
+    PrivacyPolicyLink.launcher = (url) async {
+      opened.add(url);
+      return true;
+    };
+    await tapKey(tester, 'privacy-policy-link');
+    expect(opened, [Uri.parse(privacyPolicyUrl)]);
+    expect(find.text('Copiar'), findsNothing);
+
+    // Sem navegador, mostra o endereço para copiar.
+    PrivacyPolicyLink.launcher = (_) async => false;
+    await tapKey(tester, 'privacy-policy-link');
+    expect(
+      find.textContaining('where-is-fut.web.app/privacidade.html'),
+      findsOneWidget,
+    );
+    expect(find.text('Copiar'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
   testWidgets('validar formulário e exibir falha de login sem deixar a tela', (
