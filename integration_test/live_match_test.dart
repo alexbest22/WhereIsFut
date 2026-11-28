@@ -41,8 +41,19 @@ Future<void> waitUntil(WidgetTester t, bool Function() predicate) async {
 }
 
 Future<void> tap(WidgetTester t, String key) async {
+  // Conclui animações pendentes (como o fechamento de uma caixa de
+  // confirmação) antes de procurar o botão.
+  await settle(t);
+  // O aviso do lance registrado fica 3 s na parte de baixo da súmula; um
+  // toque ali cairia no aviso, e não no botão por baixo dele.
+  await waitUntil(t, () => find.byType(SnackBar).evaluate().isEmpty);
   final f = find.byKey(Key(key));
   if (f.evaluate().isEmpty && find.byType(Scrollable).evaluate().isNotEmpty) {
+    // A lista só constrói as linhas próximas da tela, e scrollUntilVisible só
+    // desce. Depois de um lance, a linha procurada pode estar acima (depende
+    // do sorteio dos times): a busca recomeça do topo.
+    t.state<ScrollableState>(find.byType(Scrollable).last).position.jumpTo(0);
+    await t.pump();
     await t.scrollUntilVisible(
       f,
       250,
@@ -61,6 +72,17 @@ Future<void> tap(WidgetTester t, String key) async {
   });
   await Scrollable.ensureVisible(t.element(f), alignment: 0.4);
   await settle(t);
+  // Um toque que cai em outro elemento só gera aviso no log; aqui ele falha,
+  // para o passo seguinte não seguir como se o botão tivesse sido tocado.
+  final target = t.renderObject(f);
+  expect(
+    t
+        .hitTestOnBinding(t.getCenter(f))
+        .path
+        .any((entry) => entry.target == target),
+    isTrue,
+    reason: 'Outro elemento cobre o botão $key.',
+  );
   await t.tap(f);
   await settle(t);
 }
@@ -254,16 +276,24 @@ void main() {
               !controller.syncing,
         );
         await tap(t, 'live-save-${me.uid}');
+        // A defesa precisa estar registrada: sem ela, "Desfazer" anularia a
+        // assistência, e o teste só perceberia no encerramento.
         await waitUntil(
           t,
-          () => controller.pendingCount == 0 && !controller.syncing,
+          () =>
+              controller.players.singleWhere((p) => p.uid == owner).saves ==
+                  1 &&
+              controller.pendingCount == 0 &&
+              !controller.syncing,
         );
         await tap(t, 'live-undo');
         await waitUntil(
           t,
           () => controller.pendingCount == 0 && !controller.syncing,
         );
-        expect(controller.players.singleWhere((p) => p.uid == owner).saves, 0);
+        final afterUndo = controller.players.singleWhere((p) => p.uid == owner);
+        expect(afterUndo.saves, 0);
+        expect(afterUndo.assists, 1);
         await tap(t, 'live-pause');
         await waitUntil(
           t,
