@@ -288,6 +288,31 @@ SHA-256 do arquivo:
 788459BC3317C38A46EA21AB8D6208F7CEC60F75209D8FA4797B3CD8F78F5C27
 ```
 
+O APK **0.2.4+15**, gerado em **28/11/2026**, integra a branch `feat/privacidade-publica` (commit da versão `264d63a`), com **61.563.221 bytes**. Antes dela, a `main` já tinha recebido sem versão nova o backup semanal do Firestore, as actions fixadas por SHA com Dependabot e o texto da política, que entram nas notas desta Release:
+
+* **Política de privacidade pública:** `web/privacidade.html`, servida em <https://where-is-fut.web.app/privacidade.html>, passa a ser a versão oficial do texto. O app abre a página pelo link no cadastro e no fim de **Meu perfil** (`url_launcher`); sem navegador, mostra o endereço com a opção de copiar.
+* **Cabeçalhos de segurança do site:** `X-Frame-Options: DENY` e `frame-ancestors 'none'` nas páginas, `nosniff` e `Referrer-Policy` em todos os arquivos. Os caminhos reservados do Firebase em `/__/` não recebem a proteção contra enquadramento.
+
+As regras do Firestore não mudaram.
+
+O APK passou na auditoria do script de publicação (assinatura RSA 4096/v2 com o mesmo certificado, alinhamento de 16 KiB, pacote `com.whereisfut.where_is_fut`, target 36, arquiteturas ARM/ARM64/x86_64, ausência de `debuggable` e de segredos). Foi instalado como atualização direta da 0.2.3+14 no AVD exclusivo `WhereIsFut_Release_API_30`. Recusou o login de uma conta inexistente com a mensagem de credenciais, o que confirma o Firebase online; o link do cadastro abriu a política publicada no Chrome, e o voltar retornou ao app. O logcat não registrou exceções.
+
+No código integrado passaram:
+
+* a análise estática e os 193 testes Flutter;
+* os 90 testes de backend (regras, limpeza e backup);
+* a integração `firebase_emulators_test` no AVD com Firebase local. A primeira execução falhou ao procurar a prévia da foto logo depois da compilação; a segunda passou, e a mesma suíte passou na `main` anterior, sem a branch;
+* a conferência em tela no Android com Firebase local: os links do cadastro e de **Meu perfil**, com fonte 1,0 e 1,3, abriram `where-is-fut.web.app/privacidade.html` no Chrome;
+* os roteiros web da privacidade (46/46) e base (45/45) em release, servidos pelo emulador de Hosting.
+
+O link de **Meu perfil** não foi conferido no APK release, porque exige uma conta online confirmada. O iPhone real não foi conferido.
+
+SHA-256 do arquivo:
+
+```text
+E8420DAF41B333119F3F6043EC7F50EF759FCD755B9C49DB78D27A8383B352A6
+```
+
 ## Publicar no GitHub Releases
 
 Cada nova alteração validada deve atualizar a versão em `pubspec.yaml`, recompilar o APK release assinado e publicar (ou atualizar) uma release em `https://github.com/alexbest22/WhereIsFut/releases` para download direto do aplicativo, descrevendo em português tudo o que foi adicionado naquela versão:
