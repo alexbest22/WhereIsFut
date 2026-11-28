@@ -34,6 +34,9 @@ class FakeAccount implements AccountRepository {
 }
 
 Future<void> tapKey(WidgetTester tester, String key) async {
+  // Conclui a rolagem pendente do campo que acabou de receber texto; sem
+  // isso, ela desfaz o ensureVisible em formulários mais altos que a tela.
+  await tester.pumpAndSettle();
   final finder = find.byKey(Key(key));
   if (finder.evaluate().isEmpty) {
     await tester.scrollUntilVisible(
