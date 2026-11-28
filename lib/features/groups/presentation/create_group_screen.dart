@@ -107,6 +107,11 @@ class _CreateGroupScreenState extends ConsumerState<CreateGroupScreen> {
             maxLength: 160,
             decoration: const InputDecoration(
               labelText: 'Local da pelada',
+              // O botão "Abrir no mapa" busca este texto no Google Maps e no
+              // Waze; rua, bairro e cidade levam direto ao lugar.
+              helperText:
+                  'Inclua rua, bairro e cidade para abrir certo no mapa.',
+              helperMaxLines: 3,
               border: OutlineInputBorder(),
             ),
             textInputAction: TextInputAction.next,
