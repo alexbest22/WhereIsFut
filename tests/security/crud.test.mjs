@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {initializeTestEnvironment,assertSucceeds,assertFails} from '@firebase/rules-unit-testing';
 import {doc,getDoc,setDoc,updateDoc,deleteDoc,writeBatch,runTransaction,serverTimestamp,Timestamp,Bytes} from 'firebase/firestore';
-import {profile,group,invite,join,match,change,op,joinCode,joinWithCode} from '../support/spark-client.mjs';
+import {profile,group,invite,join,match,matchData,member,hash,change,op,joinCode,joinWithCode} from '../support/spark-client.mjs';
 // Edição do grupo e da partida, transferência de propriedade, volta ao grupo e exclusão da conta.
 let env;
 const db=uid=>uid?env.authenticatedContext(uid,{email_verified:true}).firestore():env.unauthenticatedContext().firestore();
@@ -286,4 +286,66 @@ test('negar ao proprietário apagar o grupo sem se desvincular no mesmo lote mes
  // Exclusão concluída por quem ainda é proprietário: nenhuma outra escrita no grupo.
  await assertSucceeds(finish(o,s.g,s.owner));
  await assertFails(updateDoc(doc(o,'groups/'+s.g),groupInfo()));
+});
+
+// Partida semanal: configuração em `recorrencia` no grupo e partida `semanal_AAAAMMDD` criada
+// na mesma escrita que marca a semana, para não duplicar nem recriar a semana cancelada.
+const weekly=(extra={})=>({ativa:true,limiteJogadores:14,limiteGoleiros:2,ultimaCriada:null,...extra});
+function weeklyMatch(d,uid,g,key,{group=true,match=true}={}) {
+ const id=op(),m='semanal_'+key,b=writeBatch(d);
+ if(match){b.set(ref(d,g,m),matchData(uid,id,14,2));b.set(doc(d,'users/'+uid+'/operations/criarPartida_'+id),{tipo:'criarPartida',groupId:g,matchId:m,criadoEm:serverTimestamp()});}
+ if(group)b.update(doc(d,'groups/'+g),{'recorrencia.ultimaCriada':key,atualizadoEm:serverTimestamp()});
+ return b.commit();
+}
+test('configurar a partida semanal como responsável e negar jogador, inativo ou formato inválido',async()=>{
+ const s=await scenario(),g=doc(db(s.owner),'groups/'+s.g);
+ await assertSucceeds(updateDoc(g,groupInfo({recorrencia:weekly()})));
+ assert.deepEqual((await getDoc(g)).data().recorrencia,weekly());
+ for(const bad of [{ativa:'sim'},{limiteJogadores:0},{limiteJogadores:101},{limiteJogadores:1.5},{limiteGoleiros:-1},{limiteGoleiros:15},
+  {ultimaCriada:'2026-12-05'},{ultimaCriada:'2026120'},{ultimaCriada:20261205},{extra:true}])
+  await assertFails(updateDoc(g,groupInfo({recorrencia:weekly(bad)})));
+ const {ultimaCriada,...missing}=weekly();
+ await assertFails(updateDoc(g,groupInfo({recorrencia:missing})));
+ await assertFails(updateDoc(g,groupInfo({recorrencia:'ligada'})));
+ // Desligar preserva vagas e semana; o jogador não muda nada.
+ await assertSucceeds(updateDoc(g,groupInfo({recorrencia:weekly({ativa:false,ultimaCriada:'20261205'})})));
+ await assertFails(updateDoc(doc(db(s.a),'groups/'+s.g),groupInfo({recorrencia:weekly()})));
+ await assertFails(updateDoc(doc(db(s.a),'groups/'+s.g),{'recorrencia.ultimaCriada':'20261212',atualizadoEm:serverTimestamp()}));
+ await assertSucceeds(updateDoc(mem(db(s.owner),s.g,s.b),{papel:'administrador'}));
+ await assertSucceeds(updateDoc(doc(db(s.b),'groups/'+s.g),groupInfo({recorrencia:weekly({ultimaCriada:'20261205'})})));
+ await assertSucceeds(updateDoc(mem(db(s.owner),s.g,s.b),{ativo:false}));
+ await assertFails(updateDoc(doc(db(s.b),'groups/'+s.g),groupInfo({recorrencia:weekly({ativa:false})})));
+ for(const claims of [{},{email_verified:false}])
+  await assertFails(updateDoc(doc(env.authenticatedContext(s.owner,claims).firestore(),'groups/'+s.g),groupInfo({recorrencia:weekly({ativa:false})})));
+ assert.equal((await getDoc(g)).data().recorrencia.ativa,true);
+});
+test('criar o grupo já com a partida semanal, sem semana marcada',async()=>{
+ const owner='dono-'+op();await profile(db(owner),owner);
+ const create=(extra)=>{
+  const d=db(owner),id=hash(owner+op()).slice(0,32),operationId=op();
+  return getDoc(doc(d,'users/'+owner)).then(p=>{const b=writeBatch(d),data=p.data();
+   b.set(doc(d,'groups/'+id),{schemaVersion:2,ownerUid:owner,creationOperationId:operationId,nomeGrupo:'Pelada semanal',local:'Quadra fictícia',diaSemana:6,horarioPadrao:'19:00',fusoHorario:'America/Bahia',criadoEm:serverTimestamp(),...extra});
+   b.set(doc(d,'groups/'+id+'/members/'+owner),member(data,'proprietario'));
+   b.update(doc(d,'users/'+owner),{groupIds:[...data.groupIds,id],ultimoGrupo:id,atualizadoEm:serverTimestamp()});
+   b.set(doc(d,'users/'+owner+'/operations/criarGrupo_'+operationId),{tipo:'criarGrupo',groupId:id,criadoEm:serverTimestamp()});return b.commit();});
+ };
+ await assertFails(create({recorrencia:weekly({ultimaCriada:'20261205'})}));
+ await assertFails(create({recorrencia:weekly({limiteGoleiros:20})}));
+ await assertSucceeds(create({recorrencia:weekly()}));
+});
+test('criar a partida semanal marcando a semana na mesma escrita e só como responsável',async()=>{
+ const s=await scenario(),o=db(s.owner);
+ await assertSucceeds(updateDoc(doc(o,'groups/'+s.g),groupInfo({recorrencia:weekly()})));
+ await assertFails(weeklyMatch(db(s.a),s.a,s.g,'20261205'));
+ await assertFails(weeklyMatch(db(s.a),s.a,s.g,'20261205',{match:false}));
+ await assertSucceeds(weeklyMatch(o,s.owner,s.g,'20261205'));
+ assert.equal((await getDoc(doc(o,'groups/'+s.g))).data().recorrencia.ultimaCriada,'20261205');
+ assert.equal((await getDoc(ref(o,s.g,'semanal_20261205'))).data().limiteJogadores,14);
+ // O mesmo ID não é criado duas vezes (a segunda escrita seria atualização).
+ await assertFails(weeklyMatch(o,s.owner,s.g,'20261205'));
+ // Partida feita à mão no mesmo dia: só a semana é marcada.
+ await assertSucceeds(weeklyMatch(o,s.owner,s.g,'20261212',{match:false}));
+ await assertFails(weeklyMatch(o,s.owner,s.g,'2026-12-19',{match:false}));
+ // Jogador continua sem criar partidas pelo caminho comum.
+ await assertFails(weeklyMatch(db(s.a),s.a,s.g,'20261219',{group:false}));
 });
