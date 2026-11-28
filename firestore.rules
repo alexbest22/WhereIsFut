@@ -66,20 +66,32 @@ service cloud.firestore {
       && !exists(/databases/$(database)/documents/groups/$(request.resource.data.groupId)/matches/$(request.resource.data.matchId))));
    }
   }
+  // Partida semanal (opcional): ligada ou não, vagas da partida e a última semana tratada
+  // (AAAAMMDD), que impede recriar a partida cancelada. A partida em si segue a regra de
+  // criação comum, com ID semanal_AAAAMMDD gravado na mesma transação que marca a semana.
+  function weekly(r) {
+   return r is map && r.keys().hasOnly(['ativa','limiteJogadores','limiteGoleiros','ultimaCriada'])
+    && r.keys().hasAll(['ativa','limiteJogadores','limiteGoleiros','ultimaCriada']) && r.ativa is bool
+    && r.limiteJogadores is int && r.limiteJogadores>=1 && r.limiteJogadores<=100
+    && r.limiteGoleiros is int && r.limiteGoleiros>=0 && r.limiteGoleiros<=r.limiteJogadores
+    && (r.ultimaCriada==null || (r.ultimaCriada is string && r.ultimaCriada.matches('[0-9]{8}')));
+  }
   function groupShape(d) {
-   return d.keys().hasOnly(['schemaVersion','ownerUid','creationOperationId','nomeGrupo','local','diaSemana','horarioPadrao','fusoHorario','criadoEm'])
+   return d.keys().hasOnly(['schemaVersion','ownerUid','creationOperationId','nomeGrupo','local','diaSemana','horarioPadrao','fusoHorario','criadoEm','recorrencia'])
     && d.schemaVersion==2 && opId(d.creationOperationId) && short(d.nomeGrupo,80) && d.nomeGrupo.size()>0
     && short(d.local,160) && d.local.size()>0 && d.diaSemana is int && d.diaSemana>=0 && d.diaSemana<=6
     && d.horarioPadrao.matches('([01][0-9]|2[0-3]):[0-5][0-9]') && d.fusoHorario in ['America/Bahia','America/Sao_Paulo','America/Manaus','America/Rio_Branco','America/Noronha','UTC']
-    && d.criadoEm==request.time;
+    && d.criadoEm==request.time
+    && (!('recorrencia' in d) || (weekly(d.recorrencia) && d.recorrencia.ultimaCriada==null));
   }
   // Edição pelos responsáveis: somente os dados de agenda e identificação do grupo.
   function groupEdit(d,b) {
-   return d.diff(b).affectedKeys().hasOnly(['nomeGrupo','local','diaSemana','horarioPadrao','fusoHorario','atualizadoEm'])
+   return d.diff(b).affectedKeys().hasOnly(['nomeGrupo','local','diaSemana','horarioPadrao','fusoHorario','recorrencia','atualizadoEm'])
     && short(d.nomeGrupo,80) && d.nomeGrupo.size()>0 && short(d.local,160) && d.local.size()>0
     && d.diaSemana is int && d.diaSemana>=0 && d.diaSemana<=6 && d.horarioPadrao is string
     && d.horarioPadrao.matches('([01][0-9]|2[0-3]):[0-5][0-9]') && d.fusoHorario in ['America/Bahia','America/Sao_Paulo','America/Manaus','America/Rio_Branco','America/Noronha','UTC']
-    && d.atualizadoEm==request.time;
+    && d.atualizadoEm==request.time
+    && (!('recorrencia' in d) || weekly(d.recorrencia));
   }
   // Transferência de propriedade: no mesmo lote, o destino vira proprietário e o
   // antigo proprietário passa a administrador. O destino precisa ser integrante ativo.
