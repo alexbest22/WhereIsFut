@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../core/presentation/error_message.dart';
 import '../../../core/presentation/form_page.dart';
 import '../domain/live_match_models.dart';
+import '../../reminders/presentation/reminder_providers.dart';
 import '../domain/mvp_vote.dart';
 import 'mvp_providers.dart';
 
@@ -98,6 +99,8 @@ class _MvpVoteSectionState extends ConsumerState<MvpVoteSection> {
       await ref
           .read(mvpRepositoryProvider(widget.uid))
           .vote(widget.groupId, widget.matchId, target);
+      // Quem já votou não recebe o lembrete de que a votação vai fechar.
+      ref.resyncReminders();
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('Voto registrado. Obrigado!')),
