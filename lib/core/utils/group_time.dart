@@ -58,3 +58,45 @@ DateTime parseGroupStart(String date, String time, String zone) {
   }
   return result.toUtc();
 }
+
+/// Próxima ocorrência do horário semanal do grupo, estritamente depois de
+/// [now]. [weekday] segue o grupo: 0 é domingo e 6 é sábado. [day] e
+/// [nextDay] delimitam o dia da ocorrência no fuso do grupo, e [key] o
+/// identifica (`AAAAMMDD`).
+({DateTime startsAt, DateTime day, DateTime nextDay, String key})
+nextWeeklyStart(DateTime now, int weekday, String time, String zone) {
+  final t = RegExp(r'^([01][0-9]|2[0-3]):([0-5][0-9])$').firstMatch(time);
+  if (t == null || weekday < 0 || weekday > 6) {
+    throw const FormatException('Horário semanal inválido.');
+  }
+  final location = _location(zone);
+  final today = tz.TZDateTime.from(now, location);
+  for (var offset = 0; offset <= 7; offset++) {
+    final start = tz.TZDateTime(
+      location,
+      today.year,
+      today.month,
+      today.day + offset,
+      int.parse(t[1]!),
+      int.parse(t[2]!),
+    );
+    if (start.weekday % 7 != weekday || !start.isAfter(now)) continue;
+    final day = tz.TZDateTime(location, start.year, start.month, start.day);
+    final key =
+        '${start.year}'
+        '${start.month.toString().padLeft(2, '0')}'
+        '${start.day.toString().padLeft(2, '0')}';
+    return (
+      startsAt: start.toUtc(),
+      day: day.toUtc(),
+      nextDay: tz.TZDateTime(
+        location,
+        start.year,
+        start.month,
+        start.day + 1,
+      ).toUtc(),
+      key: key,
+    );
+  }
+  throw StateError('Sem ocorrência semanal em 8 dias.');
+}
