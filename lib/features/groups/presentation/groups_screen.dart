@@ -18,6 +18,8 @@ import '../../auth/domain/profile_repository.dart';
 import '../../auth/presentation/auth_providers.dart';
 import '../../auth/presentation/profile_screen.dart';
 import '../../cards/presentation/my_card_screen.dart';
+import '../../reminders/presentation/reminder_providers.dart';
+import '../../reminders/presentation/reminder_settings_section.dart';
 import '../../statistics/presentation/statistics_screen.dart';
 import '../domain/group_repository.dart';
 import 'create_group_screen.dart';
@@ -42,6 +44,13 @@ class _GroupsScreenState extends ConsumerState<GroupsScreen> {
   void initState() {
     super.initState();
     Future.microtask(_recoverPhoto);
+    // Cada carga da lista de grupos (abertura, atualização, volta de outra
+    // tela) refaz os lembretes do aparelho com as partidas desses grupos.
+    ref.listenManual(myGroupsProvider(uid), (_, next) {
+      if (next.asData?.value case final groups?) {
+        ref.read(reminderServiceProvider)?.sync(uid, groups.forReminders);
+      }
+    }, fireImmediately: true);
   }
 
   Future<void> _recoverPhoto() async {
@@ -171,6 +180,8 @@ class _GroupsScreenState extends ConsumerState<GroupsScreen> {
                               ),
                               const SizedBox(height: 12),
                             ],
+                            // Só com grupos há partida para lembrar.
+                            const ReminderInviteCard(),
                           ],
                         ),
                   loading: () => const Padding(
