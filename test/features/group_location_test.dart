@@ -6,6 +6,8 @@ import 'package:where_is_fut/app.dart';
 import 'package:where_is_fut/features/auth/domain/profile_repository.dart';
 import 'package:where_is_fut/features/auth/presentation/auth_providers.dart';
 import 'package:where_is_fut/features/groups/domain/group_repository.dart';
+import 'package:where_is_fut/core/theme/app_theme.dart';
+import 'package:where_is_fut/features/groups/presentation/create_group_screen.dart';
 import 'package:where_is_fut/features/groups/presentation/group_location.dart';
 import 'package:where_is_fut/features/groups/presentation/group_providers.dart';
 
@@ -188,6 +190,38 @@ void main() {
 
     await _tapKey(tester, 'group-location-open');
     expect(find.byKey(const Key('group-location-copy')), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  // No tamanho padrão: a fonte de teste é mais larga que a real e estoura o
+  // menu do dia da semana em 540 × 960 com 1,3, o que não ocorre no
+  // aparelho; a fonte ampliada deste formulário é conferida em tela.
+  testWidgets('orientar o endereço no formulário do grupo', (tester) async {
+    await tester.pumpWidget(
+      ProviderScope(
+        child: MaterialApp(
+          theme: AppTheme.dark,
+          home: const CreateGroupScreen(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(
+      find.text('Inclua rua, bairro e cidade para abrir certo no mapa.'),
+      findsOneWidget,
+    );
+    expect(tester.takeException(), isNull);
+
+    // O erro de campo vazio substitui a dica, sem deixá-la por baixo.
+    await tester.ensureVisible(find.byKey(const Key('group-create-submit')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('group-create-submit')));
+    await tester.pumpAndSettle();
+    expect(find.text('Informe o local.'), findsOneWidget);
+    expect(
+      find.text('Inclua rua, bairro e cidade para abrir certo no mapa.'),
+      findsNothing,
+    );
     expect(tester.takeException(), isNull);
   });
 }
