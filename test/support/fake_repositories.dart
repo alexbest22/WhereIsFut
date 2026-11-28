@@ -196,6 +196,7 @@ class FakeGroups implements GroupRepository {
       weekday: draft.weekday,
       startTime: draft.startTime,
       role: GroupRole.proprietario,
+      weeklyMatch: draft.weeklyMatch,
     );
     records[group.id] = group;
     owners[group.id] = auth.user!.uid;
@@ -217,6 +218,16 @@ class FakeGroups implements GroupRepository {
       startTime: draft.startTime,
       timeZone: draft.timeZone,
       role: old.role,
+      // Como no Firestore: a configuração nova preserva a última semana.
+      weeklyMatch: switch (draft.weeklyMatch) {
+        final weekly? => WeeklyMatchSettings(
+          enabled: weekly.enabled,
+          maxPlayers: weekly.maxPlayers,
+          maxGoalkeepers: weekly.maxGoalkeepers,
+          lastCreated: old.weeklyMatch?.lastCreated,
+        ),
+        null => old.weeklyMatch,
+      },
     );
   }
 
