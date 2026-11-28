@@ -4,6 +4,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import '../../../core/firebase/spark_documents.dart';
 import '../../../core/utils/operation_id.dart';
 import '../../../core/utils/plural.dart';
+import '../../groups/domain/weekly_match.dart';
 import '../domain/match_repository.dart';
 
 /// Cancelar a partida apaga o documento; quem estiver com ela aberta recebe
@@ -150,33 +151,98 @@ final class FirebaseMatchRepository implements MatchRepository {
         }
         return;
       }
-      tx.set(ref, {
-        ...input,
-        'schemaVersion': 2,
-        'status': 'aberta',
-        'confirmadosLinha': 0,
-        'confirmadosGoleiros': 0,
-        'proximaOrdem': 1,
-        'versaoElenco': 0,
-        'linha': <String>[],
-        'goleiros': <String>[],
-        'esperaLinha': <String>[],
-        'esperaGoleiros': <String>[],
-        'inscricoes': <String, dynamic>{},
-        'ultimaOperacao': null,
-        'criadoEm': FieldValue.serverTimestamp(),
-        'atualizadoEm': FieldValue.serverTimestamp(),
-        'criadoPorUid': uid,
-        'creationOperationId': operationId,
-      });
-      tx.set(receipt, {
-        'tipo': 'criarPartida',
-        'groupId': groupId,
-        'matchId': id,
-        'criadoEm': FieldValue.serverTimestamp(),
-      });
+      _create(tx, groupId, id, input, uid: uid, operationId: operationId);
     });
     return id;
+  }
+
+  /// Partida aberta e vazia, com o recibo de criação que as regras exigem.
+  void _create(
+    Transaction tx,
+    String groupId,
+    String matchId,
+    Map<String, Object> input, {
+    required String uid,
+    required String operationId,
+  }) {
+    tx.set(_matches(groupId).doc(matchId), {
+      ...input,
+      'schemaVersion': 2,
+      'status': 'aberta',
+      'confirmadosLinha': 0,
+      'confirmadosGoleiros': 0,
+      'proximaOrdem': 1,
+      'versaoElenco': 0,
+      'linha': <String>[],
+      'goleiros': <String>[],
+      'esperaLinha': <String>[],
+      'esperaGoleiros': <String>[],
+      'inscricoes': <String, dynamic>{},
+      'ultimaOperacao': null,
+      'criadoEm': FieldValue.serverTimestamp(),
+      'atualizadoEm': FieldValue.serverTimestamp(),
+      'criadoPorUid': uid,
+      'creationOperationId': operationId,
+    });
+    tx.set(_firestore.doc('users/$uid/operations/criarPartida_$operationId'), {
+      'tipo': 'criarPartida',
+      'groupId': groupId,
+      'matchId': matchId,
+      'criadoEm': FieldValue.serverTimestamp(),
+    });
+  }
+
+  @override
+  Future<String?> ensureWeeklyMatch(
+    String groupId,
+    WeeklyOccurrence occurrence,
+  ) async {
+    final uid = requireUid(_auth), operationId = createOperationId();
+    final groupRef = _firestore.doc('groups/$groupId');
+    final ref = _matches(groupId).doc(occurrence.matchId);
+    // Partida criada à mão no mesmo dia (no fuso do grupo): a semana só é
+    // marcada, sem duplicar. Consultas não entram em transações no cliente;
+    // a corrida com uma criação manual simultânea é aceitável.
+    final sameDay = await _matches(groupId)
+        .where(
+          'dataHora',
+          isGreaterThanOrEqualTo: Timestamp.fromDate(occurrence.day),
+        )
+        .where('dataHora', isLessThan: Timestamp.fromDate(occurrence.nextDay))
+        .limit(1)
+        .get(const GetOptions(source: Source.server));
+    return _firestore.runTransaction<String?>((tx) async {
+      // Ler o grupo e a partida na transação faz a segunda pessoa, se duas
+      // abrirem o grupo ao mesmo tempo, repetir a tentativa e ver a semana
+      // já marcada.
+      final weekly = (await tx.get(groupRef)).data()?['recorrencia'];
+      final existing = await tx.get(ref);
+      if (weekly is! Map ||
+          weekly['ativa'] != true ||
+          weekly['ultimaCriada'] == occurrence.key) {
+        return null;
+      }
+      final created = !existing.exists && sameDay.docs.isEmpty;
+      if (created) {
+        _create(
+          tx,
+          groupId,
+          occurrence.matchId,
+          {
+            'dataHora': Timestamp.fromDate(occurrence.startsAt),
+            'limiteJogadores': weekly['limiteJogadores'] as int,
+            'limiteGoleiros': weekly['limiteGoleiros'] as int,
+          },
+          uid: uid,
+          operationId: operationId,
+        );
+      }
+      tx.update(groupRef, {
+        'recorrencia.ultimaCriada': occurrence.key,
+        'atualizadoEm': FieldValue.serverTimestamp(),
+      });
+      return created ? occurrence.matchId : null;
+    });
   }
 
   /// Confere, dentro da transação, se a pessoa ainda é responsável ativa e
