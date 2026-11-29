@@ -8,6 +8,7 @@ import '../../../core/utils/operation_id.dart';
 import '../../../core/utils/plural.dart';
 import '../domain/live_match_models.dart';
 import '../domain/team_rotation.dart';
+import '../domain/teammate_history.dart';
 import 'live_providers.dart';
 import 'live_match_screen.dart';
 
@@ -26,7 +27,7 @@ class TeamsScreen extends ConsumerStatefulWidget {
 }
 
 class _TeamsScreenState extends ConsumerState<TeamsScreen> {
-  bool _busy = false, _ratingsChanged = false;
+  bool _busy = false, _ratingsChanged = false, _separateTeammates = true;
   int _teamCount = 2;
   int? _playersPerTeam;
   String? _error, _drawOperation, _startOperation;
@@ -46,6 +47,7 @@ class _TeamsScreenState extends ConsumerState<TeamsScreen> {
             operationId: _drawOperation!,
             teamCount: _teamCount,
             playersPerTeam: _playersPerTeam,
+            separateTeammates: _separateTeammates,
           );
       _drawOperation = null;
       _ratingsChanged = false;
@@ -359,6 +361,24 @@ class _TeamsScreenState extends ConsumerState<TeamsScreen> {
                                       }),
                               ),
                           ],
+                        ),
+                        const SizedBox(height: 8),
+                        SwitchListTile(
+                          key: const Key('teams-separate-teammates'),
+                          contentPadding: EdgeInsets.zero,
+                          title: const Text('Separar panelinhas'),
+                          subtitle: const Text(
+                            'Evita repetir no mesmo time quem jogou junto nas '
+                            'últimas ${TeammateHistory.recentMatches} partidas, '
+                            'aceitando até 1 ponto de força a mais por jogador.',
+                          ),
+                          value: _separateTeammates,
+                          onChanged: _busy
+                              ? null
+                              : (value) => setState(() {
+                                  _separateTeammates = value;
+                                  _drawOperation = null;
+                                }),
                         ),
                       ],
                     ),
