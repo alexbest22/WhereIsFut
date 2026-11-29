@@ -82,7 +82,16 @@ O horário de criação vem do servidor. Validade de 24 horas verificada contra 
 
 A carta usa o UID do perfil e não expõe outro perfil privado. Os seis atributos devem começar em 60 e permanecem iguais durante edições; as regras impedem alterar atributos legados ou gravar Overall/tier arbitrários. A carta atual deriva seus valores do XP competitivo, com transições de evolução validadas. Perfis anteriores mantêm leitura compatível; ranking continua sem autorização de escrita.
 
-`users/{uid}/media/avatar` permite somente ao titular ler, gravar e excluir. A foto não é pública nem compartilhada automaticamente com integrantes de grupo. Os campos são limitados a Blob JPEG, MIME, largura/altura e timestamp de servidor; até 65.536 bytes. As regras conferem o prefixo JPEG e as dimensões declaradas; não decodificam pixels. O cliente inspeciona dimensões codificadas antes da renderização e usa silhueta se inválidas. O campo binário tem isenção de indexação.
+`users/{uid}/media/avatar` permite somente ao titular ler, gravar e excluir.
+
+**Foto visível no grupo (decisão do usuário em 29/11/2026).** A foto aparece para os integrantes ativos dos grupos da pessoa, como na tela de times. A leitura do avatar não sabe de qual grupo vem o pedido, e quem foi removido continua com o grupo em `groupIds`; por isso o avatar continua privado e cada pessoa grava uma cópia em `groups/{g}/fotos/{uid}`, com o mesmo formato (`photoShape`):
+
+* gravação somente pelo titular, ativo no grupo e com e-mail confirmado;
+* leitura (`get`) somente por integrante ativo e enquanto o **titular** também estiver ativo: quem sai, é removido ou exclui a conta deixa de aparecer na hora, mesmo que a cópia continue guardada;
+* sem listagem; o app lê as fotos de quem está na tela;
+* exclusão pelo titular ou por um responsável. A saída do grupo e a exclusão da conta apagam a cópia (a exclusão, no mesmo lote que anonimiza o vínculo).
+
+Sem Cloud Functions, a cópia é sincronizada pelo aplicativo quando a pessoa abre o grupo (`syncMine`): grava, troca ou apaga conforme a foto atual. Até a pessoa abrir o grupo, os outros podem ver a foto anterior. Cópias de grupos excluídos ficam órfãs, como as demais subcoleções (pendência abaixo), e sem leitura, porque ninguém continua ativo. Cota: cada foto lida custa 1 leitura mais 2 nas regras (os dois vínculos), então a tela de times com 12 jogadores lê até 36 documentos; a sincronização ao abrir o grupo lê 2 documentos e só grava quando a foto mudou. O campo `jpeg` de `fotos` tem isenção de indexação em `firestore.indexes.json`, como o avatar. Cobertura em `tests/security/fotos.test.mjs`. Os campos são limitados a Blob JPEG, MIME, largura/altura e timestamp de servidor; até 65.536 bytes. As regras conferem o prefixo JPEG e as dimensões declaradas; não decodificam pixels. O cliente inspeciona dimensões codificadas antes da renderização e usa silhueta se inválidas. O campo binário tem isenção de indexação.
 
 Perfil e foto são gravados no mesmo commit. Recorte e reencodificação 512 × 512 removem EXIF/localização. Não se guarda URL arbitrária, original em alta resolução ou imagem duplicada nos grupos. Limites do Firestore também se aplicam ao armazenamento e à leitura desses avatares; acompanhar a cota Spark.
 
