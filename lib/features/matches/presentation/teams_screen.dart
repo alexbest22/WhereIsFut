@@ -1,9 +1,12 @@
+import 'dart:typed_data';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/config/distribution_config.dart';
 import '../../../core/presentation/error_message.dart';
 import '../../../core/presentation/form_page.dart';
+import '../../../core/theme/app_colors.dart';
 import '../../../core/utils/decimal.dart';
 import '../../../core/utils/group_time.dart';
 import '../../../core/utils/operation_id.dart';
@@ -234,7 +237,12 @@ class _TeamsScreenState extends ConsumerState<TeamsScreen> {
     }
   }
 
-  Widget _team(TeamDraw draw, String id, bool editable) {
+  Widget _team(
+    TeamDraw draw,
+    String id,
+    bool editable,
+    Map<String, Uint8List> photos,
+  ) {
     final players = draw.team(id);
     return Card(
       child: Padding(
@@ -250,7 +258,10 @@ class _TeamsScreenState extends ConsumerState<TeamsScreen> {
             ...players.map(
               (p) => ListTile(
                 contentPadding: EdgeInsets.zero,
-                leading: CircleAvatar(child: Text(p.strength.toString())),
+                leading: _StrengthAvatar(
+                  strength: p.strength,
+                  photo: photos[p.uid],
+                ),
                 title: Text(p.name),
                 subtitle: Text(
                   '${p.position.toUpperCase()} · Carta ${p.overall}${p.strengthOverride == null ? '' : ' · nível ajustado'}',
@@ -480,7 +491,26 @@ class _TeamsScreenState extends ConsumerState<TeamsScreen> {
                                   : 'Total não divisível igualmente: a diferença máxima entre equipes é de 1 jogador.',
                             ),
                           for (final id in draw.teamIds)
-                            _team(draw, id, widget.canManage && open),
+                            _team(
+                              draw,
+                              id,
+                              widget.canManage && open,
+                              ref
+                                      .watch(
+                                        groupPhotosProvider((
+                                          widget.uid,
+                                          widget.groupId,
+                                          (draw.players
+                                                  .map((p) => p.uid)
+                                                  .toList()
+                                                ..sort())
+                                              .join(','),
+                                        )),
+                                      )
+                                      .asData
+                                      ?.value ??
+                                  const {},
+                            ),
                           if (!stale && !_ratingsChanged) ...[
                             const SizedBox(height: 12),
                             ShareMessageButton(
@@ -527,6 +557,60 @@ class _TeamsScreenState extends ConsumerState<TeamsScreen> {
             ],
           );
         },
+      ),
+    );
+  }
+}
+
+/// Bolinha do jogador nos times: a foto do perfil, quando a pessoa tem uma
+/// visível no grupo, com a força num selo; sem foto, só o número.
+class _StrengthAvatar extends StatelessWidget {
+  const _StrengthAvatar({required this.strength, this.photo});
+  final int strength;
+  final Uint8List? photo;
+
+  @override
+  Widget build(BuildContext context) {
+    final image = photo;
+    if (image == null) return CircleAvatar(child: Text('$strength'));
+    return SizedBox(
+      width: 44,
+      height: 44,
+      child: Stack(
+        clipBehavior: Clip.none,
+        children: [
+          CircleAvatar(
+            radius: 22,
+            backgroundColor: AppColors.surface,
+            backgroundImage: ResizeImage(
+              MemoryImage(image),
+              width: 132,
+              height: 132,
+            ),
+          ),
+          Positioned(
+            right: -6,
+            bottom: -4,
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                color: AppColors.primary,
+                borderRadius: BorderRadius.circular(999),
+                border: Border.all(color: AppColors.surface, width: 2),
+              ),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+                child: Text(
+                  '$strength',
+                  style: const TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w800,
+                    color: Color(0xff002411),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
