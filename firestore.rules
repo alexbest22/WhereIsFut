@@ -9,6 +9,12 @@ service cloud.firestore {
   function isGroupOwner(g,u,d) { return d.papel == 'proprietario' || get(/databases/$(database)/documents/groups/$(g)).data.ownerUid == u; }
   function position(p) { return p in ['goleiro','fixo','ala','pivo']; }
   function short(s,n) { return s is string && s.size() <= n; }
+  // Foto de perfil 512 × 512 em JPEG, no mesmo formato de users/{uid}/media/avatar.
+  function photoShape(d) {
+   return d.keys().hasOnly(['jpeg','mime','width','height','atualizadoEm'])
+    && d.jpeg is bytes && d.jpeg.size()>3 && d.jpeg.size()<=65536 && d.jpeg.toBase64().matches('_9j_.*')
+    && d.mime=='image/jpeg' && d.width==512 && d.height==512 && d.atualizadoEm==request.time;
+  }
   function opId(s) { return s is string && s.matches('[a-zA-Z0-9_-]{32}'); }
   function initialAttributes() { return {'rit':60,'fin':60,'pas':60,'dri':60,'def':60,'fis':60}; }
   function stat(v) { return v is int && v>=50 && v<=99; }
@@ -358,6 +364,16 @@ service cloud.firestore {
     allow create, update: if id=='current' && admin(g) && request.resource.data.keys().hasOnly(['numero','inicio','encerradaPorUid'])
      && request.resource.data.numero==seasonNumber(g)+1 && request.resource.data.inicio==request.time && request.resource.data.encerradaPorUid==request.auth.uid
      && !exists(seasonPath(g,seasonNumber(g))) && existsAfter(seasonPath(g,seasonNumber(g)));
+   }
+   // Foto de perfil visível aos integrantes ativos (decisão de 29/11/2026): uma cópia por
+   // grupo, gravada só pelo titular enquanto ativo. A leitura exige que o titular continue
+   // ativo, então quem sai, é removido ou exclui a conta deixa de aparecer na hora. Sem
+   // listagem: o app lê as fotos de quem está na tela, uma a uma.
+   match /fotos/{u} {
+    allow get: if member(g) && get(/databases/$(database)/documents/groups/$(g)/members/$(u)).data.ativo == true;
+    allow list: if false;
+    allow create, update: if self(u) && member(g) && photoShape(request.resource.data);
+    allow delete: if self(u) || admin(g);
    }
   }
   match /invites/{h} {
