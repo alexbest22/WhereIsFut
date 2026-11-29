@@ -192,7 +192,9 @@ Ao encerrar o Fut, a súmula abre a votação de craque por 2 horas. Cada partic
 
 Depois do prazo, a súmula mostra o craque e os votos recebidos. Empatados no topo dividem o título. Cada craque recebe o selo no histórico e +2 XP DRI e +1 XP RIT na carta; partidas com menos de 10 minutos dão só o selo. O bônus é registrado uma única vez pelo primeiro integrante que abrir a súmula depois do prazo. Detalhes na [súmula](docs/sumula_partida.md#craque-da-partida-mvp).
 
-A sequência dos próximos módulos está em [funcionalidades complementares](docs/funcionalidades_complementares.md): rateio e convites por link, rodízio e temporadas. Offline permanece na cobertura de regressão da súmula.
+A sequência dos próximos módulos está em [funcionalidades complementares](docs/funcionalidades_complementares.md): rateio, rodízio e temporadas. Offline permanece na cobertura de regressão da súmula.
+
+O convite compartilhado leva um link (`https://where-is-fut.web.app/convite/FUT-XXXX-XXXX`) que abre o app Android direto no convite ou, sem o app, o site. Detalhes no [convite por link](docs/convite_por_link.md).
 
 ## Como a segurança funciona no Spark
 
@@ -266,4 +268,4 @@ scripts/                 configuração online e desenvolvimento local
 tests/security/         testes de operações permitidas e ataques
 ```
 
-Rateio financeiro, convites por link, votação de MVP, substituições durante a partida e temporadas continuam planejados. A súmula possui rascunho offline próprio; a lista de presença continua exigindo confirmação online.
+Rateio financeiro, votação de MVP, substituições durante a partida e temporadas continuam planejados. A súmula possui rascunho offline próprio; a lista de presença continua exigindo confirmação online.
