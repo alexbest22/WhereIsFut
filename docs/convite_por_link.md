@@ -52,6 +52,7 @@ Firebase local (`demo-whereisfut`, Authentication `9099`, Firestore `8080`) com 
   * [roteiro base](../tests/web/roteiro-base.json): **45/45**.
   * Console sem exceções nem `RenderFlex`.
   * **Limitação do ambiente local:** recarregar a página na tela de confirmação faz o SDK web do Authentication consultar `identitytoolkit.googleapis.com` em vez do emulador, que recusa a chave fictícia, e a confirmação falha. A mesma falha ocorre sem convite. É anterior a esta branch e não ocorre online, onde o servidor real é o correto.
+* **Integração Android:** `integration_test/firebase_emulators_test.dart` passou no mesmo AVD (contas, perfil, carta, grupo, convite, presença e promoção). Depois dele, o app normal foi reinstalado.
 * **Android** (AVD `WhereIsFut_Leve_API_30`, API 30, 540 × 960, APK de debug do app normal):
   * o filtro ficou registrado (`where-is-fut.web.app`, prefixo `/convite/`, `AutoVerify=true`);
   * com o app aberto e logado, o link abriu **Entrar por convite** com o código e o aviso "Código recebido pelo link do convite.";
