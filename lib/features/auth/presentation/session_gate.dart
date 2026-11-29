@@ -6,6 +6,7 @@ import '../../../core/presentation/error_message.dart';
 import '../../../core/presentation/form_page.dart';
 import '../../../core/presentation/session_cache.dart';
 import '../../groups/presentation/groups_screen.dart';
+import '../../groups/presentation/pending_invite.dart';
 import '../../reminders/presentation/reminder_providers.dart';
 import 'auth_providers.dart';
 import 'auth_screen.dart';
@@ -16,6 +17,9 @@ class SessionGate extends ConsumerWidget {
   const SessionGate({super.key});
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    // Começa a ouvir os links de convite na abertura do app, antes do login,
+    // sem reconstruir a sessão quando um chega.
+    ref.listen(pendingInviteProvider, (_, _) {});
     ref.listen(sessionProvider, (previous, next) {
       // As cópias em memória da conta anterior saem junto com a sessão.
       if (previous?.asData?.value?.uid != next.asData?.value?.uid) {
