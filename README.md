@@ -217,7 +217,7 @@ npm run test:backend
 Se a suíte local já estiver aberta, reutilize-a:
 
 ```powershell
-node --test --test-concurrency=1 tests/security/spark.test.mjs tests/security/live.test.mjs tests/security/statistics.test.mjs tests/security/rotation.test.mjs tests/security/mvp.test.mjs tests/security/crud.test.mjs tests/maintenance/cleanup.test.mjs tests/maintenance/backup.test.mjs
+node --test --test-concurrency=1 tests/security/spark.test.mjs tests/security/live.test.mjs tests/security/statistics.test.mjs tests/security/rotation.test.mjs tests/security/mvp.test.mjs tests/security/crud.test.mjs tests/security/fotos.test.mjs tests/maintenance/cleanup.test.mjs tests/maintenance/backup.test.mjs
 flutter analyze
 flutter test
 flutter test integration_test/firebase_emulators_test.dart -d emulator-5554
