@@ -173,6 +173,32 @@ void main() {
     },
   );
 
+  test('artilharia dividida quando outra pessoa tem os mesmos gols', () {
+    final r = SeasonRetrospective.calculate(
+      uid: 'ana',
+      window: season,
+      allMatches: [
+        match(1, [p('ana', 'A', goals: 2), p('caio', 'B', goals: 2)]),
+        match(2, [p('ana', 'A', goals: 1), p('bia', 'B')]),
+      ],
+      names: const {},
+      now: DateTime.utc(2026, 11, 29),
+    );
+    expect(r.scorerRank, 1);
+    expect(r.scorerShared, isFalse);
+    final tied = SeasonRetrospective.calculate(
+      uid: 'ana',
+      window: season,
+      allMatches: [
+        match(1, [p('ana', 'A', goals: 2), p('caio', 'B', goals: 2)]),
+      ],
+      names: const {},
+      now: DateTime.utc(2026, 11, 29),
+    );
+    expect(tied.scorerRank, 1);
+    expect(tied.scorerShared, isTrue);
+  });
+
   test('sem partidas na temporada a retrospectiva fica vazia', () {
     final r = SeasonRetrospective.calculate(
       uid: 'dani',
@@ -212,7 +238,7 @@ void main() {
     final mvp = FakeMvp(uid: 'ana', finishedAt: null)
       ..talliesByMatch['m2'] = MvpTally.empty.withVote('bia', 'ana');
     addTearDown(mvp.close);
-    final exporter = _Exporter();
+    final exporter = _Exporter(canDownload: true);
     t.view.physicalSize = const Size(540, 960);
     t.view.devicePixelRatio = 1;
     addTearDown(t.view.reset);
@@ -278,23 +304,43 @@ void main() {
       await t.pump();
     }
     await t.pumpAndSettle();
+    expect(exporter.calls, ['share']);
     expect(exporter.images.single.fileName, 'retrospectiva-whereisfut.png');
+
+    // No navegador, baixar o PNG fica ao lado de compartilhar.
+    await t.tap(find.byKey(const Key('retro-download')));
+    for (var i = 0; i < 5; i++) {
+      await t.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 100)),
+      );
+      await t.pump();
+    }
+    await t.pumpAndSettle();
+    expect(exporter.calls, ['share', 'download']);
+    expect(exporter.images.last.fileName, 'retrospectiva-whereisfut.png');
+    expect(
+      find.text('Imagem baixada. Confira a pasta de downloads.'),
+      findsOneWidget,
+    );
     expect(t.takeException(), isNull);
   });
 }
 
 class _Exporter implements CardExporter {
+  _Exporter({this.canDownload = false});
   final images = <ShareImage>[];
+  final calls = <String>[];
   @override
   bool get canShare => true;
   @override
-  bool get canDownload => false;
+  final bool canDownload;
   @override
   Future<CardExportResult> share(
     Uint8List png,
     ui.Rect origin, {
     ShareImage image = ShareImage.card,
   }) async {
+    calls.add('share');
     images.add(image);
     return CardExportResult.shared;
   }
@@ -303,5 +349,9 @@ class _Exporter implements CardExporter {
   Future<CardExportResult> download(
     Uint8List png, {
     ShareImage image = ShareImage.card,
-  }) async => CardExportResult.downloaded;
+  }) async {
+    calls.add('download');
+    images.add(image);
+    return CardExportResult.downloaded;
+  }
 }
