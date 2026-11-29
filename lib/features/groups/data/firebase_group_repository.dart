@@ -867,40 +867,7 @@ final class FirebaseGroupRepository implements GroupRepository {
         );
       }),
     );
-    final matchesLoad = Future.wait(
-      seasonMatches.map((doc) async {
-        final data = doc.data();
-        final drawId = data['sorteioAtual'] as String?;
-        final game = Map<String, dynamic>.from(data['jogo'] as Map? ?? {});
-        final scoreA = game['placarA'];
-        final scoreB = game['placarB'];
-        if (drawId == null ||
-            drawId.isEmpty ||
-            scoreA is! int ||
-            scoreB is! int) {
-          throw const FormatException('Partida finalizada inválida no grupo.');
-        }
-        final playersSnapshot = await doc.reference
-            .collection('lineups')
-            .doc(drawId)
-            .collection('players')
-            .get(const GetOptions(source: Source.server));
-        final players = playersSnapshot.docs
-            .map((p) => GroupMatchPlayerRecord.fromMap(p.data()))
-            .toList(growable: false);
-        return GroupMatchRecord(
-          matchId: doc.id,
-          scoreA: scoreA,
-          scoreB: scoreB,
-          players: players,
-          rotation: game['rodizio'] is Map
-              ? TeamRotation.fromMap(
-                  Map<String, dynamic>.from(game['rodizio'] as Map),
-                )
-              : null,
-        );
-      }),
-    );
+    final matchesLoad = Future.wait(seasonMatches.map(_matchRecord));
     final second = await Future.wait<Object>([attributesLoad, matchesLoad]);
     checkSession();
     final attributesEntries =
@@ -916,6 +883,56 @@ final class FirebaseGroupRepository implements GroupRepository {
       seasonNumber: seasonNumber,
       seasonStart: seasonStart,
     );
+  }
+
+  /// Placar, rodízio e desempenho de cada jogador de uma partida encerrada,
+  /// lidos do sorteio que valeu para a súmula.
+  Future<GroupMatchRecord> _matchRecord(
+    QueryDocumentSnapshot<Map<String, dynamic>> doc,
+  ) async {
+    final data = doc.data();
+    final drawId = data['sorteioAtual'] as String?;
+    final game = Map<String, dynamic>.from(data['jogo'] as Map? ?? {});
+    final scoreA = game['placarA'];
+    final scoreB = game['placarB'];
+    if (drawId == null || drawId.isEmpty || scoreA is! int || scoreB is! int) {
+      throw const FormatException('Partida finalizada inválida no grupo.');
+    }
+    final playersSnapshot = await doc.reference
+        .collection('lineups')
+        .doc(drawId)
+        .collection('players')
+        .get(const GetOptions(source: Source.server));
+    final players = playersSnapshot.docs
+        .map((p) => GroupMatchPlayerRecord.fromMap(p.data()))
+        .toList(growable: false);
+    final finished = game['finalizadaEm'];
+    return GroupMatchRecord(
+      matchId: doc.id,
+      scoreA: scoreA,
+      scoreB: scoreB,
+      players: players,
+      rotation: game['rodizio'] is Map
+          ? TeamRotation.fromMap(
+              Map<String, dynamic>.from(game['rodizio'] as Map),
+            )
+          : null,
+      finishedAt: finished is Timestamp ? finished.toDate() : null,
+    );
+  }
+
+  @override
+  Future<List<GroupMatchRecord>> listMatchRecords(String groupId) async {
+    final uid = requireUid(_auth);
+    final finished = await _firestore
+        .collection('groups/$groupId/matches')
+        .where('status', isEqualTo: 'finalizada')
+        .get(const GetOptions(source: Source.server));
+    final records = await Future.wait(finished.docs.map(_matchRecord));
+    if (requireUid(_auth) != uid) {
+      throw StateError('A sessão mudou. Entre novamente.');
+    }
+    return GroupMatchRecord.byFinish(records);
   }
 
   HallOfFameSeason _season(Map<String, dynamic> d) => HallOfFameSeason.fromMap(
