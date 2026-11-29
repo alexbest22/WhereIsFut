@@ -357,17 +357,21 @@ class _RetrospectiveScreenState extends ConsumerState<RetrospectiveScreen> {
                     ),
                 ],
               ),
-            if (cardOf(170) case final card?) ...[
-              const SizedBox(height: 20),
-              Text(
-                'Sua carta hoje',
-                style: Theme.of(context).textTheme.titleMedium,
-              ),
-              const SizedBox(height: 10),
-              Center(child: card),
-            ],
           ],
         ),
+        aside: switch (cardOf(96)) {
+          final card? => Column(
+            children: [
+              card,
+              const SizedBox(height: 6),
+              Text(
+                'Sua carta hoje',
+                style: Theme.of(context).textTheme.labelMedium,
+              ),
+            ],
+          ),
+          null => null,
+        },
       ),
       _SummarySlide(
         key: const Key('retro-slide-summary'),
@@ -526,6 +530,7 @@ class _Slide extends StatelessWidget {
     this.unit,
     this.lines = const [],
     this.footer,
+    this.aside,
   });
   final Color accent;
   final String kicker;
@@ -533,6 +538,9 @@ class _Slide extends StatelessWidget {
   final int? number;
   final List<String> lines;
   final Widget? footer;
+
+  /// Fica à direita do título (a carta atual, na página da evolução).
+  final Widget? aside;
 
   @override
   Widget build(BuildContext context) {
@@ -553,35 +561,7 @@ class _Slide extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  kicker,
-                  style: theme.labelLarge?.copyWith(
-                    color: accent,
-                    letterSpacing: 2,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-                const SizedBox(height: 10),
-                if (number != null)
-                  Text(
-                    '$number',
-                    style: TextStyle(
-                      fontFamily: 'Oswald',
-                      fontSize: 96,
-                      height: 1,
-                      fontWeight: FontWeight.w600,
-                      color: accent,
-                    ),
-                  ),
-                if (unit != null) Text(unit!, style: theme.headlineSmall),
-                if (title != null)
-                  Text(
-                    title!,
-                    style: theme.displaySmall?.copyWith(
-                      fontFamily: 'Oswald',
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
+                _head(theme),
                 const SizedBox(height: 16),
                 for (final line in lines) ...[
                   Text(
@@ -596,6 +576,52 @@ class _Slide extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+
+  Widget _head(TextTheme theme) {
+    final head = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          kicker,
+          style: theme.labelLarge?.copyWith(
+            color: accent,
+            letterSpacing: 2,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+        const SizedBox(height: 10),
+        if (number != null)
+          Text(
+            '$number',
+            style: TextStyle(
+              fontFamily: 'Oswald',
+              fontSize: 96,
+              height: 1,
+              fontWeight: FontWeight.w600,
+              color: accent,
+            ),
+          ),
+        if (unit != null) Text(unit!, style: theme.headlineSmall),
+        if (title != null)
+          Text(
+            title!,
+            style: theme.displaySmall?.copyWith(
+              fontFamily: 'Oswald',
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+      ],
+    );
+    if (aside == null) return head;
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Expanded(child: head),
+        const SizedBox(width: 12),
+        aside!,
+      ],
     );
   }
 }
