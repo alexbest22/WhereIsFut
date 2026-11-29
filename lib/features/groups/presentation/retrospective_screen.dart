@@ -89,7 +89,8 @@ class _RetrospectiveScreenState extends ConsumerState<RetrospectiveScreen> {
     );
   }
 
-  Future<void> _share(BuildContext anchor) async {
+  /// Compartilha a arte ou, com [download] (navegador), baixa o PNG.
+  Future<void> _share(BuildContext anchor, {bool download = false}) async {
     if (_sharing) return;
     final box = anchor.findRenderObject() as RenderBox;
     final origin = box.localToGlobal(Offset.zero) & box.size;
@@ -98,7 +99,7 @@ class _RetrospectiveScreenState extends ConsumerState<RetrospectiveScreen> {
     try {
       final exporter = ref.read(cardExporterProvider);
       final png = await capturePlayerCard(_capture);
-      var result = exporter.canShare
+      var result = exporter.canShare && !download
           ? await exporter.share(png, origin, image: retrospectiveImage)
           : await exporter.download(png, image: retrospectiveImage);
       if (result == CardExportResult.needsTap && mounted) {
@@ -271,7 +272,9 @@ class _RetrospectiveScreenState extends ConsumerState<RetrospectiveScreen> {
           ] else
             '${plural(r.assists, 'assistência', 'assistências')} · ${plural(r.saves, 'defesa', 'defesas')}',
           if (r.scorerRank == 1)
-            'Você foi o artilheiro do grupo na temporada!'
+            r.scorerShared
+                ? 'Você dividiu a liderança da artilharia do grupo na temporada!'
+                : 'Você liderou a artilharia do grupo na temporada!'
           else if (r.scorerRank != null)
             '${r.scorerRank}º lugar entre os artilheiros do grupo.',
           if (r.bestMatch != null)
@@ -338,6 +341,7 @@ class _RetrospectiveScreenState extends ConsumerState<RetrospectiveScreen> {
     ];
     final count = slides.length;
     final last = _page == count - 1;
+    final exporter = ref.watch(cardExporterProvider);
     return Stack(
       children: [
         // Arte montada atrás da página (o fundo opaco a cobre), no tamanho
@@ -407,14 +411,37 @@ class _RetrospectiveScreenState extends ConsumerState<RetrospectiveScreen> {
                           icon: const Icon(Icons.chevron_left_rounded),
                         ),
                       const Spacer(),
+                      // No navegador, baixar o PNG fica ao lado de
+                      // compartilhar, como na carta.
+                      if (last && exporter.canDownload && exporter.canShare)
+                        Builder(
+                          builder: (anchor) => IconButton.outlined(
+                            key: const Key('retro-download'),
+                            tooltip: 'Baixar imagem',
+                            onPressed: _sharing
+                                ? null
+                                : () => _share(anchor, download: true),
+                            icon: const Icon(Icons.download_rounded),
+                          ),
+                        ),
+                      if (last) const SizedBox(width: 8),
                       if (last)
                         Builder(
                           builder: (anchor) => FilledButton.icon(
                             key: const Key('retro-share'),
                             onPressed: _sharing ? null : () => _share(anchor),
-                            icon: const Icon(Icons.ios_share_rounded, size: 18),
+                            icon: Icon(
+                              exporter.canShare
+                                  ? Icons.ios_share_rounded
+                                  : Icons.download_rounded,
+                              size: 18,
+                            ),
                             label: Text(
-                              _sharing ? 'Preparando...' : 'Compartilhar',
+                              _sharing
+                                  ? 'Preparando...'
+                                  : exporter.canShare
+                                  ? 'Compartilhar'
+                                  : 'Baixar imagem',
                             ),
                           ),
                         )
