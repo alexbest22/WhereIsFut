@@ -341,6 +341,31 @@ SHA-256 do arquivo:
 C92A116798646E2E7A0D6627676DF75A86FD400783DB73605B012682C4B37D33
 ```
 
+O APK **0.3.1+17**, gerado em **29/11/2026**, integra a branch `feat/convite-link` (commit da versão `051afc2`), com **62.368.238 bytes**:
+
+* **Convite por link:** a mensagem compartilhada traz `https://where-is-fut.web.app/convite/FUT-XXXX-XXXX`. O app Android abre direto em **Entrar por convite**, com o código preenchido (App Links verificados por `/.well-known/assetlinks.json`, plugin `app_links` 7.2.2). Sem o app, abre o site. O convite fica guardado no aparelho por até 7 dias, durante o cadastro e a confirmação do e-mail. Ver [convite por link](convite_por_link.md).
+* **Download:** a mensagem aponta para a Release mais recente no GitHub, agora que o repositório é público.
+* **Site:** páginas `/convite/...` com os mesmos cabeçalhos de segurança da página inicial.
+
+As regras do Firestore não mudaram. O site foi publicado antes da instalação do APK, porque a verificação do domínio acontece na instalação.
+
+O APK passou na auditoria do script de publicação (assinatura RSA 4096/v2 com o mesmo certificado, alinhamento de 16 KiB, pacote `com.whereisfut.where_is_fut`, target 36, arquiteturas ARM/ARM64/x86_64, ausência de `debuggable` e de segredos). O manifesto do APK traz o filtro `autoVerify` para `where-is-fut.web.app` com o prefixo `/convite/`. Foi instalado como atualização direta da 0.3.0+16 no AVD exclusivo `WhereIsFut_Release_API_30`:
+
+* o Android verificou o domínio (estado `always` em `dumpsys package d`) e a API Digital Asset Links do Google reconheceu a declaração do site;
+* o link aberto sem indicar o aplicativo, como faz o WhatsApp, abriu o app direto, sem o seletor, nas boas-vindas com o aviso do convite;
+* o login de uma conta inexistente foi recusado com a mensagem de credenciais, o que confirma o Firebase online;
+* o logcat não registrou exceções.
+
+No código integrado, idêntico ao da branch validada, passaram a análise estática e os 237 testes Flutter. Na branch passaram também a integração `firebase_emulators_test`, a conferência em tela no Android com Firebase local e os roteiros web do convite por link (68/68) e base (45/45).
+
+A entrada num grupo pelo link não foi conferida no APK release com conta online, porque exige uma conta confirmada. O WhatsApp real e o iPhone real não foram conferidos.
+
+SHA-256 do arquivo:
+
+```text
+DE645E76C2577EF9D04420E9227F79E6CA18ACBD0919BBD49C0A05F8DCB5F629
+```
+
 ## Publicar no GitHub Releases
 
 Cada nova alteração validada deve atualizar a versão em `pubspec.yaml`, recompilar o APK release assinado e publicar (ou atualizar) uma release em `https://github.com/alexbest22/WhereIsFut/releases` para download direto do aplicativo, descrevendo em português tudo o que foi adicionado naquela versão:
