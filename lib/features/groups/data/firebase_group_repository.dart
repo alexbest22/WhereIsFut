@@ -616,6 +616,14 @@ final class FirebaseGroupRepository implements GroupRepository {
       await matches.cancel(groupId, match.id, operationId: createOperationId());
     }
     _checkSession(uid);
+    // A cópia da foto sai antes do vínculo, enquanto a pessoa ainda é
+    // integrante. Com o vínculo inativo ela já não seria lida; uma falha
+    // aqui não impede a saída.
+    try {
+      await _firestore.doc('groups/$groupId/fotos/$uid').delete();
+    } on FirebaseException {
+      _checkSession(uid);
+    }
     try {
       await selfRef.update({'ativo': false});
     } on FirebaseException catch (error, stack) {
