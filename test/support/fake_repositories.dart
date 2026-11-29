@@ -169,6 +169,9 @@ class FakeGroups implements GroupRepository {
   final owners = <String, String>{};
   final membersByGroup = <String, List<GroupMember>>{};
   final matchesByGroup = <String, List<GroupMatchRecord>>{};
+
+  /// Partidas de temporadas já encerradas, que continuam nas conquistas.
+  final archivedMatchesByGroup = <String, List<GroupMatchRecord>>{};
   final attributesByUid = <String, PlayerAttributes>{};
   Object? rankingError;
   Object? managementError;
@@ -404,6 +407,15 @@ class FakeGroups implements GroupRepository {
   }
 
   @override
+  Future<List<GroupMatchRecord>> listMatchRecords(String groupId) async {
+    if (rankingError != null) throw rankingError!;
+    return GroupMatchRecord.byFinish([
+      ...?archivedMatchesByGroup[groupId],
+      ...?matchesByGroup[groupId],
+    ]);
+  }
+
+  @override
   Future<List<HallOfFameSeason>> listSeasons(String groupId) async {
     if (rankingError != null) throw rankingError!;
     return (seasonsByGroup[groupId] ?? const []).reversed.toList();
@@ -434,6 +446,9 @@ class FakeGroups implements GroupRepository {
     );
     (seasonsByGroup[groupId] ??= []).add(season);
     seasonStarts[groupId] = now;
+    (archivedMatchesByGroup[groupId] ??= []).addAll(
+      matchesByGroup[groupId] ?? const [],
+    );
     matchesByGroup[groupId] = [];
     return season;
   }
