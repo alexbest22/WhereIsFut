@@ -62,6 +62,20 @@ class FakeMvp implements MvpRepository {
     castBy(uid, target);
   }
 
+  /// Apurações de outras partidas, por partida, para a retrospectiva.
+  final talliesByMatch = <String, MvpTally>{};
+  final tallyRequests = <List<String>>[];
+
+  @override
+  Future<Map<String, MvpTally>> tallies(
+    String groupId,
+    List<String> matchIds,
+  ) async {
+    if (watchError != null) throw watchError!;
+    tallyRequests.add(matchIds);
+    return {for (final m in matchIds) m: talliesByMatch[m] ?? MvpTally.empty};
+  }
+
   @override
   Future<void> award(String groupId, String matchId, String winner) async {
     awardCalls.add(winner);
