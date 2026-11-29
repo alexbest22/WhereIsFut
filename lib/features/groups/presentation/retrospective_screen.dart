@@ -10,6 +10,7 @@ import '../../../core/theme/app_colors.dart';
 import '../../../core/utils/group_time.dart';
 import '../../../core/utils/plural.dart';
 import '../../auth/presentation/auth_providers.dart';
+import '../../../core/widgets/player_card_widget.dart';
 import '../../cards/data/card_exporter.dart';
 import '../../matches/domain/mvp_vote.dart';
 import '../../matches/presentation/mvp_providers.dart';
@@ -98,6 +99,14 @@ class _RetrospectiveScreenState extends ConsumerState<RetrospectiveScreen> {
     final messenger = ScaffoldMessenger.of(context);
     try {
       final exporter = ref.read(cardExporterProvider);
+      // A foto da carta precisa estar decodificada antes da captura.
+      final photo = ref.read(avatarProvider(widget.uid)).asData?.value;
+      if (photo != null) {
+        await precacheImage(
+          ResizeImage(MemoryImage(photo), width: 512, height: 512),
+          context,
+        );
+      }
       final png = await capturePlayerCard(_capture);
       var result = exporter.canShare && !download
           ? await exporter.share(png, origin, image: retrospectiveImage)
@@ -165,6 +174,19 @@ class _RetrospectiveScreenState extends ConsumerState<RetrospectiveScreen> {
         ref.watch(groupMembersProvider(key)).asData?.value ??
         const <GroupMember>[];
     final career = ref.watch(careerProvider(widget.uid)).asData?.value;
+    final profile = ref.watch(profileProvider(widget.uid)).asData?.value;
+    final photo = ref.watch(avatarProvider(widget.uid)).asData?.value;
+    // Carta atual, com a foto do perfil, na página da evolução e na arte.
+    Widget? cardOf(double width) => profile == null
+        ? null
+        : PlayerCardWidget(
+            uid: widget.uid,
+            name: profile.displayName,
+            position: profile.position,
+            attributes: career?.attributes ?? profile.attributes,
+            photo: photo,
+            width: width,
+          );
     Widget retry(Object error, VoidCallback again) => _Message(
       icon: Icons.wifi_off_rounded,
       title: 'Não foi possível montar a retrospectiva',
@@ -206,6 +228,7 @@ class _RetrospectiveScreenState extends ConsumerState<RetrospectiveScreen> {
                   now: DateTime.now(),
                 ),
                 members,
+                cardOf,
               ),
             );
       },
@@ -220,7 +243,11 @@ class _RetrospectiveScreenState extends ConsumerState<RetrospectiveScreen> {
     );
   }
 
-  Widget _story(SeasonRetrospective r, List<GroupMember> members) {
+  Widget _story(
+    SeasonRetrospective r,
+    List<GroupMember> members,
+    Widget? Function(double width) cardOf,
+  ) {
     final me = members.where((m) => m.uid == widget.uid).firstOrNull;
     final period = seasonPeriod(r.window, widget.timeZone);
     if (!r.played) {
@@ -311,9 +338,11 @@ class _RetrospectiveScreenState extends ConsumerState<RetrospectiveScreen> {
               ? 'Nenhuma conquista nova nesta temporada.'
               : 'Conquistas da temporada:',
         ],
-        footer: r.achievements.isEmpty
-            ? null
-            : Wrap(
+        footer: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            if (r.achievements.isNotEmpty)
+              Wrap(
                 spacing: 8,
                 runSpacing: 8,
                 children: [
@@ -328,6 +357,17 @@ class _RetrospectiveScreenState extends ConsumerState<RetrospectiveScreen> {
                     ),
                 ],
               ),
+            if (cardOf(170) case final card?) ...[
+              const SizedBox(height: 20),
+              Text(
+                'Sua carta hoje',
+                style: Theme.of(context).textTheme.titleMedium,
+              ),
+              const SizedBox(height: 10),
+              Center(child: card),
+            ],
+          ],
+        ),
       ),
       _SummarySlide(
         key: const Key('retro-slide-summary'),
@@ -336,6 +376,7 @@ class _RetrospectiveScreenState extends ConsumerState<RetrospectiveScreen> {
           playerName: me?.name ?? 'Você',
           groupName: widget.groupName,
           period: period,
+          card: cardOf(96),
         ),
       ),
     ];
@@ -360,6 +401,7 @@ class _RetrospectiveScreenState extends ConsumerState<RetrospectiveScreen> {
                   playerName: me?.name ?? 'Você',
                   groupName: widget.groupName,
                   period: period,
+                  card: cardOf(96),
                 ),
               ),
             ),
