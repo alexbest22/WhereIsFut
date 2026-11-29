@@ -209,40 +209,63 @@ void main() {
       expect(inviteCodeAlphabet, isNot(contains(RegExp('[01IO]'))));
     });
 
-    test('mensagens trazerem grupo, código e orientação, sem validade', () {
-      const code = GroupJoinCode(
-        code: 'K7M2QX9P',
-        kind: JoinCodeKind.group,
-        uses: 3,
-      );
-      final message = joinCodeMessage(group: _group, code: code);
-      expect(message, contains('"Futsal de Quarta"'));
-      expect(message, contains('Código do grupo: FUT-K7M2-QX9P'));
-      expect(message, isNot(contains('Válido')));
-      expect(message, contains('Entrar por convite'));
-      expect(message, contains('Peça o instalador'));
-      expect(
-        joinCodeMessage(
+    test(
+      'mensagens trazerem grupo, link, código e orientação, sem validade',
+      () {
+        const code = GroupJoinCode(
+          code: 'K7M2QX9P',
+          kind: JoinCodeKind.group,
+          uses: 3,
+        );
+        final message = joinCodeMessage(group: _group, code: code);
+        expect(message, contains('"Futsal de Quarta"'));
+        // Em linha própria, para o WhatsApp torná-lo tocável sem pontuação.
+        expect(
+          message,
+          contains('\nhttps://where-is-fut.web.app/convite/FUT-K7M2-QX9P\n'),
+        );
+        expect(message, contains('Código do grupo: FUT-K7M2-QX9P'));
+        expect(message, isNot(contains('Válido')));
+        expect(message, contains('Entrar por convite'));
+        // Desde que o repositório ficou público, a Release serve de download.
+        expect(
+          message,
+          contains(
+            'Para instalar no Android: '
+            'https://github.com/alexbest22/WhereIsFut/releases/latest',
+          ),
+        );
+        expect(message, isNot(contains('Peça o instalador')));
+        expect(
+          joinCodeMessage(
+            group: _group,
+            code: code,
+            downloadUrl: 'https://exemplo.test/app.apk',
+          ),
+          contains('Para instalar no Android: https://exemplo.test/app.apk'),
+        );
+        final noDownload = joinCodeMessage(
           group: _group,
           code: code,
-          downloadUrl: 'https://exemplo.test/app.apk',
-        ),
-        contains('Baixe aqui: https://exemplo.test/app.apk'),
-      );
-      final invite = joinCodeMessage(
-        group: _group,
-        code: const GroupJoinCode(
-          code: 'P3RT6YBC',
-          kind: JoinCodeKind.individual,
-          uses: 0,
-        ),
-      );
-      expect(
-        invite,
-        contains('Código individual (vale para uma pessoa): FUT-P3RT-6YBC'),
-      );
-      expect(invite, isNot(contains('Válido')));
-    });
+          downloadUrl: '',
+        );
+        expect(noDownload, contains('O link abre o WhereIsFut no navegador.'));
+        expect(noDownload, isNot(contains('Para instalar')));
+        final invite = joinCodeMessage(
+          group: _group,
+          code: const GroupJoinCode(
+            code: 'P3RT6YBC',
+            kind: JoinCodeKind.individual,
+            uses: 0,
+          ),
+        );
+        expect(
+          invite,
+          contains('Código individual (vale para uma pessoa): FUT-P3RT-6YBC'),
+        );
+        expect(invite, isNot(contains('Válido')));
+      },
+    );
 
     test('convite individual ficar usado após uma entrada', () {
       const fresh = GroupJoinCode(
