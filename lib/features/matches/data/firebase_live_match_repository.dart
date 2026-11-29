@@ -9,6 +9,7 @@ import '../domain/live_match_models.dart';
 import '../domain/match_evolution_engine.dart';
 import '../domain/match_outcome.dart';
 import '../domain/team_rotation.dart';
+import '../domain/teammate_history.dart';
 
 final class FirebaseLiveMatchRepository implements LiveMatchRepository {
   FirebaseLiveMatchRepository(this._db, this._auth, this.uid);
@@ -150,6 +151,7 @@ final class FirebaseLiveMatchRepository implements LiveMatchRepository {
     required String operationId,
     int teamCount = 2,
     int? playersPerTeam,
+    bool separateTeammates = true,
   }) async {
     _session();
     final mr = _match(g, m), dr = _draw(g, m, operationId);
@@ -179,42 +181,53 @@ final class FirebaseLiveMatchRepository implements LiveMatchRepository {
         'Confirme pelo menos $effectiveTeams jogadores para dividir em $effectiveTeams equipes.',
       );
     }
-    final members = await _db
+    // O histórico das duplas é lido junto com as cartas, sem atrasar o sorteio.
+    final historyLoad = separateTeammates
+        ? _recentTeammates(g)
+        : Future.value(TeammateHistory.empty);
+    final playersLoad = _db
         .collection('groups/$g/members')
         .where('ativo', isEqualTo: true)
-        .get(const GetOptions(source: Source.server));
-    final byUid = {for (final p in members.docs) p.id: p.data()};
-    final sources = await Future.wait(
-      roster.map((id) async {
-        final member = byUid[id];
-        if (member == null) {
-          throw StateError('A lista mudou. Atualize as presenças.');
-        }
-        final career = PlayerCareer.fromMap(
-          (await _db
-                  .doc('playerStats/$id')
-                  .get(const GetOptions(source: Source.server)))
-              .data(),
-        );
-        return TeamPlayer(
-          uid: id,
-          name: member['nomeExibicao'] as String,
-          position: member['posicaoNoGrupo'] as String,
-          attributes: career.attributes,
-          careerVersion: career.version,
-          strengthOverride: member['forcaSorteio'] as int?,
-        );
-      }),
-    );
+        .get(const GetOptions(source: Source.server))
+        .then((members) {
+          final byUid = {for (final p in members.docs) p.id: p.data()};
+          return Future.wait(
+            roster.map((id) async {
+              final member = byUid[id];
+              if (member == null) {
+                throw StateError('A lista mudou. Atualize as presenças.');
+              }
+              final career = PlayerCareer.fromMap(
+                (await _db
+                        .doc('playerStats/$id')
+                        .get(const GetOptions(source: Source.server)))
+                    .data(),
+              );
+              return TeamPlayer(
+                uid: id,
+                name: member['nomeExibicao'] as String,
+                position: member['posicaoNoGrupo'] as String,
+                attributes: career.attributes,
+                careerVersion: career.version,
+                strengthOverride: member['forcaSorteio'] as int?,
+              );
+            }),
+          );
+        });
+    final loaded = await Future.wait<Object>([playersLoad, historyLoad]);
+    final sources = loaded[0] as List<TeamPlayer>,
+        history = loaded[1] as TeammateHistory;
     final seed = operationId.codeUnits.fold<int>(
       2166136261,
       (v, c) => ((v ^ c) * 16777619) & 0x7fffffff,
     );
+    _session();
     final assigned = await compute(_balance, (
       sources,
       seed,
       effectiveTeams,
       playersPerTeam,
+      history.toMap(),
     ));
     await _db.runTransaction((tx) async {
       final old = await tx.get(dr), match = await tx.get(mr);
@@ -302,13 +315,54 @@ final class FirebaseLiveMatchRepository implements LiveMatchRepository {
     return _loadDraw(g, m, operationId);
   }
 
-  static List<TeamPlayer> _balance((List<TeamPlayer>, int, int, int?) args) =>
-      BalancedTeamDraw.split(
-        args.$1,
-        seed: args.$2,
-        teamCount: args.$3,
-        playersPerTeam: args.$4,
-      );
+  static List<TeamPlayer> _balance(
+    (List<TeamPlayer>, int, int, int?, Map<String, int>) args,
+  ) => BalancedTeamDraw.split(
+    args.$1,
+    seed: args.$2,
+    teamCount: args.$3,
+    playersPerTeam: args.$4,
+    history: TeammateHistory.fromMap(args.$5),
+  );
+
+  /// Quem jogou no mesmo time nas últimas partidas encerradas do grupo. A
+  /// consulta é a mesma do ranking (todas as encerradas); só os times das
+  /// mais recentes são lidos.
+  Future<TeammateHistory> _recentTeammates(String g) async {
+    final finished = await _db
+        .collection('groups/$g/matches')
+        .where('status', isEqualTo: 'finalizada')
+        .get(const GetOptions(source: Source.server));
+    DateTime? finishedAt(QueryDocumentSnapshot<Map<String, dynamic>> doc) {
+      final value = (doc.data()['jogo'] as Map?)?['finalizadaEm'];
+      return value is Timestamp ? value.toDate() : null;
+    }
+
+    final recent =
+        finished.docs
+            .where(
+              (doc) =>
+                  finishedAt(doc) != null &&
+                  doc.data()['sorteioAtual'] is String,
+            )
+            .toList()
+          ..sort((a, b) => finishedAt(b)!.compareTo(finishedAt(a)!));
+    final lineups = await Future.wait(
+      recent.take(TeammateHistory.recentMatches).map((doc) async {
+        final players = await doc.reference
+            .collection('lineups')
+            .doc(doc.data()['sorteioAtual'] as String)
+            .collection('players')
+            .get(const GetOptions(source: Source.server));
+        return {
+          for (final p in players.docs)
+            if (p.data()['time'] is String) p.id: p.data()['time'] as String,
+        };
+      }),
+    );
+    return TeammateHistory.fromLineups(lineups);
+  }
+
   @override
   Future<void> start(
     String g,
