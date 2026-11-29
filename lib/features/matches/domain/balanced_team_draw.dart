@@ -2,11 +2,24 @@ import 'dart:math';
 import 'dart:typed_data';
 
 import 'live_match_models.dart';
+import 'teammate_history.dart';
 
 /// Encontra o ótimo global da diferença de força total para 2 equipes e
 /// distribuição balanceada multi-equipes (2 a 10 times), respeitando tamanhos
 /// e quantidade de goleiros. Empates usam posição, atributos e uma semente.
+///
+/// Com um [TeammateHistory], separa as "panelinhas": aceita uma folga de até
+/// 1 ponto de força total por jogador de cada time para repetir menos as
+/// duplas que já jogaram juntas.
 abstract final class BalancedTeamDraw {
+  /// Acima disso a busca por duplas fica lenta no celular e é dispensada.
+  static const maxPlayersToSeparate = 40;
+
+  /// Folga de força total aceita para separar duplas: 1 ponto por jogador de
+  /// um time.
+  static int separationTolerance(int playerCount, int teamCount) =>
+      max(1, playerCount ~/ teamCount);
+
   static const List<String> teamLabels = [
     'A',
     'B',
@@ -48,6 +61,7 @@ abstract final class BalancedTeamDraw {
     required int seed,
     int teamCount = 2,
     int? playersPerTeam,
+    TeammateHistory history = TeammateHistory.empty,
   }) {
     final effectiveTeams = resolveTeamCount(
       input.length,
@@ -66,7 +80,12 @@ abstract final class BalancedTeamDraw {
       );
     }
     if (effectiveTeams > 2) {
-      return _splitMulti(input, seed: seed, teamCount: effectiveTeams);
+      return _splitMulti(
+        input,
+        seed: seed,
+        teamCount: effectiveTeams,
+        history: history,
+      );
     }
     final random = Random(seed),
         players = List<TeamPlayer>.of(input)
@@ -151,10 +170,16 @@ abstract final class BalancedTeamDraw {
       best = improved;
       bestScore = score;
     }
+    best = _separate(
+      best!,
+      history,
+      balance: _score,
+      tolerance: separationTolerance(players.length, 2),
+    );
     if (random.nextBool()) {
-      best = best!.map((p) => p.assigned(p.team == 'A' ? 'B' : 'A')).toList();
+      best = best.map((p) => p.assigned(p.team == 'A' ? 'B' : 'A')).toList();
     }
-    best!.sort(_compareAssigned);
+    best.sort(_compareAssigned);
     return List.unmodifiable(best);
   }
 
@@ -162,6 +187,7 @@ abstract final class BalancedTeamDraw {
     List<TeamPlayer> input, {
     required int seed,
     required int teamCount,
+    required TeammateHistory history,
   }) {
     final random = Random(seed);
     final players = List<TeamPlayer>.of(input)
@@ -286,6 +312,13 @@ abstract final class BalancedTeamDraw {
       bestScore = score;
     }
 
+    best = _separate(
+      best,
+      history,
+      balance: (p) => _scoreMulti(p, labels),
+      tolerance: separationTolerance(players.length, teamCount),
+    );
+
     final shuffledLabels = List<String>.of(labels)..shuffle(random);
     final labelMap = {
       for (var i = 0; i < labels.length; i++) labels[i]: shuffledLabels[i],
@@ -293,6 +326,63 @@ abstract final class BalancedTeamDraw {
     best = best.map((p) => p.assigned(labelMap[p.team]!)).toList()
       ..sort(_compareAssigned);
     return List.unmodifiable(best);
+  }
+
+  /// Troca jogadores da mesma categoria entre times para repetir menos
+  /// duplas, enquanto a diferença de força couber em [tolerance]. Dentro da
+  /// folga, desempata pelos critérios do equilíbrio ([balance]), cujo
+  /// primeiro item é a diferença de força.
+  static List<TeamPlayer> _separate(
+    List<TeamPlayer> start,
+    TeammateHistory history, {
+    required List<int> Function(List<TeamPlayer>) balance,
+    required int tolerance,
+  }) {
+    if (history.isEmpty || start.length > maxPlayersToSeparate) return start;
+    final n = start.length;
+    final weight = [
+      for (var i = 0; i < n; i++)
+        [
+          for (var j = 0; j < n; j++)
+            history.together(start[i].uid, start[j].uid),
+        ],
+    ];
+    if (weight.every((row) => row.every((w) => w == 0))) return start;
+    List<int> score(List<TeamPlayer> p) {
+      var repeats = 0;
+      for (var i = 0; i < n; i++) {
+        for (var j = i + 1; j < n; j++) {
+          if (p[i].team == p[j].team) repeats += weight[i][j];
+        }
+      }
+      final b = balance(p);
+      return [max(0, b.first - tolerance), repeats, ...b];
+    }
+
+    var best = start;
+    var bestScore = score(best);
+    for (var pass = 0; pass < 60; pass++) {
+      List<TeamPlayer>? improved;
+      var value = bestScore;
+      for (var i = 0; i < n; i++) {
+        for (var j = i + 1; j < n; j++) {
+          final a = best[i], b = best[j];
+          if (a.team == b.team || a.keeper != b.keeper) continue;
+          final proposal = List<TeamPlayer>.of(best);
+          proposal[i] = a.assigned(b.team);
+          proposal[j] = b.assigned(a.team);
+          final candidate = score(proposal);
+          if (_less(candidate, value)) {
+            improved = proposal;
+            value = candidate;
+          }
+        }
+      }
+      if (improved == null) break;
+      best = improved;
+      bestScore = value;
+    }
+    return best;
   }
 
   static int _compareAssigned(TeamPlayer a, TeamPlayer b) {
