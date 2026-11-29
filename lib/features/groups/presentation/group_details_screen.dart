@@ -46,6 +46,17 @@ class _GroupDetailsScreenState extends ConsumerState<GroupDetailsScreen> {
     ) {
       if (next.asData?.value case final group?) _ensureWeekly(group);
     }, fireImmediately: true);
+    _syncPhoto();
+  }
+
+  /// Sem Cloud Functions, a cópia da foto de perfil no grupo é atualizada
+  /// quando a pessoa abre o grupo. Uma falha só adia a troca da foto.
+  Future<void> _syncPhoto() async {
+    try {
+      await ref.read(groupPhotoRepositoryProvider).syncMine(widget.groupId);
+    } catch (error) {
+      debugPrint('Foto do grupo não sincronizada: $error');
+    }
   }
 
   /// Sem Cloud Functions, a partida semanal nasce quando um responsável
