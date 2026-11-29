@@ -1,5 +1,17 @@
 import 'group_ranking.dart';
 
+/// Como uma conquista é medida.
+enum AchievementScope {
+  /// Soma de todas as partidas no grupo (gols, vitórias, partidas).
+  total,
+
+  /// Marca numa mesma partida; pode acontecer várias vezes.
+  perMatch,
+
+  /// Partidas seguidas.
+  streak,
+}
+
 /// Conquistas de cada integrante, calculadas no aparelho a partir das súmulas
 /// encerradas do grupo (as mesmas do ranking, de todas as temporadas). Não há
 /// escrita nova: nada pode ser forjado além do que as regras já protegem.
@@ -8,33 +20,116 @@ enum AchievementKind {
     title: 'Primeiro gol',
     description: 'Marque o seu primeiro gol no grupo.',
     target: 1,
+    scope: AchievementScope.total,
+    unit: ('gol', 'gols'),
+  ),
+  firstWin(
+    title: 'Primeira vitória',
+    description: 'Vença a sua primeira partida no grupo.',
+    target: 1,
+    scope: AchievementScope.total,
+    unit: ('vitória', 'vitórias'),
+  ),
+  allRounder(
+    title: 'Faz tudo',
+    description: 'Faça gol e dê assistência numa mesma partida.',
+    target: 2,
+    scope: AchievementScope.perMatch,
+    unit: ('participação', 'participações'),
   ),
   hatTrick(
     title: 'Hat-trick',
     description: 'Marque 3 gols ou mais numa mesma partida.',
     target: 3,
+    scope: AchievementScope.perMatch,
+    unit: ('gol', 'gols'),
   ),
-  tenInARow(
-    title: '10 jogos seguidos',
-    description: 'Jogue 10 partidas seguidas do grupo, sem faltar a nenhuma.',
+  poker(
+    title: 'Poker',
+    description: 'Marque 4 gols ou mais numa mesma partida.',
+    target: 4,
+    scope: AchievementScope.perMatch,
+    unit: ('gol', 'gols'),
+  ),
+  playmaker(
+    title: 'Garçom',
+    description: 'Dê 3 assistências ou mais numa mesma partida.',
+    target: 3,
+    scope: AchievementScope.perMatch,
+    unit: ('assistência', 'assistências'),
+  ),
+  wall(
+    title: 'Muralha',
+    description: 'Faça 10 defesas ou mais numa mesma partida.',
     target: 10,
+    scope: AchievementScope.perMatch,
+    unit: ('defesa', 'defesas'),
   ),
   cleanSheet(
     title: 'Paredão',
     description: 'Termine uma partida no gol sem sofrer nenhum gol.',
     target: 1,
+    scope: AchievementScope.perMatch,
+    unit: ('jogo sem sofrer gol', 'jogos sem sofrer gol'),
+  ),
+  rotationChampion(
+    title: 'Rei da quadra',
+    description: 'Seja campeão do dia num rodízio "quem ganha fica".',
+    target: 1,
+    scope: AchievementScope.perMatch,
+    unit: ('título', 'títulos'),
+  ),
+  fiveInARow(
+    title: '5 jogos seguidos',
+    description: 'Jogue 5 partidas seguidas do grupo, sem faltar a nenhuma.',
+    target: 5,
+    scope: AchievementScope.streak,
+    unit: ('partida', 'partidas'),
+  ),
+  tenInARow(
+    title: '10 jogos seguidos',
+    description: 'Jogue 10 partidas seguidas do grupo, sem faltar a nenhuma.',
+    target: 10,
+    scope: AchievementScope.streak,
+    unit: ('partida', 'partidas'),
+  ),
+  winStreak(
+    title: 'Embalado',
+    description: 'Vença 5 partidas seguidas das que você jogou.',
+    target: 5,
+    scope: AchievementScope.streak,
+    unit: ('vitória', 'vitórias'),
+  ),
+  goals25(
+    title: 'Goleador',
+    description: 'Chegue a 25 gols no grupo.',
+    target: 25,
+    scope: AchievementScope.total,
+    unit: ('gol', 'gols'),
+  ),
+  games25(
+    title: 'Veterano',
+    description: 'Chegue a 25 partidas jogadas no grupo.',
+    target: 25,
+    scope: AchievementScope.total,
+    unit: ('partida', 'partidas'),
   );
 
   const AchievementKind({
     required this.title,
     required this.description,
     required this.target,
+    required this.scope,
+    required this.unit,
   });
   final String title, description;
 
-  /// Quanto falta medir para desbloquear: gols, gols numa partida, partidas
-  /// seguidas ou jogos sem sofrer gol.
+  /// Marca que desbloqueia: gols, vitórias, partidas seguidas etc.
   final int target;
+  final AchievementScope scope;
+
+  /// Singular e plural do que é medido, para o progresso.
+  final (String, String) unit;
 }
 
 final class AchievementProgress {
@@ -51,7 +146,7 @@ final class AchievementProgress {
   final DateTime? unlockedAt;
   final String? unlockedInMatch;
 
-  /// Quantas vezes aconteceu: partidas com hat-trick, jogos sem sofrer gol.
+  /// Partidas em que a marca aconteceu (só nas medidas por partida).
   final int times;
 
   /// Melhor marca até agora, limitada ao alvo, para a barra de progresso.
@@ -84,95 +179,91 @@ final class MemberAchievements {
   int get unlockedCount => items.values.where((a) => a.unlocked).length;
 }
 
+/// Contadores de uma pessoa enquanto as partidas são percorridas.
+final class _Tally {
+  int goals = 0, wins = 0, games = 0, presence = 0, winRun = 0;
+  final best = <AchievementKind, int>{};
+  final times = <AchievementKind, int>{};
+  final unlocked = <AchievementKind, GroupMatchRecord>{};
+}
+
 abstract final class Achievements {
-  /// Conquistas por integrante. As partidas são ordenadas pelo encerramento;
-  /// a sequência de jogos conta só as partidas desde a primeira da pessoa.
+  /// Conquistas por integrante. As partidas são ordenadas pelo encerramento.
+  /// A sequência de presença zera quando a pessoa falta; a de vitórias,
+  /// quando ela perde ou empata (faltar não interrompe).
   static Map<String, MemberAchievements> calculate(
     Iterable<GroupMatchRecord> matches,
   ) {
     final ordered = GroupMatchRecord.byFinish(matches);
-    final goals = <String, int>{},
-        bestGoals = <String, int>{},
-        hatTricks = <String, int>{},
-        cleanSheets = <String, int>{},
-        streak = <String, int>{},
-        bestStreak = <String, int>{};
-    final unlocked = <String, Map<AchievementKind, GroupMatchRecord>>{};
-    void unlock(String uid, AchievementKind kind, GroupMatchRecord match) =>
-        (unlocked[uid] ??= {}).putIfAbsent(kind, () => match);
+    final tallies = <String, _Tally>{};
 
     for (final match in ordered) {
       final present = <String>{};
       final outcome = match.outcome;
       for (final p in match.players) {
         if (!present.add(p.uid)) continue;
-        final uid = p.uid;
-        goals[uid] = (goals[uid] ?? 0) + p.goals;
-        if (p.goals > (bestGoals[uid] ?? 0)) bestGoals[uid] = p.goals;
-        if (p.goals >= 1) unlock(uid, AchievementKind.firstGoal, match);
-        if (p.goals >= AchievementKind.hatTrick.target) {
-          hatTricks[uid] = (hatTricks[uid] ?? 0) + 1;
-          unlock(uid, AchievementKind.hatTrick, match);
+        final t = tallies.putIfAbsent(p.uid, _Tally.new);
+        final won = outcome.won(p.team);
+        t.goals += p.goals;
+        t.games++;
+        t.presence++;
+        if (won) {
+          t.wins++;
+          t.winRun++;
+        } else {
+          t.winRun = 0;
         }
-        // No rodízio, o time que não jogou nenhuma queda não conta.
-        if (p.position == 'goleiro' && outcome.cleanSheet(p.team)) {
-          cleanSheets[uid] = (cleanSheets[uid] ?? 0) + 1;
-          unlock(uid, AchievementKind.cleanSheet, match);
-        }
-        final run = (streak[uid] ?? 0) + 1;
-        streak[uid] = run;
-        if (run > (bestStreak[uid] ?? 0)) bestStreak[uid] = run;
-        if (run >= AchievementKind.tenInARow.target) {
-          unlock(uid, AchievementKind.tenInARow, match);
+        final values = <AchievementKind, int>{
+          AchievementKind.firstGoal: t.goals,
+          AchievementKind.firstWin: t.wins,
+          AchievementKind.allRounder:
+              (p.goals > 0 ? 1 : 0) + (p.assists > 0 ? 1 : 0),
+          AchievementKind.hatTrick: p.goals,
+          AchievementKind.poker: p.goals,
+          AchievementKind.playmaker: p.assists,
+          AchievementKind.wall: p.saves,
+          // No rodízio, o time que não jogou nenhuma queda não conta.
+          AchievementKind.cleanSheet:
+              p.position == 'goleiro' && outcome.cleanSheet(p.team) ? 1 : 0,
+          AchievementKind.rotationChampion: match.rotation != null && won
+              ? 1
+              : 0,
+          AchievementKind.fiveInARow: t.presence,
+          AchievementKind.tenInARow: t.presence,
+          AchievementKind.winStreak: t.winRun,
+          AchievementKind.goals25: t.goals,
+          AchievementKind.games25: t.games,
+        };
+        for (final MapEntry(key: kind, :value) in values.entries) {
+          if (value > (t.best[kind] ?? 0)) t.best[kind] = value;
+          if (value < kind.target) continue;
+          t.unlocked.putIfAbsent(kind, () => match);
+          if (kind.scope == AchievementScope.perMatch) {
+            t.times[kind] = (t.times[kind] ?? 0) + 1;
+          }
         }
       }
-      for (final uid in streak.keys) {
-        if (!present.contains(uid)) streak[uid] = 0;
+      for (final MapEntry(key: uid, value: t) in tallies.entries) {
+        if (!present.contains(uid)) t.presence = 0;
       }
     }
 
-    final result = <String, MemberAchievements>{};
-    for (final uid in streak.keys) {
-      AchievementProgress item(
-        AchievementKind kind,
-        int best, [
-        int times = 0,
-      ]) {
-        final match = unlocked[uid]?[kind];
-        return AchievementProgress(
-          kind: kind,
-          unlockedAt: match?.finishedAt,
-          unlockedInMatch: match?.matchId,
-          times: times,
-          best: best.clamp(0, kind.target),
-        );
-      }
-
-      result[uid] = MemberAchievements(
-        uid: uid,
-        currentStreak: streak[uid] ?? 0,
-        items: {
-          AchievementKind.firstGoal: item(
-            AchievementKind.firstGoal,
-            goals[uid] ?? 0,
-          ),
-          AchievementKind.hatTrick: item(
-            AchievementKind.hatTrick,
-            bestGoals[uid] ?? 0,
-            hatTricks[uid] ?? 0,
-          ),
-          AchievementKind.tenInARow: item(
-            AchievementKind.tenInARow,
-            bestStreak[uid] ?? 0,
-          ),
-          AchievementKind.cleanSheet: item(
-            AchievementKind.cleanSheet,
-            cleanSheets[uid] ?? 0,
-            cleanSheets[uid] ?? 0,
-          ),
-        },
-      );
-    }
-    return result;
+    return {
+      for (final MapEntry(key: uid, value: t) in tallies.entries)
+        uid: MemberAchievements(
+          uid: uid,
+          currentStreak: t.presence,
+          items: {
+            for (final kind in AchievementKind.values)
+              kind: AchievementProgress(
+                kind: kind,
+                unlockedAt: t.unlocked[kind]?.finishedAt,
+                unlockedInMatch: t.unlocked[kind]?.matchId,
+                times: t.times[kind] ?? 0,
+                best: (t.best[kind] ?? 0).clamp(0, kind.target),
+              ),
+          },
+        ),
+    };
   }
 }
