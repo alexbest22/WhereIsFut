@@ -313,6 +313,34 @@ SHA-256 do arquivo:
 E8420DAF41B333119F3F6043EC7F50EF759FCD755B9C49DB78D27A8383B352A6
 ```
 
+O APK **0.3.0+16**, gerado em **28/11/2026**, integra as branches `feat/abrir-local-mapa`, `feat/partida-semanal`, `feat/lembretes-locais`, `test/integracao-sumula-aviso` e `test/integracao-cadastro` (commit da versão `2a1f05e`), com **62.333.638 bytes**:
+
+* **Partida toda semana:** chave no formulário do grupo, com vagas; a partida `semanal_AAAAMMDD` nasce quando um responsável abre o grupo, 3 dias antes do horário, sem duplicar nem recriar a semana cancelada. **Criar partida** sugere a próxima data do horário semanal. Ver [partida semanal](partida_semanal.md).
+* **Lembretes no celular:** presença 24 h antes para quem não está na lista e craque 30 min antes do fim da votação, agendados no aparelho (`flutter_local_notifications` 22.3.3, horário inexato). Permissões novas: `POST_NOTIFICATIONS`, `VIBRATE` e `RECEIVE_BOOT_COMPLETED`; sem alarme exato. Ver [lembretes locais](lembretes_locais.md).
+* **Local no mapa:** o local do grupo abre no Google Maps ou no Waze, ou é copiado; o campo do formulário sugere rua, bairro e cidade.
+* **Política de privacidade:** seção dos lembretes, versão de 28/11/2026.
+* **Testes de integração:** a súmula esperava o aviso de lance sumir antes de tocar em botões, e o cadastro fecha o teclado preso de execuções interrompidas.
+
+As regras do Firestore mudaram (campo `recorrencia` do grupo) e precisam ser publicadas em `where-is-fut` antes do APK.
+
+O APK passou na auditoria do script de publicação (assinatura RSA 4096/v2 com o mesmo certificado, alinhamento de 16 KiB, pacote `com.whereisfut.where_is_fut`, target 36, arquiteturas ARM/ARM64/x86_64, ausência de `debuggable` e de segredos). O ícone `ic_notificacao` está no APK release. Foi instalado como atualização direta da 0.2.4+15 no AVD exclusivo `WhereIsFut_Release_API_30`; recusou o login de uma conta inexistente com a mensagem de credenciais, o que confirma o Firebase online. O logcat não registrou exceções.
+
+No código integrado passaram:
+
+* a análise estática e os 227 testes Flutter;
+* os 96 testes de backend (regras, limpeza e backup);
+* as integrações `firebase_emulators_test` e `live_match_test` no AVD com Firebase local;
+* a conferência em tela no Android com Firebase local: convite dos lembretes na tela inicial, local tocável nos detalhes e formulário com a dica do local e a chave da partida semanal, com fonte 1,0 e 1,3;
+* os roteiros web base (45/45), grupos (64/64), mapa (41/41), partida semanal (33/33) e privacidade (46/46) em release.
+
+Os lembretes, a partida semanal e o mapa não foram conferidos no APK release com conta online, porque exigem uma conta confirmada. O pedido de permissão do Android 13 ou mais novo e o iPhone real não foram conferidos.
+
+SHA-256 do arquivo:
+
+```text
+C92A116798646E2E7A0D6627676DF75A86FD400783DB73605B012682C4B37D33
+```
+
 ## Publicar no GitHub Releases
 
 Cada nova alteração validada deve atualizar a versão em `pubspec.yaml`, recompilar o APK release assinado e publicar (ou atualizar) uma release em `https://github.com/alexbest22/WhereIsFut/releases` para download direto do aplicativo, descrevendo em português tudo o que foi adicionado naquela versão:
