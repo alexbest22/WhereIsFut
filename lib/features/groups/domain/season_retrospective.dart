@@ -73,6 +73,7 @@ final class SeasonRetrospective {
     required this.mvps,
     required this.position,
     this.scorerRank,
+    this.scorerShared = false,
     this.bestMatch,
     this.partner,
     this.overallStart,
@@ -92,6 +93,9 @@ final class SeasonRetrospective {
   /// Colocação entre os artilheiros da temporada (1 = artilheiro), quando
   /// a pessoa marcou.
   final int? scorerRank;
+
+  /// Outra pessoa terminou com os mesmos gols na mesma colocação.
+  final bool scorerShared;
   final RetrospectiveBestMatch? bestMatch;
   final RetrospectivePartner? partner;
 
@@ -195,8 +199,10 @@ final class SeasonRetrospective {
     }
 
     int? scorerRank;
+    var scorerShared = false;
     if (goals > 0) {
       scorerRank = 1 + goalsBy.values.where((g) => g > goals).length;
+      scorerShared = goalsBy.values.where((g) => g == goals).length > 1;
     }
 
     // Fim da temporada: a carta do primeiro sorteio depois dela ou, se não
@@ -239,6 +245,7 @@ final class SeasonRetrospective {
       mvps: mvps,
       position: pos,
       scorerRank: scorerRank,
+      scorerShared: scorerShared,
       bestMatch: best,
       partner: partner,
       overallStart: firstCard?.overall(pos),
