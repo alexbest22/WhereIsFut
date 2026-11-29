@@ -118,6 +118,9 @@ final class FirebaseAccountRepository implements AccountRepository {
       final batch = _firestore.batch();
       for (final ref in pending.skip(start).take(_membershipsPerBatch)) {
         batch.update(ref, {'ativo': false, 'nomeExibicao': deletedAccountName});
+        // A cópia da foto no grupo sai junto; com o vínculo inativo ela já
+        // não seria lida, mas é dado pessoal.
+        batch.delete(ref.parent.parent!.collection('fotos').doc(uid));
       }
       await batch.commit();
     }
