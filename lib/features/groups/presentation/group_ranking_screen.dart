@@ -13,6 +13,7 @@ import 'achievements_screen.dart';
 import 'group_labels.dart';
 import 'group_providers.dart';
 import 'hall_of_fame_screen.dart';
+import 'retrospective_screen.dart';
 
 enum RankingTab { overall, scorers, assists, keepers, wins }
 
@@ -63,6 +64,19 @@ class _GroupRankingScreenState extends ConsumerState<GroupRankingScreen> {
       ),
     ),
   );
+
+  void _openRetrospective(GroupRanking ranking) =>
+      Navigator.of(context).push<void>(
+        MaterialPageRoute(
+          builder: (_) => RetrospectiveScreen(
+            uid: widget.uid,
+            groupId: widget.groupId,
+            groupName: widget.groupName,
+            timeZone: widget.timeZone,
+            window: currentSeasonWindow(ranking),
+          ),
+        ),
+      );
 
   Future<void> _closeSeason(GroupRanking ranking) async {
     final title = await showDialog<String>(
@@ -120,6 +134,12 @@ class _GroupRankingScreenState extends ConsumerState<GroupRankingScreen> {
             onPressed: _openAchievements,
             icon: const Icon(Icons.emoji_events_outlined),
             label: const Text('Conquistas'),
+          ),
+          OutlinedButton.icon(
+            key: const Key('ranking-retrospective'),
+            onPressed: () => _openRetrospective(ranking),
+            icon: const Icon(Icons.auto_awesome_outlined),
+            label: const Text('Retrospectiva'),
           ),
           if (widget.canManage)
             FilledButton.tonalIcon(
