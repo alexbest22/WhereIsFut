@@ -13,27 +13,60 @@ import 'group_providers.dart';
 
 IconData achievementIcon(AchievementKind kind) => switch (kind) {
   AchievementKind.firstGoal => Icons.sports_soccer,
+  AchievementKind.firstWin => Icons.emoji_events_outlined,
+  AchievementKind.allRounder => Icons.swap_calls_rounded,
   AchievementKind.hatTrick => Icons.local_fire_department_outlined,
-  AchievementKind.tenInARow => Icons.event_repeat_outlined,
+  AchievementKind.poker => Icons.whatshot_outlined,
+  AchievementKind.playmaker => Icons.assistant_direction_outlined,
+  AchievementKind.wall => Icons.back_hand_outlined,
   AchievementKind.cleanSheet => Icons.shield_outlined,
+  AchievementKind.rotationChampion => Icons.workspace_premium_outlined,
+  AchievementKind.fiveInARow => Icons.event_available_outlined,
+  AchievementKind.tenInARow => Icons.event_repeat_outlined,
+  AchievementKind.winStreak => Icons.trending_up_rounded,
+  AchievementKind.goals25 => Icons.sports_score_outlined,
+  AchievementKind.games25 => Icons.military_tech_outlined,
 };
 
 Color achievementColor(AchievementKind kind) => switch (kind) {
-  AchievementKind.firstGoal => AppColors.primary,
-  AchievementKind.hatTrick => AppColors.magenta,
-  AchievementKind.tenInARow => AppColors.cyan,
-  AchievementKind.cleanSheet => AppColors.keeper,
+  AchievementKind.firstGoal ||
+  AchievementKind.firstWin ||
+  AchievementKind.rotationChampion ||
+  AchievementKind.winStreak => AppColors.primary,
+  AchievementKind.hatTrick ||
+  AchievementKind.poker ||
+  AchievementKind.goals25 => AppColors.magenta,
+  AchievementKind.allRounder ||
+  AchievementKind.playmaker ||
+  AchievementKind.fiveInARow ||
+  AchievementKind.tenInARow ||
+  AchievementKind.games25 => AppColors.cyan,
+  AchievementKind.wall || AchievementKind.cleanSheet => AppColors.keeper,
 };
 
 /// Marca já feita para uma conquista ainda bloqueada.
-String achievementProgressLabel(AchievementProgress a) => switch (a.kind) {
-  AchievementKind.firstGoal => 'Nenhum gol ainda',
-  AchievementKind.hatTrick =>
-    'Melhor partida: ${plural(a.best, 'gol', 'gols')} de 3',
-  AchievementKind.tenInARow =>
-    'Maior sequência: ${plural(a.best, 'partida', 'partidas')} de 10',
-  AchievementKind.cleanSheet => 'Nenhum jogo no gol sem sofrer gol',
-};
+String achievementProgressLabel(AchievementProgress a) {
+  final kind = a.kind;
+  if (kind == AchievementKind.allRounder) {
+    return a.best == 0
+        ? 'Nenhum gol ou assistência ainda'
+        : 'Falta o gol e a assistência na mesma partida';
+  }
+  if (kind.target == 1) {
+    return switch (kind) {
+      AchievementKind.firstWin => 'Nenhuma vitória ainda',
+      AchievementKind.cleanSheet => 'Nenhum jogo no gol sem sofrer gol',
+      AchievementKind.rotationChampion => 'Nenhum título no rodízio ainda',
+      _ => 'Nenhum ${kind.unit.$1} ainda',
+    };
+  }
+  final value = plural(a.best, kind.unit.$1, kind.unit.$2);
+  return switch (kind.scope) {
+    AchievementScope.perMatch => 'Melhor partida: $value de ${kind.target}',
+    AchievementScope.streak => 'Maior sequência: $value de ${kind.target}',
+    AchievementScope.total => '$value de ${kind.target}',
+  };
+}
 
 class AchievementsScreen extends ConsumerWidget {
   const AchievementsScreen({
@@ -109,7 +142,7 @@ class AchievementsScreen extends ConsumerWidget {
                     style: Theme.of(context).textTheme.titleLarge,
                   ),
                   const SizedBox(height: 12),
-                  for (final kind in AchievementKind.values) ...[
+                  for (final kind in _ordered(mine)) ...[
                     _AchievementTile(progress: mine[kind], timeZone: timeZone),
                     const SizedBox(height: 10),
                   ],
@@ -130,6 +163,26 @@ class AchievementsScreen extends ConsumerWidget {
             },
           ),
     );
+  }
+
+  /// Desbloqueadas primeiro (as mais recentes no topo); depois as que estão
+  /// mais perto de sair.
+  static List<AchievementKind> _ordered(MemberAchievements mine) {
+    final kinds = AchievementKind.values.toList();
+    int rank(AchievementKind k) => mine[k].unlocked ? 0 : 1;
+    kinds.sort((a, b) {
+      final byState = rank(a).compareTo(rank(b));
+      if (byState != 0) return byState;
+      final pa = mine[a], pb = mine[b];
+      if (pa.unlocked) {
+        final at = pa.unlockedAt, bt = pb.unlockedAt;
+        if (at != null && bt != null && at != bt) return bt.compareTo(at);
+      } else if (pa.fraction != pb.fraction) {
+        return pb.fraction.compareTo(pa.fraction);
+      }
+      return a.index.compareTo(b.index);
+    });
+    return kinds;
   }
 
   List<String> _holders(
