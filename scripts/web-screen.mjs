@@ -5,6 +5,7 @@
 //      [--out .dart_tool/verification] [--profile <pasta>] [--browser <exe>]
 //      [--autoplay gesture] (política real do navegador para som; padrão: liberado)
 //      [--device iphone] (agente e plataforma do iPhone, com toque: o Flutter web passa a se comportar como no iOS)
+//      [--device android] (agente e plataforma de um celular Android, com toque: o site oferece o APK)
 import {spawn} from 'node:child_process';
 import {createServer} from 'node:http';
 import {existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync} from 'node:fs';
@@ -137,6 +138,11 @@ await applyViewport();
 if (args.device === 'iphone') {
   await cdp('Emulation.setUserAgentOverride', {platform: 'iPhone',
     userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1'});
+  await cdp('Emulation.setTouchEmulationEnabled', {enabled: true, maxTouchPoints: 5});
+} else if (args.device === 'android') {
+  // O Flutter web vê o Android pelo agente com "Android" numa plataforma Linux.
+  await cdp('Emulation.setUserAgentOverride', {platform: 'Linux armv8l',
+    userAgent: 'Mozilla/5.0 (Linux; Android 14; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36'});
   await cdp('Emulation.setTouchEmulationEnabled', {enabled: true, maxTouchPoints: 5});
 } else if (args.device) throw Error(`Dispositivo desconhecido: ${args.device}.`);
 // Downloads da página vão para uma pasta própria do roteiro.
