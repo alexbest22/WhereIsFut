@@ -9,6 +9,7 @@ import '../../auth/presentation/profile_screen.dart';
 import '../../../core/utils/group_time.dart';
 import '../../../core/utils/plural.dart';
 import '../domain/group_ranking.dart';
+import 'achievements_screen.dart';
 import 'group_labels.dart';
 import 'group_providers.dart';
 import 'hall_of_fame_screen.dart';
@@ -44,6 +45,17 @@ class _GroupRankingScreenState extends ConsumerState<GroupRankingScreen> {
   void _openHall() => Navigator.of(context).push<void>(
     MaterialPageRoute(
       builder: (_) => HallOfFameScreen(
+        uid: widget.uid,
+        groupId: widget.groupId,
+        groupName: widget.groupName,
+        timeZone: widget.timeZone,
+      ),
+    ),
+  );
+
+  void _openAchievements() => Navigator.of(context).push<void>(
+    MaterialPageRoute(
+      builder: (_) => AchievementsScreen(
         uid: widget.uid,
         groupId: widget.groupId,
         groupName: widget.groupName,
@@ -102,6 +114,12 @@ class _GroupRankingScreenState extends ConsumerState<GroupRankingScreen> {
             onPressed: _openHall,
             icon: const Icon(Icons.military_tech_outlined),
             label: const Text('Hall da Fama'),
+          ),
+          OutlinedButton.icon(
+            key: const Key('ranking-achievements'),
+            onPressed: _openAchievements,
+            icon: const Icon(Icons.emoji_events_outlined),
+            label: const Text('Conquistas'),
           ),
           if (widget.canManage)
             FilledButton.tonalIcon(
