@@ -9,7 +9,11 @@ import '../domain/invite_code.dart';
 import 'group_providers.dart';
 
 class JoinGroupScreen extends ConsumerStatefulWidget {
-  const JoinGroupScreen({super.key});
+  const JoinGroupScreen({super.key, this.invite});
+
+  /// Convite recebido pelo link: o campo já abre preenchido, e a entrada
+  /// espera a pessoa tocar em "Entrar no grupo".
+  final InviteInput? invite;
   @override
   ConsumerState<JoinGroupScreen> createState() => _JoinGroupScreenState();
 }
@@ -24,6 +28,11 @@ class _JoinGroupScreenState extends ConsumerState<JoinGroupScreen> {
   @override
   void initState() {
     super.initState();
+    if (widget.invite case final invite?) {
+      _code.text = invite.display;
+      _notice = 'Código recebido pelo link do convite.';
+      return;
+    }
     // Quem copiou a mensagem do convite encontra o campo já preenchido. No
     // navegador, ler a área de transferência sem toque abre um pedido de
     // permissão ou falha; lá o usuário usa o botão de colar.
