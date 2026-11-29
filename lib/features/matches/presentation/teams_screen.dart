@@ -574,18 +574,18 @@ class _StrengthAvatar extends StatelessWidget {
     final image = photo;
     if (image == null) return CircleAvatar(child: Text('$strength'));
     return SizedBox(
-      width: 44,
-      height: 44,
+      width: 40,
+      height: 40,
       child: Stack(
         clipBehavior: Clip.none,
         children: [
           CircleAvatar(
-            radius: 22,
+            radius: 20,
             backgroundColor: AppColors.surface,
             backgroundImage: ResizeImage(
               MemoryImage(image),
-              width: 132,
-              height: 132,
+              width: 120,
+              height: 120,
             ),
           ),
           Positioned(
