@@ -7,6 +7,11 @@
       "indexes": []
     },
     {
+      "collectionGroup": "fotos",
+      "fieldPath": "jpeg",
+      "indexes": []
+    },
+    {
       "collectionGroup": "matches",
       "fieldPath": "jogo",
       "indexes": []
