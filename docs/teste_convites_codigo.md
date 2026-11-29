@@ -17,6 +17,8 @@ Conferência realizada em **19 e 20/11/2026**, seguindo o processo de [AGENTS.md
 
 Ficou para depois, por decisão do usuário: rateio da quadra e botão de Pix. Links clicáveis (App Links com domínio) também ficaram fora, porque o WhatsApp não torna clicáveis esquemas próprios como `whereisfut://`.
 
+> **Atualização (28/11/2026):** os links clicáveis chegaram com o [convite por link](convite_por_link.md), num endereço `https://` do site. A mensagem descrita neste relatório (sem link e com "peça o instalador") vale até a 0.3.0.
+
 ## Ambiente
 
 * Suíte de emuladores isolada, criada na área temporária da sessão: projeto fictício `demo-whereisfut`, Authentication `9299`, Firestore `8280`, hub `4410`. As portas padrão `8080`/`9099` estavam em uso por outro checkout (`WhereIsFut-web`), que não foi interrompido.
