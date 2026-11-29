@@ -22,19 +22,29 @@ class FakeExporter implements CardExporter {
   final calls = <String>[];
   final shareResults = <CardExportResult>[];
   Uint8List? last;
+  ShareImage? lastImage;
   @override
-  Future<CardExportResult> share(Uint8List png, ui.Rect origin) async {
+  Future<CardExportResult> share(
+    Uint8List png,
+    ui.Rect origin, {
+    ShareImage image = ShareImage.card,
+  }) async {
     calls.add('share');
     last = png;
+    lastImage = image;
     return shareResults.isEmpty
         ? CardExportResult.shared
         : shareResults.removeAt(0);
   }
 
   @override
-  Future<CardExportResult> download(Uint8List png) async {
+  Future<CardExportResult> download(
+    Uint8List png, {
+    ShareImage image = ShareImage.card,
+  }) async {
     calls.add('download');
     last = png;
+    lastImage = image;
     return CardExportResult.downloaded;
   }
 }
