@@ -1,16 +1,22 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/config/distribution_config.dart';
 import '../../../core/presentation/error_message.dart';
 import '../../../core/presentation/form_page.dart';
 import '../../../core/utils/decimal.dart';
+import '../../../core/utils/group_time.dart';
 import '../../../core/utils/operation_id.dart';
 import '../../../core/utils/plural.dart';
+import '../../groups/presentation/group_providers.dart';
 import '../domain/live_match_models.dart';
 import '../domain/team_rotation.dart';
 import '../domain/teammate_history.dart';
+import '../domain/whatsapp_message.dart';
 import 'live_providers.dart';
 import 'live_match_screen.dart';
+import 'match_providers.dart';
+import 'share_message_button.dart';
 
 class TeamsScreen extends ConsumerStatefulWidget {
   const TeamsScreen({
@@ -264,8 +270,36 @@ class _TeamsScreenState extends ConsumerState<TeamsScreen> {
     );
   }
 
+  /// Times no formato do WhatsApp, na mesma ordem da tela.
+  String _teamsMessage(TeamDraw draw) {
+    final group = ref
+        .read(groupDetailsProvider((widget.uid, widget.groupId)))
+        .asData
+        ?.value;
+    final match = ref.read(matchProvider(_key)).asData?.value;
+    return teamsMessage(
+      groupName: group?.name ?? 'Pelada',
+      when: match == null || group == null
+          ? ''
+          : groupDateTime(match.startsAt, group.timeZone),
+      teams: {
+        for (final id in draw.teamIds)
+          id: [
+            for (final p in draw.team(id)) (name: p.name, position: p.position),
+          ],
+      },
+      averages: {
+        for (final id in draw.teamIds) id: decimal(draw.average(id), 1),
+      },
+      siteUrl: DistributionConfig.siteUrl,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    // Nome, data e fuso do grupo entram nos times compartilhados.
+    ref.watch(groupDetailsProvider((widget.uid, widget.groupId)));
+    ref.watch(matchProvider(_key));
     final state = ref.watch(liveStateProvider(_key));
     return FormPage(
       title: 'Times da partida',
@@ -447,6 +481,15 @@ class _TeamsScreenState extends ConsumerState<TeamsScreen> {
                             ),
                           for (final id in draw.teamIds)
                             _team(draw, id, widget.canManage && open),
+                          if (!stale && !_ratingsChanged) ...[
+                            const SizedBox(height: 12),
+                            ShareMessageButton(
+                              key: const Key('teams-share'),
+                              label: 'Compartilhar times',
+                              subject: 'Times da pelada',
+                              message: () => _teamsMessage(draw),
+                            ),
+                          ],
                           const SizedBox(height: 16),
                           if (open && widget.canManage)
                             FilledButton.icon(
