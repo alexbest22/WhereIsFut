@@ -281,12 +281,16 @@ abstract interface class LiveMatchRepository {
   Stream<LiveMatchState> watch(String groupId, String matchId);
   Future<LiveMatchState> read(String groupId, String matchId);
   Future<TeamDraw?> draw(String groupId, String matchId);
+
+  /// Com `separateTeammates`, evita repetir no mesmo time as duplas das
+  /// últimas partidas encerradas do grupo.
   Future<TeamDraw> prepareTeams(
     String groupId,
     String matchId, {
     required String operationId,
     int teamCount = 2,
     int? playersPerTeam,
+    bool separateTeammates = true,
   });
   Future<void> setStrength(String groupId, String uid, int? strength);
   Stream<List<LiveAction>> watchEvents(String groupId, String matchId);
