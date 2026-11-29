@@ -4,6 +4,7 @@ import 'live_match_screen.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../core/config/distribution_config.dart';
 import '../../../core/presentation/error_message.dart';
 import '../../../core/presentation/form_page.dart';
 import '../../../core/utils/group_time.dart';
@@ -13,7 +14,9 @@ import '../../groups/domain/group_repository.dart';
 import '../../groups/presentation/group_providers.dart';
 import '../../reminders/presentation/reminder_providers.dart';
 import '../domain/match_repository.dart';
+import '../domain/whatsapp_message.dart';
 import 'create_match_screen.dart';
+import 'share_message_button.dart';
 import 'match_providers.dart';
 import 'match_labels.dart';
 
@@ -212,6 +215,36 @@ class _MatchDetailsScreenState extends ConsumerState<MatchDetailsScreen> {
     );
   }
 
+  /// Lista numerada no formato que a turma já usa no WhatsApp.
+  String _listMessage(
+    FootballMatch match,
+    List<AttendanceEntry> confirmed,
+    List<AttendanceEntry> waiting,
+    List<GroupMember> members,
+  ) {
+    final names = {for (final member in members) member.uid: member.name};
+    final group = ref
+        .read(groupDetailsProvider((widget.uid, widget.groupId)))
+        .asData
+        ?.value;
+    List<String> of(List<AttendanceEntry> list, SpotCategory category) => [
+      for (final entry in list)
+        if (entry.category == category) names[entry.uid] ?? 'Participante',
+    ];
+    return attendanceListMessage(
+      groupName: group?.name ?? 'Pelada',
+      location: group?.location ?? '',
+      when: groupDateTime(match.startsAt, widget.timeZone),
+      line: of(confirmed, SpotCategory.linha),
+      lineCapacity: match.lineCapacity,
+      keepers: of(confirmed, SpotCategory.goleiro),
+      keeperCapacity: match.maxGoalkeepers,
+      lineWaiting: of(waiting, SpotCategory.linha),
+      keeperWaiting: of(waiting, SpotCategory.goleiro),
+      siteUrl: DistributionConfig.siteUrl,
+    );
+  }
+
   Widget _roster(
     FootballMatch match,
     List<AttendanceEntry> entries,
@@ -258,6 +291,13 @@ class _MatchDetailsScreenState extends ConsumerState<MatchDetailsScreen> {
         ] else
           const Text('A lista está fechada para alterações.'),
         if (_error != null) InlineError(_error!),
+        const SizedBox(height: 12),
+        ShareMessageButton(
+          key: const Key('attendance-share'),
+          label: 'Compartilhar lista',
+          subject: 'Lista da pelada',
+          message: () => _listMessage(match, confirmed, waiting, members),
+        ),
         _people('Confirmados', confirmed, members),
         _people(
           'Espera de linha',
@@ -306,6 +346,8 @@ class _MatchDetailsScreenState extends ConsumerState<MatchDetailsScreen> {
             .asData
             ?.value ??
         const <GroupMember>[];
+    // Nome e local do grupo entram na lista compartilhada.
+    ref.watch(groupDetailsProvider((widget.uid, widget.groupId)));
     final current = ref.watch(matchProvider(key)).asData?.value;
     final canChange = widget.canManage && current?.status == MatchStatus.aberta;
     return FormPage(
