@@ -30,7 +30,7 @@
         ]
       },
       {
-        "regex": "^/(index\\.html|privacidade\\.html)?$",
+        "regex": "^/(index\\.html|privacidade\\.html|convite/[^/]+)?$",
         "headers": [
           {
             "key": "X-Frame-Options",
@@ -44,6 +44,15 @@
       },
       {
         "source": "/privacidade.html",
+        "headers": [
+          {
+            "key": "Cache-Control",
+            "value": "no-cache"
+          }
+        ]
+      },
+      {
+        "source": "/convite/**",
         "headers": [
           {
             "key": "Cache-Control",
