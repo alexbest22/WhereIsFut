@@ -27,6 +27,7 @@ import 'group_details_screen.dart';
 import 'group_labels.dart';
 import 'group_providers.dart';
 import 'join_group_screen.dart';
+import 'pending_invite.dart';
 
 class GroupsScreen extends ConsumerStatefulWidget {
   const GroupsScreen({super.key, required this.uid});
@@ -51,7 +52,21 @@ class _GroupsScreenState extends ConsumerState<GroupsScreen> {
         ref.read(reminderServiceProvider)?.sync(uid, groups.forReminders);
       }
     }, fireImmediately: true);
+    // Convite recebido por link: abre ao chegar à tela inicial (depois de
+    // entrar, confirmar o e-mail e preencher o perfil) ou na hora, se o link
+    // chegar com o app aberto.
+    ref.listenManual(pendingInviteProvider, (_, next) {
+      if (next != null) _openPendingInvite();
+    }, fireImmediately: true);
   }
+
+  /// Fora do ciclo de construção: o convite sai do provedor ao abrir.
+  void _openPendingInvite() =>
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        final invite = ref.read(pendingInviteProvider.notifier).take();
+        if (invite != null) _openForm(JoinGroupScreen(invite: invite));
+      });
 
   Future<void> _recoverPhoto() async {
     try {
