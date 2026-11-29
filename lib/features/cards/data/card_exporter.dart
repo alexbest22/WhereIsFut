@@ -20,6 +20,24 @@ const cardShareText =
     'Minha carta no WhereIsFut. Monte a sua e organize sua pelada: '
     '${DistributionConfig.siteUrl}';
 
+/// Nome do arquivo, título e legenda de uma imagem compartilhada.
+final class ShareImage {
+  const ShareImage({
+    required this.fileName,
+    required this.title,
+    required this.text,
+  });
+
+  /// A carta do jogador, em "Minha carta".
+  static const card = ShareImage(
+    fileName: cardFileName,
+    title: cardShareTitle,
+    text: cardShareText,
+  );
+
+  final String fileName, title, text;
+}
+
 enum CardExportResult {
   /// A folha de compartilhamento foi aberta e concluída.
   shared,
@@ -41,8 +59,15 @@ abstract interface class CardExporter {
 
   /// Se a imagem pode ser baixada como arquivo (somente na web).
   bool get canDownload;
-  Future<CardExportResult> share(Uint8List png, ui.Rect origin);
-  Future<CardExportResult> download(Uint8List png);
+  Future<CardExportResult> share(
+    Uint8List png,
+    ui.Rect origin, {
+    ShareImage image = ShareImage.card,
+  });
+  Future<CardExportResult> download(
+    Uint8List png, {
+    ShareImage image = ShareImage.card,
+  });
 }
 
 final cardExporterProvider = Provider<CardExporter>(
@@ -55,13 +80,17 @@ final class NativeCardExporter implements CardExporter {
   @override
   bool get canDownload => false;
   @override
-  Future<CardExportResult> share(Uint8List png, ui.Rect origin) async {
+  Future<CardExportResult> share(
+    Uint8List png,
+    ui.Rect origin, {
+    ShareImage image = ShareImage.card,
+  }) async {
     final result = await SharePlus.instance.share(
       ShareParams(
         files: [XFile.fromData(png, mimeType: 'image/png')],
-        fileNameOverrides: [cardFileName],
-        title: cardShareTitle,
-        text: cardShareText,
+        fileNameOverrides: [image.fileName],
+        title: image.title,
+        text: image.text,
         sharePositionOrigin: origin,
       ),
     );
@@ -71,8 +100,10 @@ final class NativeCardExporter implements CardExporter {
   }
 
   @override
-  Future<CardExportResult> download(Uint8List png) =>
-      throw UnsupportedError('Use o compartilhamento para salvar a carta.');
+  Future<CardExportResult> download(
+    Uint8List png, {
+    ShareImage image = ShareImage.card,
+  }) => throw UnsupportedError('Use o compartilhamento para salvar a imagem.');
 }
 
 Future<Uint8List> capturePlayerCard(GlobalKey key) async {
@@ -84,7 +115,7 @@ Future<Uint8List> capturePlayerCard(GlobalKey key) async {
   final image = await boundary.toImage(pixelRatio: 3);
   try {
     final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
-    if (bytes == null) throw StateError('Não foi possível exportar a carta.');
+    if (bytes == null) throw StateError('Não foi possível exportar a imagem.');
     return bytes.buffer.asUint8List();
   } finally {
     image.dispose();
