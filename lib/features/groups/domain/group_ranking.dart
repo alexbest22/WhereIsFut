@@ -59,12 +59,27 @@ final class GroupMatchRecord {
     required this.scoreB,
     required this.players,
     this.rotation,
+    this.finishedAt,
   });
 
   final String matchId;
   final int scoreA;
   final int scoreB;
   final List<GroupMatchPlayerRecord> players;
+
+  /// Encerramento no servidor; ordena as partidas nas conquistas.
+  final DateTime? finishedAt;
+
+  /// Da partida encerrada há mais tempo para a mais recente. Partidas sem
+  /// horário (dados antigos) vêm primeiro; o identificador desempata.
+  static List<GroupMatchRecord> byFinish(Iterable<GroupMatchRecord> records) =>
+      records.toList()..sort((a, b) {
+        final at = a.finishedAt, bt = b.finishedAt;
+        final byTime = at == null
+            ? (bt == null ? 0 : -1)
+            : (bt == null ? 1 : at.compareTo(bt));
+        return byTime != 0 ? byTime : a.matchId.compareTo(b.matchId);
+      });
 
   /// Rodízio "quem ganha fica": vence o campeão do dia.
   final TeamRotation? rotation;
