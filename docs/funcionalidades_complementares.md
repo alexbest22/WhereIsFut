@@ -186,3 +186,74 @@ Cobertura existente: `test/features/live_match_store_test.dart`, `test/features/
 **Offline:** fora deste backlog; manter os cenários da seção 6 na cobertura de testes ao evoluir os módulos.
 
 As seções de regras de negócio descrevem a visão de produto. Nas etapas futuras, compatibilizar as propostas com o esquema Spark e a segurança já existentes: convites atuais usam token aleatório de uso único com validade de 24 horas, e a evolução das cartas é validada por recibos. O exemplo de deep link deve ser substituído por um domínio e uma estratégia de links suportados pelo aplicativo antes da etapa 3.
+
+---
+
+## 8. Melhorias de 29/11/2026
+
+Em 29/11/2026, o usuário escolheu quatro melhorias de uma lista de ideias e, no mesmo dia, pediu mais conquistas, a carta atual na retrospectiva e a foto de perfil nos times. Cada parte está em uma branch própria e entra na próxima integração, conforme a regra de uma versão por integração. Só as fotos no grupo mudam `firestore.rules` e `firestore.indexes.json`; as regras precisam ser publicadas em `where-is-fut` na integração, antes do APK e do site.
+
+| Melhoria | Branch | O que entrega |
+| :--- | :--- | :--- |
+| Sorteio que separa as panelinhas | `feat/sorteio-panelinhas` | Opção **Separar panelinhas**, ligada por padrão, na tela de times. O sorteio lê os times das últimas 5 partidas encerradas e evita repetir as mesmas duplas, aceitando até 1 ponto de força total por jogador de cada time. Sem histórico, o resultado é idêntico ao sorteio anterior. |
+| Lista e times no WhatsApp | `feat/compartilhar-lista` (sobre a anterior) | **Compartilhar lista** na presença: lista numerada com vagas livres, goleiros e espera. **Compartilhar times** depois do sorteio: times na ordem da tela, com o goleiro marcado e a média de força. Cada botão permite enviar a outro app ou copiar o texto. |
+| Conquistas | `feat/conquistas` | **Ranking → Conquistas**: 14 conquistas calculadas no aparelho a partir das súmulas encerradas de todas as temporadas, medidas numa partida (faz tudo, hat-trick, poker, garçom, muralha, paredão, rei da quadra), no total do grupo (primeiro gol, primeira vitória, goleador, veterano) ou em sequência (5 e 10 jogos seguidos, embalado). Mostra primeiro as desbloqueadas, o progresso das que faltam e quem da turma já conseguiu cada uma. |
+| Retrospectiva da temporada | `feat/retrospectiva-temporada` (sobre a anterior) | **Ranking → Retrospectiva** (temporada atual) e **Hall da Fama → Minha retrospectiva** (encerradas). Páginas no estilo stories com partidas, vitórias, gols, títulos de craque, dupla, melhor partida, evolução da carta, carta atual com foto e conquistas, e uma arte de 1080 × 1920 para compartilhar (ou baixar, no navegador). |
+| Foto de perfil nos times | `feat/fotos-no-grupo` (sobre `feat/compartilhar-lista`) | A foto aparece na bolinha de cada jogador nos times, com a força num selo. A foto passa a ser vista pelos integrantes ativos do grupo, por decisão do usuário: uma cópia por grupo em `groups/{g}/fotos/{uid}`, atualizada ao abrir o grupo e apagada ao sair ou excluir a conta. Política de privacidade na versão de 29/11/2026. Desenho e cotas em [arquitetura de segurança](arquitetura_de_seguranca.md#fotos-e-cartas-no-spark). |
+
+Na integração, traga primeiro `feat/sorteio-panelinhas` e `feat/conquistas`; depois `feat/compartilhar-lista`, `feat/retrospectiva-temporada` e, por último, `feat/fotos-no-grupo`.
+
+## 9. Ideias para próximas versões
+
+Ideias levantadas em 29/11/2026 que ainda não foram escolhidas. O rateio com Pix (seção 1) e o anti-furo (seção 3.2) continuam no plano de produto. Itens marcados com **(rápida)** cabem em poucas horas.
+
+### Na quadra
+* **Placar em modo telão (rápida):** tela cheia na horizontal, com números grandes e cronômetro, para deixar o celular apoiado e todo mundo ver.
+* **Apito no fim da queda (rápida):** vibração e som quando o tempo ou o limite de gols da queda acaba.
+* **Escolha por capitães:** os capitães escolhem jogadores alternadamente ao vivo, como alternativa ao sorteio.
+* **Gol contra e cartões na súmula:** os cartões alimentam um ranking de fair play.
+* **Cor do colete de cada time** no sorteio e no placar.
+* **Tarefas da semana:** quem leva a bola e quem lava os coletes, em rodízio.
+
+### Organização da pelada
+* **Adicionar à agenda (rápida):** gerar um arquivo `.ics` ou um link para o Google Agenda.
+* **Previsão do tempo do dia do jogo:** a Open-Meteo é gratuita e não pede chave. Dá para avisar quando houver chuva.
+* **Vaga da espera com prazo:** quando abre uma vaga, o próximo da fila tem algumas horas para confirmar ou perde a vez.
+* **Convidado sem conta ("+1"):** o organizador adiciona um amigo avulso só pelo nome.
+* **Mensalistas com prioridade** na lista, o que se liga ao rateio.
+* **Check-in na quadra por QR Code:** o organizador mostra o código e quem lê confirma que veio. Serve de base para o anti-furo.
+* **Enquete de dia e horário** para grupos novos.
+* **Caixa do grupo:** saldo, despesas como bola, colete e água, e quem pagou, junto com o rateio.
+
+### Social e gamificação
+* **Mais conquistas** sobre a base da seção 8, como 50 partidas, craque da partida (usa as apurações) e virada.
+* **Conquistas de todos os grupos em Minha carta**, somando os grupos da pessoa.
+* **Sequência de presença por semanas:** contador de semanas seguidas jogando.
+* **Confronto direto:** retrospecto quando dois jogadores estão em times opostos.
+* **Seleção da rodada:** os melhores do dia numa formação, com arte para compartilhar.
+* **Comparar duas cartas** lado a lado.
+* **Apelido e número da camisa** na carta.
+
+### Segurança e privacidade
+* **Registro de auditoria:** quem removeu alguém, anulou um gol ou mudou um papel, gravado de forma imutável e garantido pelas regras.
+* **Confirmar a senha de novo** antes de excluir a conta, excluir o grupo ou transferir a propriedade.
+* **Denunciar ou bloquear um integrante** dentro do grupo.
+* **Limites de criação nas regras:** contadores por usuário e por dia, por exemplo para convites e partidas. Substituem o rate limiting que o Spark não tem.
+* **Comparação automática das regras no CI:** confere se o ruleset publicado em `where-is-fut` é igual ao do repositório.
+* **Varredura de segredos e dependências no CI:** gitleaks para segredos e `osv-scanner` para `pubspec.lock` e `package-lock.json`.
+* **Testes de regras com dados aleatórios:** gerar muitos documentos malformados para procurar brechas.
+* **Login com Google:** reduz senhas fracas, e o e-mail já vem confirmado.
+* Pendências já registradas em [arquitetura de segurança](arquitetura_de_seguranca.md#verificações-e-pendências): App Check com enforcement, exportação de dados, CSP completa, Workload Identity, restrição das chaves de API, bloqueio de conta e limpeza das subcoleções órfãs após excluir um grupo.
+
+### Técnico e qualidade
+* **Aviso de nova versão no app (rápida):** como o APK é instalado fora da loja, o app consulta a última Release do GitHub e oferece a atualização.
+* **Crashlytics:** gratuito no Spark. Mostra erros reais nos celulares dos jogadores.
+* **Widget Android na tela inicial** com a próxima partida e quantas vagas restam.
+* **Site instalável no iPhone (PWA):** ícone, tela cheia e a barra no tom do app.
+* **Acessibilidade com TalkBack:** rótulos na carta, no placar e na súmula.
+* **Testes de imagem (golden) das cartas** em cada raridade, para pegar regressões visuais.
+* **Notificações enviadas pelo GitHub Actions**, por exemplo "a lista abriu", com a conta de serviço já usada no backup. É um contorno da falta de servidor e exige cuidado com a cota e com a chave.
+
+### Apresentação acadêmica
+* **Modo demonstração:** um grupo de exemplo carregado com um toque, para apresentar sem depender de dados reais.
+* **Página do projeto no site:** prints, link do APK, arquitetura de segurança e testes.
