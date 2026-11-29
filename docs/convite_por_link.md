@@ -65,7 +65,11 @@ Firebase local (`demo-whereisfut`, Authentication `9099`, Firestore `8080`) com 
   * o vínculo de teste foi removido, o seed recarregado e o AVD voltou ao login do Organizador.
 * **Evidências:** `.dart_tool/verification/convite-link-web-local-*`, `convite-link-web-base-*` e `convite-link-android-local-*` (PNG, XML e logcat).
 
-**Pendente para a integração (0.3.1):** publicar o site com o `assetlinks.json` e instalar o APK release em AVD separado para confirmar a verificação (estado `verified`) e a abertura direta, sem o seletor. Também falta conferir o link num WhatsApp real e no Safari de um iPhone real.
+## Publicação na 0.3.1+17 (29/11/2026)
+
+O site foi publicado antes da instalação do APK. Com o APK release instalado como atualização da 0.3.0 no AVD `WhereIsFut_Release_API_30`, o Android verificou o domínio (estado `always`), e o link aberto sem indicar o aplicativo abriu o app direto, sem o seletor. A API Digital Asset Links do Google reconhece a declaração publicada. Detalhes em [distribuição Android](distribuicao_android.md) e [distribuição web](distribuicao_web.md).
+
+Continuam sem conferência: o link num WhatsApp real, o Safari de um iPhone real e a entrada num grupo pelo link com conta online.
 
 ## Limite da verificação no Android
 
