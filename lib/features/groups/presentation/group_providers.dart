@@ -1,9 +1,13 @@
+import 'dart:typed_data';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/firebase/firebase_providers.dart';
 import '../../../core/presentation/session_cache.dart';
 import '../../matches/presentation/match_providers.dart';
+import '../data/firebase_group_photo_repository.dart';
 import '../data/firebase_group_repository.dart';
+import '../domain/group_photos.dart';
 import '../domain/group_ranking.dart';
 import '../domain/group_repository.dart';
 import '../domain/season.dart';
@@ -16,6 +20,20 @@ final groupRepositoryProvider = Provider<GroupRepository>((ref) {
     matches: ref.watch(matchRepositoryProvider),
   );
 });
+
+final groupPhotoRepositoryProvider = Provider<GroupPhotoRepository>((ref) {
+  final services = ref.watch(firebaseServicesProvider);
+  return FirebaseGroupPhotoRepository(services.firestore, services.auth);
+});
+
+/// Fotos visíveis de quem aparece numa tela do grupo. A chave leva os
+/// identificadores separados por vírgula, para reler quando a lista muda.
+final groupPhotosProvider = FutureProvider.autoDispose
+    .family<Map<String, Uint8List>, (String, String, String)>((ref, key) {
+      final uids = key.$3.isEmpty ? <String>[] : key.$3.split(',');
+      if (uids.isEmpty) return Future.value(const {});
+      return ref.watch(groupPhotoRepositoryProvider).load(key.$2, uids);
+    });
 
 /// Chaves do [SessionCache] para os dados de grupo.
 abstract final class GroupCacheKeys {
