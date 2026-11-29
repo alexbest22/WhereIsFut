@@ -18,7 +18,9 @@ final class BrowserCardExporter implements CardExporter {
     final JSObject navigator = web.window.navigator;
     if (!navigator.has('share') || !navigator.has('canShare')) return false;
     try {
-      return web.window.navigator.canShare(_data(Uint8List(0)));
+      return web.window.navigator.canShare(
+        _data(Uint8List(0), ShareImage.card),
+      );
     } catch (_) {
       return false;
     }
@@ -29,23 +31,27 @@ final class BrowserCardExporter implements CardExporter {
   @override
   bool get canDownload => true;
 
-  static web.ShareData _data(Uint8List png) => web.ShareData(
-    title: cardShareTitle,
-    text: cardShareText,
+  static web.ShareData _data(Uint8List png, ShareImage image) => web.ShareData(
+    title: image.title,
+    text: image.text,
     files: [
       web.File(
         [png.toJS].toJS,
-        cardFileName,
+        image.fileName,
         web.FilePropertyBag(type: 'image/png'),
       ),
     ].toJS,
   );
 
   @override
-  Future<CardExportResult> share(Uint8List png, ui.Rect origin) async {
-    if (!_canShare) return download(png);
+  Future<CardExportResult> share(
+    Uint8List png,
+    ui.Rect origin, {
+    ShareImage image = ShareImage.card,
+  }) async {
+    if (!_canShare) return download(png, image: image);
     try {
-      await web.window.navigator.share(_data(png)).toDart;
+      await web.window.navigator.share(_data(png, image)).toDart;
       return CardExportResult.shared;
     } catch (error) {
       final name = _errorName(error);
@@ -69,13 +75,16 @@ final class BrowserCardExporter implements CardExporter {
   }
 
   @override
-  Future<CardExportResult> download(Uint8List png) async {
+  Future<CardExportResult> download(
+    Uint8List png, {
+    ShareImage image = ShareImage.card,
+  }) async {
     final url = web.URL.createObjectURL(
       web.Blob([png.toJS].toJS, web.BlobPropertyBag(type: 'image/png')),
     );
     final anchor = web.HTMLAnchorElement()
       ..href = url
-      ..download = cardFileName
+      ..download = image.fileName
       ..style.display = 'none';
     web.document.body!.append(anchor);
     anchor.click();
