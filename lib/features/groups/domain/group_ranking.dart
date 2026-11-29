@@ -11,6 +11,7 @@ final class GroupMatchPlayerRecord {
     required this.goals,
     required this.assists,
     required this.saves,
+    this.attributes,
   });
 
   factory GroupMatchPlayerRecord.fromMap(Map<String, dynamic> map) {
@@ -34,6 +35,7 @@ final class GroupMatchPlayerRecord {
         saves < 0) {
       throw const FormatException('Desempenho de jogador inválido na partida.');
     }
+    final attributes = map['atributos'];
     return GroupMatchPlayerRecord(
       uid: uid,
       position: position,
@@ -41,6 +43,9 @@ final class GroupMatchPlayerRecord {
       goals: goals,
       assists: assists,
       saves: saves,
+      attributes: attributes is Map
+          ? PlayerAttributes.fromMap(Map<String, dynamic>.from(attributes))
+          : null,
     );
   }
 
@@ -50,6 +55,10 @@ final class GroupMatchPlayerRecord {
   final int goals;
   final int assists;
   final int saves;
+
+  /// Carta usada no sorteio desta partida; mostra a evolução na
+  /// retrospectiva da temporada.
+  final PlayerAttributes? attributes;
 }
 
 final class GroupMatchRecord {
