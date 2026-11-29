@@ -38,6 +38,19 @@ final class FirebaseMvpRepository implements MvpRepository {
   ).collection('lineups').doc(draw).collection('players').doc(player);
 
   @override
+  Future<Map<String, MvpTally>> tallies(String g, List<String> ids) async {
+    _session();
+    final docs = await Future.wait(
+      ids.map((m) => _tally(g, m).get(const GetOptions(source: Source.server))),
+    );
+    _session();
+    return {
+      for (var i = 0; i < ids.length; i++)
+        ids[i]: MvpTally.fromMap(docs[i].data()),
+    };
+  }
+
+  @override
   Stream<MvpBallot> watch(String g, String m) {
     final subscriptions = <StreamSubscription<Object?>>[];
     late final StreamController<MvpBallot> controller;
