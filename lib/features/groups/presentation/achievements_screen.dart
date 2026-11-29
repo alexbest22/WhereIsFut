@@ -214,13 +214,17 @@ class _AchievementTile extends StatelessWidget {
                     ),
                     const SizedBox(height: 8),
                     if (!progress.unlocked && kind.target > 1) ...[
-                      ClipRRect(
-                        borderRadius: BorderRadius.circular(99),
-                        child: LinearProgressIndicator(
-                          value: progress.fraction,
-                          minHeight: 6,
-                          color: achievementColor(kind),
-                          backgroundColor: AppColors.border,
+                      // A marca já vem por extenso logo abaixo; a barra não
+                      // repete a porcentagem no leitor de tela.
+                      ExcludeSemantics(
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(99),
+                          child: LinearProgressIndicator(
+                            value: progress.fraction,
+                            minHeight: 6,
+                            color: achievementColor(kind),
+                            backgroundColor: AppColors.border,
+                          ),
                         ),
                       ),
                       const SizedBox(height: 6),
