@@ -40,12 +40,12 @@ O sorteio em múltiplas equipes (2 a 6 na interface, até 10 no servidor) e a es
 
 * **Dois tipos de convite no mesmo formato `FUT-XXXX-XXXX`** (8 símbolos sem caracteres ambíguos), na coleção `invites`: o código do grupo, sem limite de entradas, e o convite individual, de uso único. Nenhum dos dois expira: valem até o responsável gerar outro ou revogar.
 * **Compatibilidade:** o token de 43 caracteres do APK 0.1.5 continua aceito nas regras e na tela de entrada, mas o aplicativo não gera mais esse formato.
-* **Sem domínio próprio:** o WhatsApp não torna clicáveis esquemas como `whereisfut://`. A mensagem compartilhada traz o código, e a tela *Entrar por convite* preenche o campo a partir da área de transferência.
-* **Link de download opcional:** `--dart-define=APP_DOWNLOAD_URL=...`; o repositório do GitHub é privado.
+* **Sem domínio próprio (até a 0.3.0):** o WhatsApp não torna clicáveis esquemas como `whereisfut://`. A mensagem compartilhada trazia só o código, e a tela *Entrar por convite* preenche o campo a partir da área de transferência.
+* **Link de download:** desde que o repositório ficou público, a mensagem aponta para a Release mais recente no GitHub. `--dart-define=APP_DOWNLOAD_URL=...` troca o endereço, e o valor vazio o omite.
 
 **Validação:** consulte o [relatório de teste em tela](teste_convites_codigo.md).
 
-App Links com Firebase Hosting e o rateio permanecem como evoluções futuras.
+**Convite por link:** a mensagem passa a levar `https://where-is-fut.web.app/convite/FUT-XXXX-XXXX`, que abre o app Android direto no convite (App Links verificados pelo Firebase Hosting) ou, sem o app, o próprio site. Detalhes em [convite_por_link.md](convite_por_link.md). O rateio permanece como evolução futura.
 
 ### Etapa 4 — Votação de craque da partida (MVP)
 
