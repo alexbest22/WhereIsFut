@@ -9,6 +9,7 @@ import 'package:where_is_fut/features/matches/domain/live_match_models.dart';
 import 'package:where_is_fut/features/matches/domain/match_evolution_engine.dart';
 import 'package:where_is_fut/features/matches/domain/match_outcome.dart';
 import 'package:where_is_fut/features/matches/domain/team_rotation.dart';
+import 'package:where_is_fut/features/matches/domain/teammate_history.dart';
 
 class MemoryLiveStore implements LiveMatchStore {
   Map<String, dynamic>? data;
@@ -304,6 +305,8 @@ class FakeLiveMatches implements LiveMatchRepository {
 
   int lastTeamCount = 2;
   int? lastPlayersPerTeam;
+  bool? lastSeparateTeammates;
+  TeammateHistory teammateHistory = TeammateHistory.empty;
 
   @override
   Future<TeamDraw?> draw(String g, String m) async => TeamDraw(
@@ -321,7 +324,9 @@ class FakeLiveMatches implements LiveMatchRepository {
     required String operationId,
     int teamCount = 2,
     int? playersPerTeam,
+    bool separateTeammates = true,
   }) async {
+    lastSeparateTeammates = separateTeammates;
     final effective = BalancedTeamDraw.resolveTeamCount(
       roster.length,
       teamCount: teamCount,
@@ -332,6 +337,7 @@ class FakeLiveMatches implements LiveMatchRepository {
       seed: 7,
       teamCount: effective,
       playersPerTeam: playersPerTeam,
+      history: separateTeammates ? teammateHistory : TeammateHistory.empty,
     );
     roster
       ..clear()
