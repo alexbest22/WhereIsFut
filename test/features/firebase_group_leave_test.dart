@@ -90,6 +90,10 @@ final class _Firestore implements FirebaseFirestore {
   @override
   DocumentReference<_Data> doc(String documentPath) {
     paths.add(documentPath);
+    // A cópia da foto no grupo sai antes do vínculo.
+    if (documentPath == 'groups/grupo/fotos/jogador') {
+      return _PhotoReference(this);
+    }
     expect(documentPath, 'groups/grupo/members/jogador');
     return _MembershipReference(this);
   }
@@ -99,6 +103,17 @@ final class _Firestore implements FirebaseFirestore {
     expect(collectionPath, 'groups/grupo/matches');
     return _OpenMatches(this);
   }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+final class _PhotoReference implements DocumentReference<_Data> {
+  final _Firestore state;
+  _PhotoReference(this.state);
+
+  @override
+  Future<void> delete() async => state.events.add('apagar-foto');
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
@@ -225,6 +240,7 @@ void main() {
       'ler-vinculo',
       'listar-partidas',
       'cancelar-presenca',
+      'apagar-foto',
       'inativar',
     ]);
     expect(matches.cancellations, 1);
@@ -327,7 +343,10 @@ void main() {
       await expectLater(repository.leaveGroup('grupo'), throwsStateError);
 
       expect(firestore.reads, 1);
-      expect(firestore.paths, ['groups/grupo/members/jogador']);
+      expect(firestore.paths, [
+        'groups/grupo/members/jogador',
+        'groups/grupo/fotos/jogador',
+      ]);
     },
   );
 
