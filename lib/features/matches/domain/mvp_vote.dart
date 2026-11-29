@@ -156,4 +156,8 @@ abstract interface class MvpRepository {
 
   /// Registra o selo e o bônus de um líder; repetir não concede outra vez.
   Future<void> award(String groupId, String matchId, String winnerUid);
+
+  /// Apurações públicas das partidas pedidas (sem votação: apuração vazia),
+  /// para contar os títulos de craque na retrospectiva da temporada.
+  Future<Map<String, MvpTally>> tallies(String groupId, List<String> matchIds);
 }
