@@ -8,6 +8,7 @@ import '../../../core/presentation/privacy_policy_link.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/widgets/player_card_widget.dart';
 import '../../cards/domain/player_attributes.dart';
+import '../../groups/presentation/pending_invite.dart';
 import 'auth_providers.dart';
 
 class AuthScreen extends ConsumerStatefulWidget {
@@ -445,6 +446,9 @@ class _Welcome extends StatelessWidget {
                       Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
+                          const PendingInviteNotice(
+                            message: 'Crie sua conta ou entre para participar do grupo. O convite fica guardado até lá.',
+                          ),
                           FilledButton(
                             key: const Key('auth-start-register'),
                             onPressed: onRegister,
