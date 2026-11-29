@@ -170,6 +170,10 @@ abstract interface class GroupRepository {
   /// Ranking da temporada em andamento.
   Future<GroupRanking> getGroupRanking(String groupId);
 
+  /// Todas as partidas encerradas do grupo, de todas as temporadas, da mais
+  /// antiga para a mais recente. Base das conquistas.
+  Future<List<GroupMatchRecord>> listMatchRecords(String groupId);
+
   /// Temporadas encerradas, da mais recente para a mais antiga.
   Future<List<HallOfFameSeason>> listSeasons(String groupId);
 
