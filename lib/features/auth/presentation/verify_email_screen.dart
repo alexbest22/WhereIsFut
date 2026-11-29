@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/presentation/form_page.dart';
+import '../../groups/presentation/pending_invite.dart';
 import '../domain/auth_repository.dart';
 import 'auth_providers.dart';
 
@@ -238,6 +239,10 @@ class _VerifyEmailScreenState extends ConsumerState<VerifyEmailScreen>
         const SizedBox(height: 12),
         const Text(
           'Confira também a pasta de spam. Depois de abrir o link, volte ao WhereIsFut.',
+        ),
+        const PendingInviteNotice(
+          margin: EdgeInsets.only(top: 16),
+          message: 'O convite continua guardado. Depois de confirmar o e-mail e preencher o perfil, você entra no grupo.',
         ),
         if (_notice != null)
           Padding(
