@@ -30,6 +30,25 @@
                 <action android:name="android.intent.action.MAIN"/>
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
+            <!-- Links de convite (https://where-is-fut.web.app/convite/...)
+                 abrem o app. A verificação usa o /.well-known/assetlinks.json
+                 do site, ligado ao certificado do APK release; builds de
+                 debug não passam nela e mostram o seletor de apps. -->
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <category android:name="android.intent.category.BROWSABLE"/>
+                <data
+                    android:scheme="https"
+                    android:host="where-is-fut.web.app"
+                    android:pathPrefix="/convite/"/>
+            </intent-filter>
+            <!-- O app_links entrega o link ao Dart. Sem esta linha, o Flutter
+                 também tentaria abrir /convite/... como rota do Navigator, que
+                 não existe. -->
+            <meta-data
+                android:name="flutter_deeplinking_enabled"
+                android:value="false"/>
         </activity>
         <!-- Exibem os lembretes agendados e os reagendam após reiniciar ou
              atualizar o app (flutter_local_notifications). -->
