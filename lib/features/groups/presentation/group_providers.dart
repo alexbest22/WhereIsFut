@@ -24,6 +24,7 @@ abstract final class GroupCacheKeys {
   static String members(String groupId) => 'members/$groupId';
   static String ranking(String groupId) => 'ranking/$groupId';
   static String seasons(String groupId) => 'seasons/$groupId';
+  static String matchRecords(String groupId) => 'matchRecords/$groupId';
 }
 
 // As telas abrem com a última resposta desta sessão e são atualizadas
@@ -90,6 +91,18 @@ final hallOfFameProvider = StreamProvider.autoDispose
       );
     });
 
+/// Súmulas encerradas de todas as temporadas, base das conquistas.
+final groupMatchRecordsProvider = StreamProvider.autoDispose
+    .family<List<GroupMatchRecord>, (String, String)>((ref, key) {
+      final repository = ref.watch(groupRepositoryProvider);
+      return cachedThenServer(
+        ref.watch(sessionCacheProvider),
+        key.$1,
+        GroupCacheKeys.matchRecords(key.$2),
+        () => repository.listMatchRecords(key.$2),
+      );
+    });
+
 /// Atualizações pedidas pela pessoa ou feitas depois de uma alteração: vão
 /// direto ao servidor, sem reapresentar a cópia da sessão.
 extension GroupReload on WidgetRef {
@@ -114,5 +127,10 @@ extension GroupReload on WidgetRef {
     hallOfFameProvider(key),
     key.$1,
     GroupCacheKeys.seasons(key.$2),
+  );
+  void reloadMatchRecords((String, String) key) => reloadFromServer(
+    groupMatchRecordsProvider(key),
+    key.$1,
+    GroupCacheKeys.matchRecords(key.$2),
   );
 }
