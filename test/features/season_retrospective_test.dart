@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:where_is_fut/core/theme/app_theme.dart';
+import 'package:where_is_fut/features/auth/domain/profile_repository.dart';
 import 'package:where_is_fut/features/auth/presentation/auth_providers.dart';
 import 'package:where_is_fut/features/cards/data/card_exporter.dart';
 import 'package:where_is_fut/features/cards/domain/player_attributes.dart';
@@ -15,6 +16,8 @@ import 'package:where_is_fut/features/groups/domain/group_repository.dart';
 import 'package:where_is_fut/features/groups/domain/season_retrospective.dart';
 import 'package:where_is_fut/features/groups/presentation/group_providers.dart';
 import 'package:where_is_fut/features/groups/presentation/group_ranking_screen.dart';
+import 'package:where_is_fut/features/groups/presentation/retrospective_poster.dart';
+import 'package:where_is_fut/core/widgets/player_card_widget.dart';
 import 'package:where_is_fut/features/matches/domain/mvp_vote.dart';
 import 'package:where_is_fut/features/matches/presentation/mvp_providers.dart';
 
@@ -132,8 +135,11 @@ void main() {
     expect(r.overallStart, card60.overall('ala'));
     expect(r.overallEnd, card64.overall('ala'));
     expect(r.overallGain, greaterThan(0));
+    // Gol e 2 assistências no dia 9: faz tudo.
     expect(r.achievements, [
       AchievementKind.firstGoal,
+      AchievementKind.firstWin,
+      AchievementKind.allRounder,
       AchievementKind.hatTrick,
     ]);
   });
@@ -212,6 +218,59 @@ void main() {
     expect(r.overallEnd, isNull);
   });
 
+  testWidgets('arte cabe no pior caso de nomes, carta e conquistas', (t) async {
+    final r = SeasonRetrospective(
+      window: const SeasonWindow(
+        number: 12,
+        name: 'Temporada de Verão dos Campeões Invictos',
+      ),
+      seasonMatches: 120,
+      games: 118,
+      wins: 99,
+      goals: 345,
+      assists: 210,
+      saves: 9,
+      cleanSheets: 0,
+      mvps: 45,
+      position: 'ala',
+      scorerRank: 1,
+      partner: const RetrospectivePartner(
+        uid: 'x',
+        name: 'Maximiliano Bartolomeu de Albuquerque',
+        games: 99,
+        wins: 88,
+      ),
+      overallStart: 60,
+      overallEnd: 99,
+      achievements: AchievementKind.values,
+    );
+    await t.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.dark,
+        home: Center(
+          child: RetrospectivePoster(
+            retrospective: r,
+            playerName: 'Maximiliano Bartolomeu de Albuquerque',
+            groupName: 'Pelada dos Amigos do Condomínio Jardim',
+            period: '01/01/2026 a 31/12/2026',
+            card: const PlayerCardWidget(
+              uid: 'x',
+              name: 'Maximiliano',
+              position: 'ala',
+              attributes: card64,
+              width: 96,
+            ),
+          ),
+        ),
+      ),
+    );
+    expect(t.takeException(), isNull);
+    expect(
+      find.text('Conquistas: Primeiro gol, Primeira vitória e mais 12'),
+      findsOneWidget,
+    );
+  });
+
   testWidgets('percorrer a retrospectiva e compartilhar a arte', (t) async {
     final groups = FakeGroups(FakeAuth())
       ..membersByGroup['g'] = const [
@@ -250,6 +309,15 @@ void main() {
           careerProvider('ana').overrideWith(
             (ref) => Stream.value(const PlayerCareer(attributes: card64)),
           ),
+          profileProvider('ana').overrideWith(
+            (ref) async => const UserProfile(
+              uid: 'ana',
+              name: 'Ana Souza',
+              nickname: 'Ana',
+              position: 'ala',
+            ),
+          ),
+          avatarProvider('ana').overrideWith((ref) => Stream.value(null)),
           cardExporterProvider.overrideWithValue(exporter),
         ],
         child: MaterialApp(
@@ -292,6 +360,12 @@ void main() {
     // A arte escondida para a captura também lista as conquistas.
     expect(find.text('Hat-trick'), findsWidgets);
     expect(find.text('Conquistas da temporada:'), findsOneWidget);
+    // A carta atual aparece na página e na arte escondida para a captura.
+    expect(find.text('Sua carta hoje'), findsOneWidget);
+    expect(
+      find.bySemanticsLabel(RegExp('^Carta de Ana. .*Overall 64')),
+      findsWidgets,
+    );
     await t.tap(find.byKey(const Key('retro-next')));
     await t.pumpAndSettle();
     expect(find.byKey(const Key('retro-next')), findsNothing);
