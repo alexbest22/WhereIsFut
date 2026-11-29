@@ -7,7 +7,9 @@ import '../../../core/presentation/session_cache.dart';
 import '../../../core/utils/group_time.dart';
 import '../../../core/utils/plural.dart';
 import '../domain/season.dart';
+import '../domain/season_retrospective.dart';
 import 'group_providers.dart';
+import 'retrospective_screen.dart';
 
 /// Temporadas encerradas do grupo e seus campeões.
 class HallOfFameScreen extends ConsumerWidget {
@@ -51,6 +53,31 @@ class HallOfFameScreen extends ConsumerWidget {
             '${groupDate(s.startedAt, timeZone)} a ${groupDate(s.endedAt, timeZone)} · ${plural(s.matches, 'partida', 'partidas')}',
           ),
           const SizedBox(height: 8),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: OutlinedButton.icon(
+              key: Key('hall-${s.number}-retrospective'),
+              onPressed: () => Navigator.of(context).push<void>(
+                MaterialPageRoute(
+                  builder: (_) => RetrospectiveScreen(
+                    uid: uid,
+                    groupId: groupId,
+                    groupName: groupName,
+                    timeZone: timeZone,
+                    window: SeasonWindow(
+                      number: s.number,
+                      name: s.name,
+                      start: s.startedAt,
+                      end: s.endedAt,
+                    ),
+                  ),
+                ),
+              ),
+              icon: const Icon(Icons.auto_awesome_outlined),
+              label: const Text('Minha retrospectiva'),
+            ),
+          ),
+          const SizedBox(height: 4),
           if (!s.hasHighlights)
             const Text(
               'Temporada encerrada sem gols, assistências, defesas ou vitórias registrados.',
