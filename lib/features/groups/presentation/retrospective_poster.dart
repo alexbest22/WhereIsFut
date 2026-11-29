@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../core/config/distribution_config.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/utils/plural.dart';
+import '../domain/achievements.dart';
 import '../domain/season_retrospective.dart';
 import 'achievements_screen.dart';
 
@@ -17,9 +18,23 @@ class RetrospectivePoster extends StatelessWidget {
     required this.playerName,
     required this.groupName,
     required this.period,
+    this.card,
   });
   final SeasonRetrospective retrospective;
   final String playerName, groupName, period;
+
+  /// Carta atual da pessoa, ao lado do título.
+  final Widget? card;
+
+  /// Conquistas citadas pelo nome na arte; as demais viram "e mais N".
+  static const maxAchievements = 2;
+
+  /// Uma linha só, para caber na arte com qualquer quantidade.
+  static String achievementsSummary(List<AchievementKind> kinds) {
+    final named = kinds.take(maxAchievements).map((k) => k.title).join(', ');
+    final rest = kinds.length - maxAchievements;
+    return rest > 0 ? 'Conquistas: $named e mais $rest' : 'Conquistas: $named';
+  }
 
   static const size = Size(360, 640);
 
@@ -50,48 +65,71 @@ class RetrospectivePoster extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   const _Brand(),
-                  const SizedBox(height: 22),
-                  const Text(
-                    'MINHA RETROSPECTIVA',
-                    style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w700,
-                      letterSpacing: 2,
-                      color: AppColors.primary,
-                    ),
+                  const SizedBox(height: 14),
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const SizedBox(height: 4),
+                            const Text(
+                              'MINHA RETROSPECTIVA',
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w700,
+                                letterSpacing: 2,
+                                color: AppColors.primary,
+                              ),
+                            ),
+                            const SizedBox(height: 4),
+                            Text(
+                              r.window.name,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontFamily: 'Oswald',
+                                fontSize: 30,
+                                fontWeight: FontWeight.w600,
+                                height: 1.05,
+                              ),
+                            ),
+                            const SizedBox(height: 6),
+                            Text(
+                              playerName,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontSize: 14,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                            Text(
+                              groupName,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(fontSize: 12),
+                            ),
+                            Text(
+                              period,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontSize: 11,
+                                color: AppColors.muted,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      if (card != null) ...[
+                        const SizedBox(width: 12),
+                        SizedBox(width: 96, child: card),
+                      ],
+                    ],
                   ),
-                  const SizedBox(height: 4),
-                  Text(
-                    r.window.name,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      fontFamily: 'Oswald',
-                      fontSize: 34,
-                      fontWeight: FontWeight.w600,
-                      height: 1.05,
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    '$playerName · $groupName',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                  Text(
-                    period,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      fontSize: 12,
-                      color: AppColors.muted,
-                    ),
-                  ),
-                  const SizedBox(height: 18),
+                  const SizedBox(height: 14),
                   Row(
                     children: [
                       _Stat(
@@ -126,7 +164,7 @@ class RetrospectivePoster extends StatelessWidget {
                       ),
                     ],
                   ),
-                  const SizedBox(height: 16),
+                  const SizedBox(height: 12),
                   _Line(
                     icon: Icons.star_rounded,
                     color: AppColors.keeper,
@@ -148,46 +186,12 @@ class RetrospectivePoster extends StatelessWidget {
                       text:
                           'Carta: ${r.overallStart} → ${r.overallEnd}${gain != null && gain > 0 ? ' (+$gain)' : ''}',
                     ),
-                  if (r.achievements.isNotEmpty) ...[
-                    const SizedBox(height: 6),
-                    Wrap(
-                      spacing: 6,
-                      runSpacing: 6,
-                      children: [
-                        for (final kind in r.achievements)
-                          DecoratedBox(
-                            decoration: BoxDecoration(
-                              borderRadius: BorderRadius.circular(999),
-                              border: Border.all(color: achievementColor(kind)),
-                            ),
-                            child: Padding(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 10,
-                                vertical: 4,
-                              ),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Icon(
-                                    achievementIcon(kind),
-                                    size: 13,
-                                    color: achievementColor(kind),
-                                  ),
-                                  const SizedBox(width: 4),
-                                  Text(
-                                    kind.title,
-                                    style: const TextStyle(
-                                      fontSize: 11,
-                                      fontWeight: FontWeight.w700,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ),
-                      ],
+                  if (r.achievements.isNotEmpty)
+                    _Line(
+                      icon: achievementIcon(r.achievements.first),
+                      color: achievementColor(r.achievements.first),
+                      text: achievementsSummary(r.achievements),
                     ),
-                  ],
                   const Spacer(),
                   const Center(
                     child: Text(
@@ -300,7 +304,7 @@ class _Line extends StatelessWidget {
   final String text;
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(bottom: 8),
+    padding: const EdgeInsets.only(bottom: 6),
     child: Row(
       children: [
         Icon(icon, size: 18, color: color),
