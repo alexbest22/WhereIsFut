@@ -16,13 +16,15 @@ GroupMatchPlayerRecord p(
   String team, {
   String position = 'ala',
   int goals = 0,
+  int assists = 0,
+  int saves = 0,
 }) => GroupMatchPlayerRecord(
   uid: uid,
   position: position,
   team: team,
   goals: goals,
-  assists: 0,
-  saves: 0,
+  assists: assists,
+  saves: saves,
 );
 
 /// Partida `n` de dezembro, encerrada às 21h daquele dia.
@@ -135,6 +137,86 @@ void main() {
     expect(all['gC']![AchievementKind.cleanSheet].unlocked, isFalse);
   });
 
+  test('marcas numa mesma partida: faz tudo, poker, garçom e muralha', () {
+    final all = Achievements.calculate([
+      match(1, [
+        p('ana', 'A', goals: 1, assists: 3),
+        p('gol', 'B', position: 'goleiro', saves: 9),
+      ], scoreA: 1),
+      match(2, [
+        p('ana', 'A', goals: 4),
+        p('gol', 'B', position: 'goleiro', saves: 12),
+      ], scoreA: 4),
+      match(3, [
+        p('ana', 'A', goals: 5, assists: 1),
+        p('gol', 'B', position: 'goleiro', saves: 10),
+      ], scoreA: 5),
+    ]);
+    final ana = all['ana']!, gol = all['gol']!;
+    expect(ana[AchievementKind.allRounder].unlockedInMatch, 'm1');
+    expect(ana[AchievementKind.allRounder].times, 2);
+    expect(ana[AchievementKind.playmaker].unlockedInMatch, 'm1');
+    expect(ana[AchievementKind.poker].unlockedInMatch, 'm2');
+    expect(ana[AchievementKind.poker].times, 2);
+    expect(ana[AchievementKind.hatTrick].times, 2);
+    expect(gol[AchievementKind.wall].unlockedInMatch, 'm2');
+    expect(gol[AchievementKind.wall].times, 2);
+    expect(gol[AchievementKind.allRounder].best, 0);
+  });
+
+  test('vitórias seguidas não zeram com falta, só com derrota ou empate', () {
+    final all = Achievements.calculate([
+      for (var n = 1; n <= 3; n++) match(n, [p('ana', 'A')], scoreA: 1),
+      // Ana falta à quarta; a sequência de vitórias continua.
+      match(4, [p('bia', 'A')], scoreA: 1),
+      match(5, [p('ana', 'A')], scoreA: 1),
+      match(6, [p('ana', 'A'), p('bia', 'B')], scoreA: 1, scoreB: 1),
+      match(7, [p('ana', 'A')], scoreA: 2),
+    ]);
+    final ana = all['ana']!;
+    expect(ana[AchievementKind.firstWin].unlockedInMatch, 'm1');
+    expect(ana[AchievementKind.winStreak].unlocked, isFalse);
+    expect(ana[AchievementKind.winStreak].best, 4);
+    // A falta zera a presença: 5 jogos seguidos não saiu.
+    expect(ana[AchievementKind.fiveInARow].best, 3);
+    expect(ana.currentStreak, 3);
+    final run = Achievements.calculate([
+      for (var n = 1; n <= 5; n++) match(n, [p('ana', 'A')], scoreA: 1),
+    ])['ana']!;
+    expect(run[AchievementKind.winStreak].unlockedInMatch, 'm5');
+    expect(run[AchievementKind.fiveInARow].unlockedInMatch, 'm5');
+  });
+
+  test('totais no grupo: goleador e veterano', () {
+    final all = Achievements.calculate([
+      for (var n = 1; n <= 25; n++)
+        match(n, [p('ana', 'A', goals: n == 13 ? 13 : 1)]),
+    ]);
+    final ana = all['ana']!;
+    // 12 gols até a partida 12; 25 na 13.
+    expect(ana[AchievementKind.goals25].unlockedInMatch, 'm13');
+    expect(ana[AchievementKind.games25].unlockedInMatch, 'm25');
+    expect(ana[AchievementKind.games25].best, 25);
+  });
+
+  test('rei da quadra só no rodízio, para o campeão do dia', () {
+    final rotation = TeamRotation.initial(
+      3,
+      TieRule.saemAmbos,
+    ).withGoal('A', 1).next(elapsedMs: 1, activeEvents: 1).finished();
+    final all = Achievements.calculate([
+      match(1, [
+        p('ana', 'A'),
+        p('bia', 'B'),
+        p('caio', 'C'),
+      ], rotation: rotation),
+      match(2, [p('bia', 'A')], scoreA: 1),
+    ]);
+    expect(all['ana']![AchievementKind.rotationChampion].unlocked, isTrue);
+    expect(all['bia']![AchievementKind.rotationChampion].unlocked, isFalse);
+    expect(all['caio']![AchievementKind.rotationChampion].unlocked, isFalse);
+  });
+
   testWidgets('abrir as conquistas pelo ranking com as da turma', (t) async {
     final groups = FakeGroups(FakeAuth())
       ..membersByGroup['g'] = const [
@@ -182,7 +264,7 @@ void main() {
     await t.pumpAndSettle();
     expect(
       find.text(
-        '2 conquistas desbloqueadas de 4 · 2 partidas encerradas no grupo.',
+        '3 conquistas desbloqueadas de 14 · 2 partidas encerradas no grupo.',
       ),
       findsOneWidget,
     );
@@ -202,7 +284,8 @@ void main() {
       200,
       scrollable: find.byType(Scrollable).last,
     );
-    expect(find.text('Ana (você)'), findsNWidgets(2));
+    // Primeiro gol, primeira vitória e hat-trick.
+    expect(find.text('Ana (você)'), findsNWidgets(3));
     expect(find.text('Paredão · ninguém ainda'), findsOneWidget);
     expect(t.takeException(), isNull);
   });
