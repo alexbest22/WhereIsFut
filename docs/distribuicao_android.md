@@ -366,6 +366,35 @@ SHA-256 do arquivo:
 DE645E76C2577EF9D04420E9227F79E6CA18ACBD0919BBD49C0A05F8DCB5F629
 ```
 
+O APK **0.4.0+18**, gerado em **29/11/2026**, integra as branches `feat/sorteio-panelinhas`, `feat/conquistas`, `feat/compartilhar-lista`, `feat/retrospectiva-temporada`, `feat/fotos-no-grupo` e `docs/melhorias-futuras` (commit da versão `bc42518`), com **62.943.846 bytes**:
+
+* **Lista e times no WhatsApp:** **Compartilhar lista** na presença (lista numerada com vagas livres, goleiros e espera) e **Compartilhar times** depois do sorteio, para enviar ou copiar.
+* **Separar panelinhas:** opção ligada por padrão no sorteio; evita repetir as duplas das últimas 5 partidas, com até 1 ponto de força a mais por jogador.
+* **Foto nos times:** a foto de perfil aparece na bolinha de cada jogador, com a força num selo.
+* **Conquistas:** 14 conquistas por grupo em **Ranking → Conquistas**, com progresso e quem da turma já conseguiu.
+* **Retrospectiva da temporada:** páginas no estilo stories com a carta atual e uma arte de 1080 × 1920 para compartilhar.
+* **Política de privacidade:** versão de 29/11/2026; a foto passa a ser vista pelos integrantes ativos dos grupos. Ver [funcionalidades complementares](funcionalidades_complementares.md#8-melhorias-de-29112026).
+
+As regras e os índices do Firestore mudaram (`groups/{g}/fotos/{uid}` e a isenção de indexação do JPEG) e foram publicados em `where-is-fut` antes do APK.
+
+O APK passou na auditoria do script de publicação (assinatura RSA 4096/v2 com o mesmo certificado, alinhamento de 16 KiB, pacote `com.whereisfut.where_is_fut`, target 36, arquiteturas ARM/ARM64/x86_64, ausência de `debuggable` e de segredos). Foi instalado como atualização direta da 0.3.1+17 no AVD exclusivo `WhereIsFut_Release_API_30` (versionCode 18, sem `debuggable`); recusou o login de uma conta inexistente com a mensagem de credenciais, o que confirma o Firebase online. O logcat não registrou exceções.
+
+No código integrado passaram:
+
+* a análise estática e os 265 testes Flutter;
+* os 101 testes de backend (regras, com os novos das fotos do grupo, limpeza e backup);
+* as integrações `firebase_emulators_test` e `live_match_test` no AVD com Firebase local.
+
+A conferência em tela foi feita no código das branches juntas, idêntico ao integrado exceto por `docs/funcionalidades_complementares.md`: no Android com Firebase local (sorteio, lista e times no WhatsApp, fotos nos times inclusive para o jogador e depois de inativar um integrante, conquistas, retrospectiva atual e encerrada, sem conexão e recuperação, fonte 1,0 e 1,3) e na web com os roteiros base (45/45), grupos (64/64), privacidade (46/46) e o das telas novas (60/60, em release e debug).
+
+As funções novas não foram conferidas no APK release com conta online, porque exigem uma conta confirmada. O iPhone real não foi conferido.
+
+SHA-256 do arquivo:
+
+```text
+3AB591FFE53433C911EB9539723F4983EA481EB1165F11BDC4F0AE7670E1764F
+```
+
 ## Publicar no GitHub Releases
 
 Cada nova alteração validada deve atualizar a versão em `pubspec.yaml`, recompilar o APK release assinado e publicar (ou atualizar) uma release em `https://github.com/alexbest22/WhereIsFut/releases` para download direto do aplicativo, descrevendo em português tudo o que foi adicionado naquela versão:
